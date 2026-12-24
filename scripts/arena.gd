@@ -6,6 +6,8 @@ var env: Environment
 var sun: DirectionalLight3D
 var fires: Array[OmniLight3D] = []
 var rune: StandardMaterial3D
+var tall := [] # [node, place, radius]: turned to shadow only when they block the camera
+var fill := DirectionalLight3D.new()
 var _t := 0.0
 
 static func stone(tint := Color.WHITE, uv := 0.5) -> StandardMaterial3D:
@@ -73,7 +75,6 @@ func _ready() -> void:
 	add_child(sun)
 	# the disc sits at azimuth -20, but a steeper light keeps the floor readable
 	sun.look_at_from_position(Vector3(-3.6, 4.6, -9.0), Vector3.ZERO)
-	var fill := DirectionalLight3D.new()
 	fill.light_color = Color(0.62, 0.72, 1.0)
 	fill.light_energy = 1.25
 	fill.light_specular = 0.7
@@ -125,7 +126,7 @@ func _floor() -> void:
 		k.box(S, Transform3D(Basis(Vector3.UP, -a) * Basis(Vector3(0, 0, 1), randf_range(-0.04, 0.04)), Vector3(sin(a) * 8.75, h * 0.5 - 0.02, cos(a) * 8.75)), Vector3(randf_range(1.0, 1.36), h, 0.4), 0.035)
 	for i in 46:
 		var a := randf() * TAU
-		var r := randf_range(5.2, 8.4)
+		var r := randf_range(7.1, 8.4)
 		var z := cos(a) * r
 		if absf(sin(a) * r) < 2.2 and z > 0.0:
 			continue
@@ -157,8 +158,9 @@ func _columns() -> void:
 			k.box(S, Transform3D(Basis(Vector3.UP, -a), p + Vector3(0, 7.12, 0)), Vector3(1.55, 0.26, 1.55), 0.04)
 		else:
 			k.lathe(P, Kit.T(p.x, 0.5 + h, p.z, 9, 0, 13), [Vector2(0.44, -0.12), Vector2(0.30, 0.10), Vector2(0.001, 0.03)], 9)
+		tall.append([k.commit(self), Vector2(p.x, p.z), 0.95])
 	# a fallen drum
-	k.lathe(P, Kit.T(-5.9, 0.42, 2.6, 0, 35, 90), [Vector2(0.001, 0), Vector2(0.43, 0), Vector2(0.43, 1.7), Vector2(0.001, 1.75)], 48, {"flute": 0.08, "fn": 24.0})
+	k.lathe(P, Kit.T(-7.0, 0.42, 3.2, 0, 65, 90), [Vector2(0.001, 0), Vector2(0.43, 0), Vector2(0.43, 1.7), Vector2(0.001, 1.75)], 48, {"flute": 0.08, "fn": 24.0})
 	k.commit(self)
 
 func _gate() -> void:
@@ -181,7 +183,7 @@ func _gate() -> void:
 		if i in [3, 4]:
 			continue
 		k.box(S, Transform3D(Basis(Vector3(0, 0, 1), a - PI / 2), Vector3(cos(a) * 2.45, 5.9 + sin(a) * 2.1, z - 0.4)), Vector3(0.70, 0.85, 1.15), 0.05, Vector2(1.22, 1.0))
-	k.commit(self)
+	tall.append([k.commit(self), Vector2(0, -10.8), 4.6])
 	var St := StandardMaterial3D.new()
 	St.albedo_color = Color(0.40, 0.37, 0.34)
 	St.roughness = 0.95
@@ -203,9 +205,10 @@ func _gate() -> void:
 		p.fl = Vector3(-0.16, 0, 0)
 		r.solve(p)
 		r.b.shield.visible = false
+		tall.append([r, Vector2(5.6 * s, -9.2), 1.3])
 		k.box(S, Kit.T(5.6 * s, 0.4, -9.2), Vector3(1.9, 1.2, 1.9), 0.06)
 		k.commit(self)
-		Armor.flag(self, Kit.T(2.75 * s, 5.6, z + 0.52), 0.95, 0.95, 3.1, Color(0.30, 0.03, 0.045), Color(0.8, 0.5, 0.2), 0.07, 0.35)
+		tall.append([Armor.flag(self, Kit.T(2.75 * s, 5.6, z + 0.52), 0.95, 0.95, 3.1, Color(0.30, 0.03, 0.045), Color(0.8, 0.5, 0.2), 0.07, 0.35), Vector2(0, -10.8), 4.6])
 
 func _brazier(p: Vector3) -> void:
 	var k := Kit.new()
@@ -293,6 +296,17 @@ func _dust() -> void:
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		mi.add_to_group("wisp")
 		add_child(mi)
+
+func clear_view(eye: Vector3, who: Vector3) -> void:
+	var a := Vector2(eye.x, eye.z)
+	var b := Vector2(who.x, who.z)
+	for q in tall:
+		var c := Geometry2D.get_closest_point_to_segment(q[1], a, b)
+		var hide: bool = c.distance_to(q[1]) < q[2] or a.distance_to(q[1]) < q[2] + 1.3
+		if q[0].get_meta("hid", false) != hide:
+			q[0].set_meta("hid", hide)
+			q[0].visible = not hide
+	fill.look_at_from_position(Vector3(eye.x, eye.y + 2.0, eye.z), who)
 
 func _process(dt: float) -> void:
 	_t += dt

@@ -169,6 +169,41 @@ static func titan() -> Rig:
 	r.blade_len = 1.44
 	return r
 
+## The lighter foe: blue steel, finned helm, longsword.
+static func frost() -> Rig:
+	var r := Rig.new()
+	r.sh_w = 0.225
+	r.two_handed = true
+	var A := metal(Color(0.52, 0.62, 0.74), 0.8)
+	var B := metal(Color(0.20, 0.25, 0.34), 0.95)
+	var G := metal(Color(0.72, 0.80, 0.88), 0.6)
+	var L := cloth(Color(0.04, 0.05, 0.07))
+	var E := glow(Color(0.25, 0.62, 1.0), 2.4)
+	r.set_meta("glow", E)
+	_body(r, A, B, G, L, 1.06, false)
+	var k := Kit.new()
+	k.lathe(A, Kit.T(0, 0.12, 0.0), [Vector2(0.095, -0.13), Vector2(0.110, -0.05), Vector2(0.114, 0.03), Vector2(0.100, 0.10), Vector2(0.06, 0.16), Vector2(0.001, 0.20)], 24, {"ez": 1.2, "keel": 0.12})
+	k.lathe(B, Kit.T(0, 0.10, -0.004), [Vector2(0.06, -0.17), Vector2(0.114, -0.06), Vector2(0.122, 0.014)], 16, {"ez": 1.25, "keel": 0.38, "a0": -75, "a1": 75, "rim": [G, 0.0045]})
+	k.lathe(E, Kit.T(0, 0.10, 0.0), [Vector2(0.119, 0.018), Vector2(0.119, 0.034)], 14, {"ez": 1.22, "keel": 0.16, "a0": -55, "a1": 55})
+	k.commit(r.b.head)
+	for s in [-1.0, 0.0, 1.0]:
+		k.blade(G if s == 0.0 else A, 0.0, 0.30 - absf(s) * 0.07, 0.055, 0.010, 0.18)
+		var fin := k.commit(r.b.head)
+		fin.transform = Kit.T(0.085 * s, 0.22, 0.03, 38, 90, -24 * s)
+	for q in [["ua_r", 1.0], ["ua_l", -1.0]]:
+		k.lathe(G, Kit.T(0.06 * q[1], 0.09, 0, 0, 0, -q[1] * 38), [Vector2(0.024, -0.03), Vector2(0.016, 0.04), Vector2(0.001, 0.17)], 5, {"ez": 0.5})
+		k.commit(r.b[q[0]])
+	k.blade(metal(Color(0.72, 0.84, 0.95), 0.45, 1.0, 1.2), 0.12, 1.10, 0.080, 0.020, 0.22, E)
+	k.box(B, Kit.T(0, 0.10, 0), Vector3(0.13, 0.05, 0.05), 0.01)
+	for s in [-1.0, 1.0]:
+		k.tube(G, [Vector3(0.05 * s, 0.10, 0), Vector3(0.12 * s, 0.09, 0), Vector3(0.19 * s, 0.06, 0)], [0.018, 0.014, 0.004], 8)
+	k.lathe(L, Kit.T(), [Vector2(0.017, -0.27), Vector2(0.020, -0.1), Vector2(0.017, 0.08)], 10)
+	k.lathe(G, Kit.T(0, -0.29, 0), [Vector2(0.001, -0.04), Vector2(0.026, -0.01), Vector2(0.016, 0.03)], 8)
+	k.commit(r.b.weapon)
+	flag(r.b.chest, Kit.T(0, 0.35, 0.155, -10), 0.34, 0.60, 0.80, Color(0.05, 0.12, 0.22), Color(0.4, 0.6, 0.8), 0.07, 0.45)
+	r.blade_len = 1.2
+	return r
+
 static func _body(r: Rig, A: Material, B: Material, G: Material, L: Material, w: float, big: bool) -> void:
 	var k := Kit.new()
 	var rm := [G, 0.0055 if big else 0.0045]

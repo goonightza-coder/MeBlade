@@ -14,6 +14,9 @@ var clock := 0.0
 var tip := Vector3.ZERO
 var base := Vector3.ZERO
 var blade_len := 0.95
+var step_v := Vector2.ZERO # floor speed in body space (x right, y forward), metres per second at body scale
+var phase := 0.0
+var stride := 0.0
 
 func _init() -> void:
 	for n in ["pelvis", "chest", "head", "ua_r", "ua_l", "fa_r", "fa_l", "th_r", "th_l", "sn_r", "sn_l", "ft_r", "ft_l", "hd_r", "hd_l", "weapon", "shield"]:
@@ -52,6 +55,19 @@ func advance(dt: float) -> void:
 	if _t < _bl and not _from.is_empty():
 		p = mixp(_from, p, smoothstep(0.0, 1.0, _t / _bl))
 	pose = p
+	var v := step_v.length()
+	stride = lerpf(stride, clampf(v / 1.0, 0.0, 1.0), 1.0 - exp(-dt * 12.0))
+	if stride > 0.02:
+		var s := clampf(0.20 + v * 0.075, 0.2, 0.46)
+		phase += dt * TAU * v / (4.0 * s)
+		p = p.duplicate()
+		var d := (step_v / maxf(v, 0.01)) * s
+		for q in [["fr", 0.12, 0.0], ["fl", -0.12, PI]]:
+			var a: float = phase + q[2]
+			var at := Vector3(q[1] - d.x * cos(a), maxf(0.0, sin(a)) * (0.10 + 0.035 * v), d.y * cos(a))
+			p[q[0]] = p[q[0]].lerp(at, stride)
+		p.hip = p.hip + Vector3(0, -0.035 - 0.022 * cos(2.0 * phase), 0) * stride
+		p.cr = p.cr + Vector3(-0.045 * step_v.y, 0.10 * sin(phase), -0.03 * step_v.x) * stride
 	solve(p)
 
 static func ik(a: Vector3, t: Vector3, l1: float, l2: float, pole: Vector3) -> Array:
