@@ -11,6 +11,9 @@ var prop := ShaderMaterial.new()
 var halo := ShaderMaterial.new()
 var ranged: Array = [] # things that show from afar only on good phones
 var _t := 0.0
+var called := "" # the name it was loaded by; one script may build several places
+var back := "metro" # the map one came from
+var doors: Array = [] # ways out through a wall
 
 func _materials() -> void:
 	prop.shader = load("res://shaders/world/prop.gdshader")
@@ -151,7 +154,73 @@ func top() -> float:
 
 ## Ways to other maps: [{pos, size, to}]. "gate" means wherever the open gate leads.
 func exits() -> Array:
+	return doors
+
+## [place, yaw, 0 wood 1 silver 2 gold]
+func chests() -> Array:
 	return []
+
+## Stones that carry people: [place, yaw, name]
+func warps() -> Array:
+	return []
+
+## The nearest free place, for things that are put down after the houses. r = room it needs.
+func _spot(x: float, z: float, r := 1.2, from := 300.0) -> Vector3:
+	for i in 260:
+		var a := i * 2.4
+		var d := 0.34 * sqrt(i) * 1.5
+		var p := Vector3(x + sin(a) * d, 0, z + cos(a) * d)
+		p.y = solids.floor_at(p.x, from, p.z, height(p.x, p.z))
+		if not solids.blocked(p.x, p.y, p.z, r) and absf(solids.floor_at(p.x + r, p.y + 0.3, p.z, height(p.x + r, p.z)) - p.y) < 0.5 and absf(solids.floor_at(p.x - r, p.y + 0.3, p.z, height(p.x - r, p.z)) - p.y) < 0.5 and absf(solids.floor_at(p.x, p.y + 0.3, p.z + r, height(p.x, p.z + r)) - p.y) < 0.5:
+			return p
+	return Vector3(x, height(x, z), z)
+
+## Things that move and still push people aside.
+func push(p: Vector3, _r: float) -> Vector3:
+	return p
+
+## 0 = full day, 1 = night
+func daylight(_night: float) -> void:
+	pass
+
+## A shining doorway that stands before a wall. Its front looks along +Z when yaw is 0.
+func _door(p: Vector3, yaw: float, to: String, hue: Color, w := 3.0, h := 4.2) -> void:
+	var b := Basis(Vector3.UP, yaw)
+	doors.append({"pos": p, "yaw": yaw, "size": Vector3(w - 0.4, h + 1.0, 0.9), "to": to, "hue": hue, "w": w, "h": h, "out": Transform3D(b.rotated(Vector3.UP, PI), p + b * Vector3(0, 0, 2.4))})
+	for q in [-1.0, 1.0]:
+		solids.add(p + b * Vector3(q * (w * 0.5 + 0.2), h * 0.5, 0.1), Vector3(0.4, h, 0.7), yaw)
+
+func _hang_doors(frame := Color(0.10, 0.11, 0.14, 0.0)) -> void:
+	for d in doors:
+		if not d.has("w"):
+			continue
+		var st := _start()
+		for q in [-1.0, 1.0]:
+			_cube(st, Vector3(q * (d.w * 0.5 + 0.2), d.h * 0.5, 0.1), Vector3(0.4, d.h, 0.7), frame)
+			_cube(st, Vector3(q * (d.w * 0.5 - 0.03), d.h * 0.5, 0.42), Vector3(0.07, d.h, 0.07), Color(d.hue, 1.0))
+		_cube(st, Vector3(0, d.h + 0.2, 0.1), Vector3(d.w + 0.8, 0.4, 0.7), frame)
+		_cube(st, Vector3(0, d.h - 0.03, 0.42), Vector3(d.w, 0.07, 0.07), Color(d.hue, 1.0))
+		var o := Node3D.new()
+		o.transform = Transform3D(Basis(Vector3.UP, d.yaw), d.pos)
+		add_child(o)
+		var m := MeshInstance3D.new()
+		m.mesh = _end(st)
+		m.material_override = prop
+		m.visibility_range_end = 180.0
+		o.add_child(m)
+		var q := QuadMesh.new()
+		q.size = Vector2(d.w, d.h)
+		var v := MeshInstance3D.new()
+		v.mesh = q
+		var vm := ShaderMaterial.new()
+		vm.shader = load("res://shaders/world/portal.gdshader")
+		vm.set_shader_parameter("noise", load("res://assets/world/fx_noise.png"))
+		vm.set_shader_parameter("hue", Vector3(d.hue.r, d.hue.g, d.hue.b))
+		v.material_override = vm
+		v.position = Vector3(0, d.h * 0.5, 0.05)
+		v.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		v.visibility_range_end = 180.0
+		o.add_child(v)
 
 func camps(_floor := 0) -> Array:
 	return []

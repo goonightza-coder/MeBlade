@@ -28,6 +28,8 @@ var links: Array = []
 var stumps: Array = []
 var falls: Array = []
 var door := Vector3.ZERO
+var finds: Array = []
+var stones: Array = []
 var ash := GPUParticles3D.new()
 var follow := Vector3.ZERO
 
@@ -49,6 +51,12 @@ func plan(s: Solids) -> void:
 			_bridge()
 		if i < 5:
 			_ring_of(i)
+	_use(2)
+	var hid := Vector3(sin(1.9), 0, cos(1.9)) # a porch in the cliff, on the side of the third floor that no stair leads past
+	var porch := Vector3(0, T[2][1], T[3][2]) + hid * (T[3][0] + 5.0)
+	_plain(_part(porch), _spin(porch, 1.9), Vector3(5.4, 6.0, 6.0), pale * 0.8)
+	solids.add(porch + Vector3(0, 3.0, 0), Vector3(5.4, 6.0, 6.0), 1.9)
+	_door(porch + hid * 3.02, 1.9, "vault", Color(0.35, 1.0, 0.65))
 	for i in 5:
 		_use(i)
 		_houses(i)
@@ -57,6 +65,17 @@ func plan(s: Solids) -> void:
 	_isles()
 	for i in 6:
 		_camp(i)
+	stones = [[_spot(6.0, 185, 1.4, 4.0), -PI / 2, "ปลายสะพาน"]]
+	for i in range(1, 6):
+		var o := spawn_at(i).origin
+		var q := at(i, gate_a(i) + 0.13 * SIDE[i], T[i][0] - 7.0)
+		stones.append([_spot(q.x, q.z, 1.5, T[i][1] + 1.0), atan2(o.x - q.x, o.z - q.z), "ชั้น %d" % (i + 1)])
+	for i in ISLES.size():
+		var q: Vector3 = isles()[i]
+		finds.append([_spot(q.x + 2.6, q.z + 1.0, 1.1, q.y + 0.4), 0.5, [0, 0, 1, 1, 2, 2][i]])
+	for q in [[0, 2.5], [1, -2.4], [2, 2.4], [3, -2.6], [4, 2.7]]:
+		var p := at(q[0], q[1], (T[q[0]][0] + T[q[0] + 1][0] + 2.0) * 0.5)
+		finds.append([_spot(p.x, p.z, 1.1, T[q[0]][1] + 1.0), q[1], 0 if q[0] < 3 else 1])
 
 func _use(i: int) -> void:
 	cur = i
@@ -372,6 +391,7 @@ func build() -> void:
 	await get_tree().process_frame
 	_small_things()
 	_veils(noise)
+	_hang_doors(Color(0.12, 0.09, 0.12, 0.0))
 	_ash()
 
 func _mountain(noise: Texture2D) -> void:
@@ -665,7 +685,19 @@ func isles() -> Array:
 	return ISLES.map(func(q): return q[0] + Vector3(-q[1] * 0.1, 0, q[1] * 0.2))
 
 func exits() -> Array:
-	return [{"pos": GATE, "size": Vector3(5.0, 9.0, 1.6), "to": "metro"}, {"pos": door, "size": Vector3(3.6, 5.0, 1.6), "to": "throne"}]
+	return [{"pos": GATE, "size": Vector3(5.0, 9.0, 1.6), "to": "metro"}, {"pos": door, "size": Vector3(3.6, 5.0, 1.6), "to": "throne"}] + doors
+
+func chests() -> Array:
+	return finds
+
+func warps() -> Array:
+	return stones
+
+func reach() -> float:
+	return REACH + 4.0
+
+func chart_ground(p: Vector3) -> Color:
+	return Color(0.30, 0.10, 0.06) if hurts(Vector3(p.x, LAVA, p.z)) else Color(0.16, 0.17, 0.22)
 
 func spawn() -> Transform3D:
 	return spawn_at(0)

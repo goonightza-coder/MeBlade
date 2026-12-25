@@ -8,10 +8,12 @@ const TALL := 1.8 # height of a person
 const W := 10 # numbers per shape: middle x z, half width depth, cos, sin, bottom, top, radius, roof ridge above the top
 var b := PackedFloat32Array()
 var grid := {}
+var flat := true # the bare ground is y = 0; else the map answers for its own hills
 
 func clear() -> void:
 	b.clear()
 	grid.clear()
+	flat = true
 
 func count() -> int:
 	return b.size() / W
@@ -147,7 +149,7 @@ func inside(p: Vector3, skin := 0.02) -> bool:
 func ray(a: Vector3, c: Vector3) -> float:
 	var d := c - a
 	var best := 1.0
-	if c.y < 0.0 and a.y > 0.0:
+	if flat and c.y < 0.0 and a.y > 0.0:
 		best = a.y / (a.y - c.y)
 	var n := maxi(1, ceili(Vector2(d.x, d.z).length() / (CELL * 0.5)))
 	var seen := {}

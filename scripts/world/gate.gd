@@ -8,9 +8,12 @@ const T_OPEN := 2.4
 const LOOK := {
 	"tale": [Vector3(0.05, 0.01, 0.12), Vector3(1.0, 0.16, 0.62), Vector3(2.6, 0.9, 2.2), Vector3(1.1, 0.22, 1.0), Vector3(0.55, 0.08, 0.42), Color(1.0, 0.30, 0.85), Vector3(1.0, 0.8, 2.6)],
 	"castle": [Vector3(0.10, 0.004, 0.02), Vector3(1.3, 0.13, 0.05), Vector3(3.0, 0.75, 0.22), Vector3(1.6, 0.28, 0.06), Vector3(0.75, 0.09, 0.04), Color(1.0, 0.24, 0.10), Vector3(1.0, 1.0, 1.0)],
+	"forest": [Vector3(0.01, 0.06, 0.03), Vector3(0.12, 0.85, 0.25), Vector3(1.2, 2.7, 1.3), Vector3(0.15, 1.0, 0.35), Vector3(0.05, 0.42, 0.14), Color(0.40, 1.0, 0.50), Vector3(0.55, 1.9, 0.8)],
+	"desert": [Vector3(0.10, 0.04, 0.005), Vector3(1.2, 0.55, 0.08), Vector3(3.0, 1.9, 0.6), Vector3(1.4, 0.65, 0.08), Vector3(0.62, 0.30, 0.05), Color(1.0, 0.72, 0.28), Vector3(1.1, 2.1, 0.7)],
+	"sea": [Vector3(0.005, 0.04, 0.12), Vector3(0.08, 0.60, 1.1), Vector3(0.8, 2.3, 3.0), Vector3(0.08, 0.70, 1.2), Vector3(0.04, 0.24, 0.48), Color(0.30, 0.80, 1.0), Vector3(0.35, 1.9, 2.6)],
 	"metro": [Vector3(0.01, 0.03, 0.12), Vector3(0.10, 0.55, 1.2), Vector3(0.9, 2.0, 3.0), Vector3(0.12, 0.6, 1.3), Vector3(0.05, 0.2, 0.5), Color(0.35, 0.72, 1.0), Vector3(1.0, 1.0, 1.0)],
 }
-const VIEW := ["tale", "castle", "metro"]
+const VIEW := ["tale", "castle", "metro", "forest", "desert", "sea"]
 var to := ""
 var open := false
 var k := 0.0 # 0 closed .. 1 open

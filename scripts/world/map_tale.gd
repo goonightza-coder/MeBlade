@@ -25,6 +25,8 @@ var veil_k := 1.0
 var petals := GPUParticles3D.new()
 var clouds: MultiMeshInstance3D
 var heart: Array = []
+var finds: Array = []
+var stones: Array = []
 
 func plan(s: Solids) -> void:
 	solids = s
@@ -34,6 +36,11 @@ func plan(s: Solids) -> void:
 	_hall()
 	_fountain()
 	_market()
+	_door(Vector3(14.06, 4.4, -47), PI / 2, "vault", Color(1.0, 0.45, 0.70))
+	stones = [[_spot(9, 82, 1.5, 1.0), 2.6, "ประตูเมือง"], [_spot(16, 11, 1.5, 1.0), -2.2, "ลานน้ำพุดาบ"], [_spot(-52, -46, 1.5, 1.0), 0.6, "ตรอกหลังหอโดม"]]
+	finds = [[_spot(0, -78, 1.1, 1.0), PI, 2]]
+	for q in [[58, 46, 0], [-74, 12, 0], [38, -66, 1], [-26, 72, 0], [92, -14, 1], [-64, 78, 0]]:
+		finds.append([_spot(q[0], q[1], 1.1, 1.0), rng.randf() * TAU, q[2]])
 	_green()
 	_vines()
 	for p in ROOTS:
@@ -269,6 +276,7 @@ func build() -> void:
 	for i in ROOTS.size():
 		_root(i)
 	_veil(noise)
+	_hang_doors(Color(0.42, 0.34, 0.38, 0.0))
 	_sky_things()
 
 func _earth(noise: Texture2D) -> void:
@@ -463,7 +471,25 @@ func top() -> float:
 	return TOP
 
 func exits() -> Array:
-	return [{"pos": GATE, "size": Vector3(5.0, 9.0, 1.6), "to": "metro"}]
+	return [{"pos": GATE, "size": Vector3(5.0, 9.0, 1.6), "to": "metro"}] + doors
+
+func chests() -> Array:
+	return finds
+
+func warps() -> Array:
+	return stones
+
+func reach() -> float:
+	return WALL + 8.0
+
+func chart_ground(p: Vector3) -> Color:
+	var r := Vector2(p.x, p.z).length()
+	if r > WALL + 4.0:
+		return Color(0.20, 0.13, 0.24)
+	var d := minf(absf(p.x), absf(p.z))
+	if absf(r - 79.0) < 3.0 and d > 5.0:
+		return Color(0.12, 0.24, 0.42)
+	return Color(0.42, 0.36, 0.38) if d < 4.0 or r < 24.0 or absf(r - 52.0) < 3.0 or absf(r - 101.0) < 3.4 else Color(0.17, 0.24, 0.17)
 
 ## Where groups of foes wait, from the gate to the hall.
 func camps(_floor := 0) -> Array:

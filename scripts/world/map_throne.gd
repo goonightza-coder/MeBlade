@@ -153,3 +153,6 @@ func exits() -> Array:
 
 func spawn() -> Transform3D:
 	return Transform3D(Basis.IDENTITY, Vector3(0, 0, 13))
+
+func reach() -> float:
+	return 27.0

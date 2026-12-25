@@ -4,7 +4,10 @@ shader_type spatial;
 // UV = 0..1 over the face, UV2 = its size in metres.
 uniform sampler2D stone : source_color, repeat_enable, filter_linear_mipmap;
 uniform sampler2D noise : repeat_enable, filter_linear_mipmap;
+uniform float bright = 1.0;
+uniform float caustic = 0.0; // light through water
 varying vec4 cc;
+varying vec3 wp;
 
 float band(float x, float a, float b) {
 	float f = fwidth(x);
@@ -13,6 +16,7 @@ float band(float x, float a, float b) {
 
 void vertex() {
 	cc = COLOR;
+	wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 }
 
 void fragment() {
@@ -52,8 +56,25 @@ void fragment() {
 		float far = clamp(fwidth(row) * 1.6, 0.0, 1.0);
 		c *= mix((0.55 + 0.55 * t) * (0.78 + 0.22 * smoothstep(0.0, 0.16, min(col, 1.0 - col))), 0.78, far) * (0.8 + 0.45 * n);
 		ROUGHNESS = 0.7;
+	} else if (cc.a > 0.75) { // stone with rows of old carvings, 0.8
+		c *= texture(stone, m * 0.13).rgb;
+		vec2 g = m / vec2(0.55, 0.62);
+		vec2 i = floor(g), f = fract(g) - 0.5;
+		float a = fract(sin(dot(i, vec2(12.9898, 78.233))) * 43758.5453);
+		vec2 u = a < 0.5 ? f : f.yx;
+		float s = a < 0.25 ? abs(length(u) - 0.22) : (a < 0.6 ? max(abs(abs(u.x) - 0.16), abs(u.y) - 0.28) : (a < 0.85 ? max(abs(u.y + 0.2 * sin(u.x * 12.0)) , abs(u.x) - 0.32) : abs(abs(u.x) + abs(u.y) - 0.26)));
+		float w = fwidth(g.x) * 0.8;
+		float cut = (1.0 - smoothstep(0.045 - w, 0.045 + w, s)) * (1.0 - clamp(w * 5.0 - 0.6, 0.0, 1.0));
+		cut *= step(0.5, min(e.x, UV2.y)) * step(0.35, fract(floor(m.y / 0.62) / 8.0 + 0.4));
+		cut = max(cut, 0.7 * (1.0 - smoothstep(0.03, 0.06, abs(fract(m.y / 4.96 + 0.05) - 0.5) * 4.96)));
+		c *= 1.0 - 0.55 * cut;
 	} else {
 		c *= 0.7 + 0.6 * n;
 	}
-	ALBEDO = c;
+	if (caustic > 0.0) {
+		vec2 q = wp.xz + wp.y * 0.6;
+		float s = 1.0 - smoothstep(0.0, 0.055, abs(texture(noise, q * 0.055 + vec2(TIME * 0.011, TIME * 0.007)).r - texture(noise, q * 0.071 - vec2(TIME * 0.009, -TIME * 0.012)).r));
+		c *= 1.0 + s * 1.3 * caustic;
+	}
+	ALBEDO = c * bright;
 }

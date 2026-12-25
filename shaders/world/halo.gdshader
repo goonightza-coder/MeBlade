@@ -1,6 +1,8 @@
 shader_type spatial;
 render_mode unshaded, shadows_disabled, blend_add, depth_draw_never, fog_disabled;
 // A soft ball of light that always faces the camera.
+uniform float shine = 1.0;
+uniform vec3 hue = vec3(1.0);
 uniform sampler2D glow : source_color, filter_linear_mipmap;
 
 void vertex() {
@@ -12,5 +14,5 @@ void vertex() {
 
 void fragment() {
 	vec4 t = texture(glow, UV);
-	ALBEDO = COLOR.rgb * t.rgb * t.a * COLOR.a;
+	ALBEDO = COLOR.rgb * hue * t.rgb * t.a * COLOR.a * shine;
 }

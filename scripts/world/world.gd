@@ -2,22 +2,54 @@ class_name World
 extends Node3D
 ## The world as the rest of the game sees it. The rules are in CONTRACT.md; what is behind them may change.
 signal map_ready(map_name: String)
-signal roots_cleared # the way to the queen of the fairy-tale city is open
+signal roots_cleared # all seals of this dungeon are broken, the way to its lord is open
+signal chest_opened(map_name: String, id: int, kind: int) # kind: 0 wood, 1 silver, 2 gold
+signal warp_lit(map_name: String, id: int)
 
 const Solids = preload("res://scripts/world/solids.gd")
 const Gate = preload("res://scripts/world/gate.gd")
+const Finds = preload("res://scripts/world/finds.gd")
+const Sound = preload("res://scripts/world/sound.gd")
+const Chart = preload("res://scripts/world/chart.gd")
+const Inside = preload("res://scripts/world/map_inside.gd")
 const MAPS := {"metro": preload("res://scripts/world/map_metro.gd"), "tale": preload("res://scripts/world/map_tale.gd"),
-	"castle": preload("res://scripts/world/map_castle.gd"), "throne": preload("res://scripts/world/map_throne.gd")}
+	"castle": preload("res://scripts/world/map_castle.gd"), "throne": preload("res://scripts/world/map_throne.gd"),
+	"forest": preload("res://scripts/world/map_forest.gd"), "desert": preload("res://scripts/world/map_desert.gd"), "sea": preload("res://scripts/world/map_sea.gd"),
+	"guild": Inside, "forge": Inside, "dojo": Inside, "vault": Inside}
+const NAMES := {"metro": "เมืองหลัก", "tale": "เมืองในเทพนิยาย", "castle": "ปราสาทจอมมาร", "throne": "ห้องบัลลังก์", "forest": "ป่ายักษ์", "desert": "วิหารทะเลทราย", "sea": "นครใต้ทะเล",
+	"guild": "ศูนย์ฮันเตอร์", "forge": "ร้านตีบวก", "dojo": "โรงฝึกดาบ", "vault": "ห้องสมบัติลับ"}
+const DUNGEONS := ["tale", "forest", "desert", "sea", "castle"] # where the gate of the city can lead, from easy to hard
 ## light of the day and of an open gate: sun, its strength, shade colour, its strength, haze, its thickness
 const LIGHT := {"metro": [[Color(1.0, 0.70, 0.48), 1.35, Color(0.36, 0.46, 0.74), 0.75, Color(0.30, 0.20, 0.24), 0.0017], [Color(0.75, 0.60, 0.85), 0.8, Color(0.40, 0.32, 0.50), 0.8, Color(0.20, 0.06, 0.07), 0.0017]],
 	"tale": [[Color(1.0, 0.72, 0.62), 1.7, Color(0.60, 0.48, 0.84), 0.72, Color(0.42, 0.22, 0.40), 0.0011], [Color(1.0, 0.72, 0.62), 1.7, Color(0.60, 0.48, 0.84), 0.72, Color(0.42, 0.22, 0.40), 0.0011]],
 	"castle": [[Color(0.72, 0.74, 1.0), 1.9, Color(0.52, 0.42, 0.68), 0.95, Color(0.20, 0.065, 0.11), 0.0018], [Color(0.72, 0.74, 1.0), 1.9, Color(0.52, 0.42, 0.68), 0.95, Color(0.20, 0.065, 0.11), 0.0018]],
-	"throne": [[Color(1.0, 0.25, 0.16), 0.0, Color(0.55, 0.30, 0.46), 0.9, Color(0.26, 0.04, 0.06), 0.012], [Color(1.0, 0.25, 0.16), 0.0, Color(0.55, 0.30, 0.46), 0.9, Color(0.26, 0.04, 0.06), 0.012]]}
+	"throne": [[Color(1.0, 0.25, 0.16), 0.0, Color(0.55, 0.30, 0.46), 0.9, Color(0.26, 0.04, 0.06), 0.012], [Color(1.0, 0.25, 0.16), 0.0, Color(0.55, 0.30, 0.46), 0.9, Color(0.26, 0.04, 0.06), 0.012]],
+	"forest": [[Color(0.86, 0.95, 0.72), 1.5, Color(0.34, 0.56, 0.56), 0.80, Color(0.10, 0.23, 0.22), 0.0065], []],
+	"desert": [[Color(1.0, 0.84, 0.60), 2.1, Color(0.66, 0.60, 0.66), 0.80, Color(0.76, 0.52, 0.34), 0.0026], []],
+	"sea": [[Color(0.55, 0.88, 1.0), 1.25, Color(0.16, 0.42, 0.58), 0.95, Color(0.015, 0.125, 0.20), 0.0135], []],
+	"guild": [[Color(0.80, 0.90, 1.0), 0.5, Color(0.62, 0.70, 0.86), 0.62, Color(0.05, 0.07, 0.10), 0.0], []],
+	"forge": [[Color(1.0, 0.75, 0.5), 0.35, Color(0.62, 0.52, 0.48), 0.52, Color(0.10, 0.05, 0.03), 0.004], []],
+	"dojo": [[Color(1.0, 0.86, 0.66), 0.9, Color(0.72, 0.66, 0.60), 0.66, Color(0.10, 0.08, 0.06), 0.0], []],
+	"vault": [[Color(0.75, 0.70, 1.0), 0.25, Color(0.46, 0.42, 0.66), 0.62, Color(0.05, 0.03, 0.09), 0.010], []]}
 ## low, middle and high sky, clouds in and out of the light, glow of the sun
 const SKY := {"metro": [Vector3(0.85, 0.36, 0.16), Vector3(0.20, 0.17, 0.36), Vector3(0.018, 0.035, 0.13), Vector3(0.80, 0.33, 0.22), Vector3(0.07, 0.07, 0.15), Vector3(1.0, 0.45, 0.15)],
 	"tale": [Vector3(0.80, 0.32, 0.40), Vector3(0.40, 0.17, 0.46), Vector3(0.060, 0.055, 0.26), Vector3(0.95, 0.52, 0.52), Vector3(0.30, 0.16, 0.42), Vector3(1.0, 0.5, 0.45)],
 	"castle": [Vector3(0.36, 0.070, 0.055), Vector3(0.085, 0.022, 0.075), Vector3(0.010, 0.008, 0.034), Vector3(0.50, 0.10, 0.07), Vector3(0.022, 0.012, 0.035), Vector3.ZERO],
-	"throne": [Vector3(0.03, 0.008, 0.02), Vector3(0.03, 0.008, 0.02), Vector3(0.02, 0.006, 0.015), Vector3.ZERO, Vector3.ZERO, Vector3.ZERO]}
+	"throne": [Vector3(0.03, 0.008, 0.02), Vector3(0.03, 0.008, 0.02), Vector3(0.02, 0.006, 0.015), Vector3.ZERO, Vector3.ZERO, Vector3.ZERO],
+	"forest": [Vector3(0.22, 0.40, 0.36), Vector3(0.12, 0.28, 0.30), Vector3(0.03, 0.10, 0.15), Vector3(0.42, 0.60, 0.50), Vector3(0.08, 0.17, 0.19), Vector3(0.75, 0.85, 0.45)],
+	"desert": [Vector3(0.98, 0.66, 0.40), Vector3(0.52, 0.50, 0.56), Vector3(0.12, 0.25, 0.48), Vector3(1.0, 0.80, 0.60), Vector3(0.58, 0.46, 0.46), Vector3(1.2, 0.75, 0.35)],
+	"sea": [Vector3(0.012, 0.11, 0.18), Vector3(0.015, 0.17, 0.27), Vector3(0.05, 0.42, 0.56), Vector3(0.03, 0.22, 0.32), Vector3(0.01, 0.12, 0.20), Vector3.ZERO]}
+## The day of the home city: hour, light, sky, lit windows, stars, moon.
+const DAY := [
+	[0.0, [Color(0.45, 0.56, 0.95), 0.62, Color(0.26, 0.32, 0.56), 0.80, Color(0.040, 0.050, 0.105), 0.0020], [Vector3(0.10, 0.10, 0.22), Vector3(0.028, 0.040, 0.12), Vector3(0.006, 0.010, 0.036), Vector3(0.085, 0.095, 0.19), Vector3(0.018, 0.022, 0.055), Vector3.ZERO], 1.0, 1.0, 1.0],
+	[4.8, [Color(0.45, 0.56, 0.95), 0.62, Color(0.26, 0.32, 0.56), 0.80, Color(0.040, 0.050, 0.105), 0.0020], [Vector3(0.12, 0.10, 0.22), Vector3(0.030, 0.045, 0.13), Vector3(0.006, 0.012, 0.040), Vector3(0.10, 0.10, 0.19), Vector3(0.018, 0.022, 0.055), Vector3.ZERO], 1.0, 1.0, 0.7],
+	[6.3, [Color(1.0, 0.72, 0.62), 1.15, Color(0.46, 0.50, 0.74), 0.78, Color(0.42, 0.33, 0.40), 0.0021], [Vector3(0.95, 0.52, 0.38), Vector3(0.38, 0.36, 0.56), Vector3(0.06, 0.13, 0.34), Vector3(0.95, 0.58, 0.50), Vector3(0.22, 0.20, 0.32), Vector3(0.9, 0.5, 0.3)], 0.55, 0.0, 0.0],
+	[8.5, [Color(1.0, 0.95, 0.86), 1.95, Color(0.58, 0.68, 0.86), 0.78, Color(0.56, 0.66, 0.78), 0.0013], [Vector3(0.62, 0.74, 0.86), Vector3(0.24, 0.46, 0.78), Vector3(0.065, 0.20, 0.54), Vector3(0.95, 0.95, 0.97), Vector3(0.56, 0.62, 0.72), Vector3(0.5, 0.42, 0.30)], 0.10, 0.0, 0.0],
+	[15.5, [Color(1.0, 0.93, 0.80), 1.95, Color(0.58, 0.67, 0.84), 0.78, Color(0.58, 0.64, 0.74), 0.0013], [Vector3(0.66, 0.73, 0.82), Vector3(0.25, 0.45, 0.76), Vector3(0.065, 0.19, 0.52), Vector3(0.96, 0.94, 0.94), Vector3(0.55, 0.60, 0.70), Vector3(0.6, 0.45, 0.28)], 0.10, 0.0, 0.0],
+	[17.8, [], [], 0.85, 0.0, 0.0], # the evening of LIGHT and SKY
+	[18.6, [], [], 0.90, 0.15, 0.0],
+	[20.0, [Color(0.45, 0.56, 0.95), 0.62, Color(0.26, 0.32, 0.56), 0.80, Color(0.040, 0.050, 0.105), 0.0020], [Vector3(0.14, 0.11, 0.22), Vector3(0.035, 0.045, 0.13), Vector3(0.007, 0.011, 0.040), Vector3(0.11, 0.10, 0.19), Vector3(0.020, 0.022, 0.055), Vector3.ZERO], 1.0, 0.9, 0.9],
+	[24.0, [], [], 1.0, 1.0, 1.0]]
 const MOON := {"castle": Vector4(0.16, 0.42, -1.0, 0.17)}
 
 var map_name := ""
@@ -30,6 +62,15 @@ var sun := DirectionalLight3D.new()
 var fill := DirectionalLight3D.new() # follows the camera and lights only people (layer 2)
 var level := 1
 var ready_now := false
+var finds := Finds.new()
+var sound := Sound.new()
+var chart := Chart.new()
+var came_from := "metro"
+var hour := 17.8 # time of day in the city, 0..24
+var clock_speed := 1.0 / 60.0 # hours per second: a day lasts 24 minutes. 0 stops the clock.
+var _light: Array = []
+var _night := 0.85
+var _shown := -1.0
 
 func _ready() -> void:
 	sky.shader = load("res://shaders/world/sky.gdshader")
@@ -37,6 +78,7 @@ func _ready() -> void:
 	var s := Sky.new()
 	s.sky_material = sky
 	s.radiance_size = Sky.RADIANCE_SIZE_64
+	s.process_mode = Sky.PROCESS_MODE_INCREMENTAL # reflections follow the time of day a little per frame
 	env.background_mode = Environment.BG_SKY
 	env.sky = s
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
@@ -63,6 +105,10 @@ func _ready() -> void:
 	add_child(fill)
 	gate = Gate.new()
 	add_child(gate)
+	add_child(finds)
+	add_child(sound)
+	finds.chest_opened.connect(func(m, i, k): chest_opened.emit(m, i, k))
+	finds.warp_lit.connect(func(m, i): warp_lit.emit(m, i))
 	set_quality(level)
 
 ## Walls and floors answer at once; the picture is complete when map_ready comes.
@@ -73,27 +119,35 @@ func load_map(n: String) -> void:
 	if map:
 		map.queue_free()
 	ready_now = false
+	if map_name != "" and map_name != n:
+		came_from = map_name
 	map_name = n
 	solids.clear()
 	gate.open = false
 	gate.k = 0.0
 	gate.visible = false
 	map = MAPS[n].new()
+	map.called = n
+	map.back = came_from
 	add_child(map)
 	map.plan(solids)
+	finds.plan(map, n if n != "vault" else "vault." + came_from, solids) # every dungeon has its own hidden room
 	gate.place(map.GATE, map.GATE_SCALE, map.GATE_CALM)
 	if map.has_signal("roots_cleared"):
 		map.roots_cleared.connect(func(): roots_cleared.emit())
-	for i in 6:
-		sky.set_shader_parameter(["low", "mid", "high", "cloud_lit", "cloud_dark", "sun"][i], SKY[n][i])
-	sky.set_shader_parameter("moon", MOON.get(n, Vector4(0, 0.4, -1, 0)))
+	_shown = -1.0
+	_paint_day()
 	_mood(0.0)
+	_tune()
 	var mine := map
 	await map.build()
 	if map != mine or not is_instance_valid(mine):
 		return
+	finds.build()
+	map.daylight(_night)
 	set_quality(level)
 	ready_now = true
+	chart.draw(self)
 	map_ready.emit(n)
 
 ## Called every frame with the place and speed of the player.
@@ -105,6 +159,14 @@ func _process(dt: float) -> void:
 	if map == null:
 		return
 	map.tick(dt)
+	finds.tick(dt)
+	if map_name == "metro" and clock_speed != 0.0:
+		hour = fposmod(hour + dt * clock_speed, 24.0)
+		if absf(hour - _shown) > 0.012:
+			_paint_day()
+			_mood(gate.k)
+			_tune()
+	sound.gate(gate.position, gate.k)
 	var cam := get_viewport().get_camera_3d()
 	if cam:
 		fill.global_basis = cam.global_basis * Basis(Vector3.RIGHT, -0.45) * Basis(Vector3.UP, 0.35)
@@ -112,8 +174,10 @@ func _process(dt: float) -> void:
 		_mood(gate.k)
 
 func _mood(k: float) -> void:
-	var a: Array = LIGHT[map_name][0]
+	var a := _light
 	var b: Array = LIGHT[map_name][1]
+	if b.is_empty():
+		b = a
 	sun.light_color = a[0].lerp(b[0], k)
 	sun.light_energy = lerpf(a[1], b[1], k)
 	env.ambient_light_color = a[2].lerp(b[2], k)
@@ -123,6 +187,68 @@ func _mood(k: float) -> void:
 	sky.set_shader_parameter("wound", 0.0 if map.GATE_CALM else k)
 	sky.set_shader_parameter("wound_tint", gate.sky_tint())
 	map.danger(gate.open, k)
+
+## Colours of this map, or of this hour in the home city.
+func _paint_day() -> void:
+	_shown = hour
+	var l: Array = LIGHT[map_name][0]
+	var s: Array = SKY.get(map_name, SKY.throne)
+	var moon: Vector4 = MOON.get(map_name, Vector4(0, 0.4, -1, 0))
+	var stars := 0.0
+	_night = 0.85
+	if map_name == "metro":
+		var i := 0
+		while DAY[i + 1][0] <= hour:
+			i += 1
+		var u := smoothstep(0.0, 1.0, inverse_lerp(DAY[i][0], DAY[i + 1][0], hour))
+		l = _blend(_day(i, 1), _day(i + 1, 1), u)
+		s = _blend(_day(i, 2), _day(i + 1, 2), u)
+		_night = lerpf(DAY[i][3], DAY[i + 1][3], u)
+		stars = lerpf(DAY[i][4], DAY[i + 1][4], u)
+		var m := lerpf(DAY[i][5], DAY[i + 1][5], u)
+		var a := (hour if hour < 12.0 else hour - 24.0) * 0.13
+		moon = Vector4(0.35 + a, 0.55 - absf(a) * 0.3, -1.0, 0.045 * m)
+		var high := 0.75 + 0.5 * maxf(0.0, cos((hour - 12.0) / 12.0 * PI))
+		sun.look_at_from_position(Vector3(-0.85, high, 0.42), Vector3.ZERO)
+	else:
+		sun.look_at_from_position(map.SUN if "SUN" in map else Vector3(-0.85, 0.75, 0.42), Vector3.ZERO)
+	_light = l
+	for i in 6:
+		sky.set_shader_parameter(["low", "mid", "high", "cloud_lit", "cloud_dark", "sun"][i], s[i])
+	sky.set_shader_parameter("moon", moon)
+	sky.set_shader_parameter("moon_tint", Vector3(0.85, 0.90, 1.0) if map_name == "metro" else Vector3(1.0, 0.22, 0.10))
+	sky.set_shader_parameter("stars", stars)
+	map.daylight(_night)
+
+static func _day(i: int, part: int) -> Array:
+	if not DAY[i][part].is_empty():
+		return DAY[i][part]
+	return DAY[0][part] if i == DAY.size() - 1 else (LIGHT.metro[0] if part == 1 else SKY.metro)
+
+static func _blend(a: Array, b: Array, u: float) -> Array:
+	var o := []
+	for i in a.size():
+		o.append(lerp(a[i], b[i], u))
+	return o
+
+func _tune() -> void:
+	if map_name != "metro":
+		sound.scene(map_name)
+	elif gate.open:
+		sound.scene("danger")
+	else:
+		sound.scene("night" if hour < 6.0 or hour > 19.2 else "metro")
+
+## 0..24. The city changes at once.
+func set_time(h: float) -> void:
+	hour = fposmod(h, 24.0)
+	if map:
+		_paint_day()
+		_mood(gate.k)
+		_tune()
+
+func time_text() -> String:
+	return "%02d:%02d" % [int(hour), int(fposmod(hour, 1.0) * 60.0)]
 
 # ---------------------------------------------------------------- ground and walls
 func height(x: float, z: float) -> float:
@@ -140,11 +266,19 @@ func outside(x: float, z: float) -> bool:
 
 func push(pos: Vector3, r: float) -> Vector3:
 	if map:
-		pos = map.bound(pos)
+		pos = map.push(map.bound(pos), r)
 	return solids.push(pos, r)
 
 func ray(from: Vector3, to: Vector3) -> float:
-	return solids.ray(from, to)
+	var k := solids.ray(from, to)
+	if map and not solids.flat: # hills: walk along the line
+		var n := clampi(int(from.distance_to(to) * k / 0.8), 4, 40)
+		for i in range(1, n + 1):
+			var u := k * i / n
+			var p := from.lerp(to, u)
+			if p.y < map.height(p.x, p.z) + 0.15:
+				return k * (i - 1) / n
+	return k
 
 func ceiling() -> float:
 	return map.top() if map else 100.0
@@ -152,11 +286,21 @@ func ceiling() -> float:
 func spawn() -> Transform3D:
 	return map.spawn() if map else Transform3D.IDENTITY
 
+## Where to appear when one comes from another map: at the door that leads back there, or at the start.
+func arrival() -> Transform3D:
+	for e in exits():
+		if e.to == came_from and e.has("out"):
+			return e.out
+	return spawn()
+
 # ---------------------------------------------------------------- gate and dungeons
 func set_gate(open: bool, to := "tale") -> void:
+	if open != gate.open and not gate.calm:
+		sound.play("gate_open" if open else "gate_close", gate.position + Vector3(0, 8, 0), 4.0)
 	gate.set_open(open, to)
 	if map:
 		_mood(gate.k)
+		_tune()
 
 func gate_pos() -> Vector3:
 	return gate.position
@@ -165,13 +309,14 @@ func gate_pos() -> Vector3:
 func targets() -> Array:
 	return map.targets() if map else []
 
-## Thorn roots of the fairy-tale city; empty elsewhere.
+## Seals that keep the lord of the dungeon safe: thorn roots, spirit stones, sun obelisks, pearls. Empty elsewhere.
 func roots() -> Array:
 	return map.roots() if map and map.has_method("roots") else []
 
 ## Call it when the players have cut root i. After the last one the veil before the hall falls.
 func break_root(i: int) -> void:
-	if map and map.has_method("break_root"):
+	if root_alive(i):
+		sound.play("seal", roots()[i], 3.0)
 		map.break_root(i)
 
 func root_alive(i: int) -> bool:
@@ -193,7 +338,7 @@ func exits() -> Array:
 ## The map behind the exit at this place, or "". A gate counts only when it stands wide open.
 func exit_at(p: Vector3) -> String:
 	for e in exits():
-		var d: Vector3 = p - e.pos
+		var d: Vector3 = (p - e.pos).rotated(Vector3.UP, -e.get("yaw", 0.0))
 		if absf(d.x) < e.size.x * 0.5 and absf(d.z) < e.size.z and d.y > -1.0 and d.y < e.size.y:
 			if e.pos.distance_to(gate.position) < 1.0 and gate.k < 1.0:
 				continue
@@ -218,11 +363,100 @@ func spawn_at(n: int) -> Transform3D:
 func isles() -> Array:
 	return map.isles() if map and map.has_method("isles") else []
 
+## Places inside a building where the game can offer something: [{pos, name}].
+func spots() -> Array:
+	return map.spots() if map and map.has_method("spots") else []
+
 ## Lifts the barrier below floor n of the castle.
 func open_floor(n: int) -> void:
 	if map and map.has_method("open_floor"):
+		if n > map.opened:
+			sound.play("seal", Vector3.INF, 3.0)
 		map.open_floor(n)
 
+# ---------------------------------------------------------------- things to find
+## [{pos, yaw, kind, open}]
+func chests() -> Array:
+	return finds.chests
+
+func near_chest(p: Vector3) -> int:
+	return finds.near_chest(p)
+
+## Returns 0 wood, 1 silver, 2 gold, or -1 when it is empty.
+func open_chest(i: int) -> int:
+	var k := finds.open_chest(i)
+	if k >= 0:
+		sound.play("chest", finds.chests[i].pos)
+	return k
+
+## [{pos, yaw, name, on}]
+func warps() -> Array:
+	return finds.warps
+
+func near_warp(p: Vector3) -> int:
+	return finds.near_warp(p)
+
+func light_warp(i: int) -> bool:
+	var ok := finds.light_warp(i)
+	if ok:
+		sound.play("warp", finds.warps[i].pos, 2.0)
+	return ok
+
+## The place beside stone i. Only stones that have been lit can be used.
+func warp_to(i: int) -> Transform3D:
+	sound.play("warp", finds.warps[i].pos)
+	return finds.out_of(i)
+
+## Everything found so far, for the save file. Call load_found before load_map.
+func found() -> Dictionary:
+	return finds.got.duplicate()
+
+func load_found(d: Dictionary) -> void:
+	finds.got = d.duplicate()
+
+# ---------------------------------------------------------------- damage in the city
+## A monster has struck here. Fire and rubble stay until mended. Returns the number of the damage.
+func strike(p: Vector3, size := 1.0) -> int:
+	if map == null or not map.has_method("strike"):
+		return -1
+	sound.play("crash", p, 4.0)
+	return map.strike(p, size)
+
+func damage() -> Array:
+	return map.wreck.left() if map and "wreck" in map else []
+
+func mend(i := -1) -> void:
+	if map and "wreck" in map and not damage().is_empty():
+		sound.play("repair")
+		if i < 0:
+			map.wreck.mend_all()
+		else:
+			map.wreck.mend(i)
+
+# ---------------------------------------------------------------- the small map
+## [{pos, kind, name}]; kind: gate, door, root, boss, chest, warp, fire
+func marks() -> Array:
+	var o := []
+	if map == null:
+		return o
+	if gate.open:
+		o.append({"pos": gate.position, "kind": "gate", "name": NAMES.get(gate.to, "")})
+	for e in exits():
+		if e.has("w"):
+			o.append({"pos": e.pos, "kind": "door", "name": NAMES.get(e.to, "")})
+	for i in roots().size():
+		if root_alive(i):
+			o.append({"pos": roots()[i], "kind": "root", "name": ""})
+	if map.has_method("boss_pos"):
+		o.append({"pos": boss_pos(), "kind": "boss", "name": ""})
+	for c in finds.chests:
+		if not c.open:
+			o.append({"pos": c.pos, "kind": "chest", "name": ""})
+	for w in finds.warps:
+		o.append({"pos": w.pos, "kind": "warp" if w.on else "warp_off", "name": w.name})
+	for p in damage():
+		o.append({"pos": p, "kind": "fire", "name": ""})
+	return o
 ## 0 light, 1 medium, 2 beautiful
 func set_quality(q: int) -> void:
 	level = clampi(q, 0, 2)

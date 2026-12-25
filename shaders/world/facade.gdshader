@@ -24,7 +24,7 @@ void fragment() {
 	float side = step(abs(wn.y), 0.5);
 	if (cc.a > 0.9) {
 		ALBEDO = vec3(0.0);
-		EMISSION = cc.rgb * 1.7;
+		EMISSION = cc.rgb * mix(0.75, 1.7, night);
 	} else if (cc.a > 0.1 && side > 0.5) {
 		vec2 i = floor(UV), f = fract(UV);
 		vec2 m = cc.a < 0.3 ? vec2(0.20, 0.23) : (cc.a < 0.6 ? vec2(0.03, 0.29) : vec2(0.055, 0.07));
@@ -48,7 +48,7 @@ void fragment() {
 			glow = mix(vec3(1.0, 0.62, 0.30), sc, 0.45) * open * b + mix(sc, vec3(1.0, 0.12, 0.08), alarm) * 0.8 * step(4.2, UV2.y) * step(UV2.y, 4.9);
 			w = open;
 		}
-		ALBEDO = mix(wall, vec3(0.035, 0.055, 0.085), w);
+		ALBEDO = mix(wall, mix(vec3(0.16, 0.24, 0.34), vec3(0.035, 0.055, 0.085), smoothstep(0.1, 0.7, night)), w);
 		ROUGHNESS = mix(0.86, 0.12, w);
 		METALLIC = w * 0.55;
 		EMISSION = glow;
