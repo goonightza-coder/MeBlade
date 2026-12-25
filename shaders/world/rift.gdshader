@@ -1,0 +1,24 @@
+shader_type spatial;
+render_mode unshaded, shadows_disabled, cull_disabled, fog_disabled;
+// A tear in the air. The other side is only a picture, so an open gate costs two triangles.
+uniform sampler2D noise : repeat_enable, filter_linear_mipmap;
+uniform sampler2D view : source_color, filter_linear;
+uniform vec3 deep = vec3(0.10, 0.004, 0.02);
+uniform vec3 fire = vec3(1.3, 0.13, 0.05);
+uniform vec3 rim = vec3(3.0, 0.75, 0.22);
+uniform float grow = 1.0; // 0 closed, 1 wide open
+
+void fragment() {
+	vec2 p = (UV - 0.5) * 2.0;
+	float a = atan(p.y, p.x), r = length(p);
+	float e = texture(noise, vec2(a * 0.32, TIME * 0.03)).r * 0.20 + texture(noise, vec2(a * 0.95 + 0.4, TIME * 0.05)).r * 0.10;
+	float k = r / max(grow, 0.02) + e; // 1 at the torn rim
+	if (k > 1.0) discard;
+	float s = smoothstep(0.66, 1.0, k) * 1.6;
+	vec2 q = mat2(vec2(cos(s), sin(s)), vec2(-sin(s), cos(s))) * p;
+	vec3 c = texture(view, 0.5 + q * 0.5).rgb * 1.25;
+	float sw = texture(noise, vec2(a * 0.48 + r * 0.9 - TIME * 0.05, r * 0.7 - TIME * 0.10)).r;
+	c = mix(c, mix(deep, fire, smoothstep(0.40, 0.72, sw)), smoothstep(0.66, 0.92, k));
+	c += rim * smoothstep(0.90, 0.995, k);
+	ALBEDO = c;
+}
