@@ -57,6 +57,7 @@ jobs:
           ~/godot/godot --headless --script res://tools/sim.gd 2>&1 | tee sim.log
           play() { n=$1; shift; timeout 400 ~/godot/godot --headless --fixed-fps 30 res://tools/play.tscn -- "$@" 2>&1 | tee play-$n.log; }
           ~/godot/godot --headless --fixed-fps 30 res://tools/touch.tscn 2>&1 | tee play-touch.log
+          ~/godot/godot --headless --fixed-fps 30 res://tools/oldsave.tscn 2>&1 | tee play-oldsave.log
           play fresh --fresh --gear
           play lose --lose --crowd=1
           play swift --cls=swift --mates=tank --crowd=3
