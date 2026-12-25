@@ -1,0 +1,172 @@
+extends "res://tools/fxnew.gd"
+## Draft looks of the gods: the change of shape and their skills. --only=t_z,z1 --shots=/tmp/x
+const Body = preload("res://body.gd")
+const Rig2 = preload("res://scripts/rig.gd")
+const ZEUS := [Color(1.0, 0.86, 0.45), Color(1.0, 0.42, 0.04)]
+const SAND := [Color(1.0, 0.72, 0.30), Color(0.80, 0.26, 0.02)]
+const RUNE := [Color(0.60, 0.96, 1.0), Color(0.0, 0.42, 0.80)]
+const SOUL := [Color(0.50, 1.0, 0.60), Color(0.0, 0.50, 0.20)]
+## id: class whose moves are used, body, stage (temple 2, ice 7, lava 12), frame, camera from, camera to, fov
+const G := {
+	"t0": ["tank", "tank_kaeln", 2, "10", [0.5, 1.5, -5.0], [0.0, 1.38, 2.5], 24],
+	"t1": ["tank", "tank_kaeln", 2, "7", [0.5, 1.5, -5.0], [0.0, 1.38, 2.5], 24],
+	"t2": ["tank", "tank_kaelg", 2, "8", [0.5, 1.5, -5.0], [0.0, 1.38, 2.5], 24],
+	"t_z": ["tank", "tank_kaelg", 2, "9", [0.5, 1.15, -3.4], [0.0, 1.55, 2.5], 37],
+	"t_a": ["swift", "swift_lyrag", 2, "9", [0.5, 1.15, -3.4], [0.0, 1.40, 2.5], 37],
+	"t_o": ["great", "great_dorng", 7, "9", [0.5, 1.15, -3.4], [0.0, 1.50, 2.5], 37],
+	"t_n": ["mage", "mage_ariag", 7, "9", [0.5, 1.15, -3.4], [0.0, 1.55, 2.5], 37],
+	"z1": ["tank", "tank_kaelg", 2, "12", [1.1, 2.7, 6.9], [0.1, 1.2, -1.0], 44],
+	"z2": ["tank", "tank_kaelg", 2, "4", [3.4, 2.2, 5.6], [0.2, 1.2, -1.0], 44],
+	"a1": ["swift", "swift_lyrag", 2, "16", [1.1, 2.7, 6.9], [0.1, 1.2, -1.0], 44],
+	"a2": ["swift", "swift_lyrag", 2, "12", [1.1, 2.7, 6.9], [0.1, 1.5, -1.0], 46],
+	"o1": ["great", "great_dorng", 7, "12", [1.1, 2.7, 6.9], [0.1, 1.2, -1.0], 44],
+	"o2": ["great", "great_dorng", 7, "14", [1.1, 2.7, 6.9], [0.1, 1.5, -1.0], 46],
+	"n1": ["mage", "mage_ariag", 7, "14", [1.1, 2.7, 6.9], [0.1, 1.1, -1.0], 44],
+	"n2": ["mage", "mage_ariag", 7, "9", [1.1, 2.7, 6.9], [0.1, 1.2, -1.0], 44],
+	"x0": ["mage", "mage_ariax", 7, "10", [1.2, 2.9, 7.2], [0.1, 1.15, -0.6], 46]}
+var cam2 := Camera3D.new()
+const HOLD := {"tank": [[Vector3(0.42, 0.04, -0.26), Vector3(0.55, 1, -0.25)], [Vector3(-0.50, -0.06, -0.14), Vector3(-0.10, 1, 0.10)]], "swift": [[Vector3(0.36, 0.06, -0.32), Vector3(0.62, 1, -0.45)], [Vector3(-0.36, 0.02, -0.30), Vector3(-0.62, 1, -0.45)]], "mage": [[Vector3(0.40, 0.10, -0.30), Vector3(0.12, 1, -0.05)], []], "great": [[Vector3(0.09, 0.03, -0.36), Vector3(0.56, 1, 0.12)], []]}
+func _ready() -> void:
+	for a in OS.get_cmdline_user_args():
+		var q := a.trim_prefix("--").split("="); arg[q[0]] = q[1] if q.size() > 1 else "1"
+	seed(7)
+	g = load("res://main.tscn").instantiate(); g.save_path = "user://test_god.cfg"
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(g.save_path))
+	for k in ["move", "parry", "red", "open", "super", "skill", "block", "take"]: g.sv.seen[k] = true
+	add_child(g); add_child(cam2)
+	for id in arg.get("only", ",".join(G.keys())).split(","):
+		var q: Array = G[id]; var c: String = q[0]; seed(11)
+		g.sv.cls = c; g.sv.foe = 99; g.sv.stage = q[2]
+		g.drill = {"foe": {2: "guard", 7: "frost"}[q[2]], "n": 3, "calm": true, "free": true}
+		for w in kept: if is_instance_valid(w): w.queue_free()
+		kept.clear()
+		g.start_stage(); var f: Fight = g.fight; g.hud.visible = false; g.set_process_input(false)
+		var front: bool = id.begins_with("t")
+		var P := [Vector2(0.1, -1.7), Vector2(-2.0, -2.1), Vector2(2.2, -2.3)] if not front else [Vector2(-1.5, -9), Vector2(0, -9.5), Vector2(1.5, -9)]
+		Body.wear(g.hero, q[1])
+		var r0 = g.hero
+		for i in 24:
+			f.me.pos = Vector2(0, 2.5); f.me.yaw = 0.0
+			if front: r0.carry(HOLD[q[0]], true)
+			for i2 in 3: f.foes[i2].pos = P[i2]; f.foes[i2].t = -99.0; f.foes[i2].yaw = PI
+			await frames(1)
+		var fx: Fx = g.fx; var r = g.hero; var o: Vector3 = r.global_position
+		cam2.look_at_from_position(Vector3(q[4][0], q[4][1], q[4][2]), Vector3(q[5][0], q[5][1], q[5][2])); cam2.fov = q[6]; cam2.current = true
+		for w in ([[Vector3(1.5, 2.8, -0.9), 11.0], [Vector3(-1.9, 1.6, -0.9), 6.0], [Vector3(0.2, 0.8, -0.8), 4.0]] if front else [[Vector3(1.6, 3.4, 4.9), 9.0], [Vector3(-2.0, 2.4, 4.4), 6.0]]):
+			var l := OmniLight3D.new(); l.position = w[0]; l.light_energy = w[1]; l.omni_range = 5.0; l.light_color = Color(1, 0.96, 0.90); g.add_child(l); kept.append(l)
+			if q[2] == 7: l.light_energy *= 1.5
+		show_(id, fx, r, o, g.men[0], P.map(func(p): return Vector3(p.x, 0, p.y)))
+		var n := 0
+		for t in arg.get("at", q[3]).split(","):
+			while n < int(t):
+				cam2.current = true
+				for i2 in 3: f.foes[i2].t = -99.0
+				f.me.yaw = 0.0; r.rotation.y = 0.0
+				if front:
+					for w in g.men.slice(1): w.rig.visible = false
+					r.carry(HOLD[q[0]], true)
+				await frames(1); n += 1
+			cam2.current = true; r.rotation.y = 0.0
+			await RenderingServer.frame_post_draw
+			get_viewport().get_texture().get_image().save_jpg("%s_%s_%02d.jpg" % [arg.shots, id, n], 0.95)
+	get_tree().quit()
+func item(n: String, xf: Transform3D) -> MeshInstance3D:
+	var m := Body.item(n); m.transform = xf; m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; g.add_child(m); kept.append(m); return m
+func lit(m: MeshInstance3D, c: Color, k: float) -> void:
+	for i in m.mesh.get_surface_count():
+		var q = m.mesh.surface_get_material(i).duplicate()
+		if q is ShaderMaterial: q.set_shader_parameter("glow", c); q.set_shader_parameter("glow_e", k); m.set_surface_override_material(i, q)
+func glyphs(fx: Fx, at: Vector3, r: float, c: Array) -> void:
+	for i in 3: fx.sigil(at + Vector3(0, 0.02 * i, 0), r * [1.0, 0.66, 0.36][i], c, 2.4, [8.0, 6.0, 4.0][i])
+func burst(fx: Fx, r, o: Vector3, c: Array, k := 1.0) -> void:
+	fx.dim(0.80, 2.4); glyphs(fx, o, 3.0, c); fx.beam(o, 1.25 * k, 7.0, c, 1.6); fx.shock(o, 4.0, c, 1.2); fx.crack(o, 2.8, c, 2.4)
+	fx.sparks(o + Vector3(0, 0.6, 0), "up", 50, 4.0, c, 1.2, 0.6); fx.sparks(o + Vector3(0, 1.4, 0), "ball", 34, 3.2, c, 1.1, 0.5); fx.rocks(o + Vector3(0, 0, 1.4), 16, 6.4, 0.09, c[0], 0.6, 2.0); fx.light(o + Vector3(0, 2.2, 1.4), c[0], 9.0)
+func show_(id: String, fx: Fx, r, o: Vector3, a, foe: Array) -> void:
+	var F0: Vector3 = foe[0]
+	match id:
+		"t0": fx.sigil(o, 1.5, ZEUS, 2.0, 8.0); fx.light(o + Vector3(0.8, 1.6, -1.4), ZEUS[0], 3.0); fx.sparks(o, "up", 14, 2.2, ZEUS, 1.2, 0.4)
+		"t1":
+			burst(fx, r, o, ZEUS); fx.ghost(r, ZEUS, 1.0, 2.2); fx.flash(o + Vector3(0, 1.3, 0.6), 4.6, ZEUS, 0.9, 12.0)
+			for i in 7: var u := i * 0.9; fx.bolt(o + Vector3(sin(u) * 2.6, 5.4, 0.8 + cos(u)), o + Vector3(sin(u) * 0.3, 1.2 + 0.1 * i, 0.2), 0.30, ZEUS, 1.0)
+		"t2", "t_z":
+			burst(fx, r, o, ZEUS, 0.0001); fx.flash(o + Vector3(0, 1.7, 1.0), 4.2, ZEUS, 1.4, 12.0)
+			for i in 6: var u := (i - 2.5) * 0.85; fx.bolt(o + Vector3(u * 1.7, 6.0, 1.4), o + Vector3(u * 1.05, 0.0, 0.9 + 0.2 * absf(u)), 0.34, ZEUS, 1.4); fx.crack(o + Vector3(u * 1.05, 0, 0.9), 0.9, ZEUS, 2.0)
+		"t_a":
+			burst(fx, r, o, SAND, 0.0001); fx.flash(o + Vector3(0, 2.0, 1.5), 4.0, SAND, 1.4, 16.0)
+			for i in 9: band(fx, Transform3D(Basis.from_euler(Vector3(0.10 * sin(i * 1.7), i * 2.1, 0.10 * cos(i * 1.3))), o + Vector3(0, 0.12 + i * 0.26, 0.3)), SAND, Vector4(1.5 + 0.10 * i, 1.9 + 0.13 * i, 3.4, 0.0))
+			fx.smoke(o + Vector3(0, 0, 1.6), "ring", 14, 3.4, 0.9, Color(0.62, 0.42, 0.20), 2.0)
+		"t_o":
+			burst(fx, r, o, RUNE, 0.0001); fx.flash(o + Vector3(0, 1.8, 1.5), 4.2, RUNE, 1.4, 9.0)
+			for i in 15:
+				var u := i * TAU / 15 + 0.3; var R0 := 1.9 + 0.7 * (i % 3); var p := o + Vector3(sin(u) * R0, 0.7 + 0.22 * i, 0.5 + cos(u) * 1.1)
+				item("ravenfly", Transform3D(Basis(Vector3.UP, u + 1.9) * Basis.from_euler(Vector3(0.35, 0, 0.3 * sin(i * 2.0))) * Basis.from_scale(Vector3.ONE * (0.75 + 0.35 * (i % 2))), p))
+		"t_n":
+			burst(fx, r, o, SOUL, 0.0001); fx.flash(o + Vector3(0, 1.8, 1.5), 4.2, SOUL, 1.4, 8.0)
+			for i in 10:
+				var u := i * TAU / 10; var p := o + Vector3(sin(u) * (1.7 + 0.5 * (i % 2)), 0.6 + 0.30 * i, 0.4 + cos(u) * 1.0); item("souling", Transform3D(Basis(Vector3.UP, u * 0.5) * Basis.from_euler(Vector3(-0.7, 0, 0)) * Basis.from_scale(Vector3.ONE * 1.0), p))
+			fx.smoke(o + Vector3(0, 0, 1.2), "ring", 14, 3.2, 1.0, Color(0.10, 0.30, 0.18), 2.0)
+		"z1": # the sky falls on everyone
+			a.cast(0.9, 1.0); fx.dim(0.95, 2.0); glyphs(fx, F0, 4.2, ZEUS); fx.sigil(F0 + Vector3(0, 6.4, 0), 4.4, ZEUS, 2.2, 8.0)
+			for i in 11:
+				var p: Vector3 = foe[i] if i < 3 else F0 + Vector3(randf_range(-3.6, 3.6), 0, randf_range(-2.4, 1.8)); var t := p + Vector3(randf_range(-0.8, 0.8), 6.8, randf_range(-0.8, 0.4))
+				for k in 3: fx.bolt(t, p, [0.62, 0.34, 0.20][k] * (1.25 if i < 3 else 0.8), ZEUS if k else Fx.BOLT, 1.3)
+				fx.flash(p + Vector3(0, 0.4, 0), 2.0 if i < 3 else 1.1, ZEUS, 0.9, 8.0); fx.crack(p, 1.5, ZEUS, 2.0); fx.shock(p, 1.5, ZEUS, 0.9)
+			fx.sparks(F0 + Vector3(0, 0.5, 0), "ball", 60, 5.0, ZEUS, 1.0, 0.6); fx.rocks(F0, 40, 6.4, 0.17, ZEUS[0], 1.2, 1.8); fx.light(F0 + Vector3(0, 2.4, 1), ZEUS[0], 17.0)
+		"z2": # the spear is thrown and comes back as light
+			a.cut("down", 0.16, 0.6, 16.0); fx.dim(0.85, 1.6); var s := o + Vector3(0.3, 1.5, -1.0); var t: Vector3 = F0 + Vector3(0, 1.1, -3.0)
+			item("spear_z", Transform3D(Basis(Quaternion(Vector3.UP, (t - s).normalized())) * Basis.from_scale(Vector3.ONE * 1.6), F0 + Vector3(0.05, 1.15, 0.9)))
+			for i in 4: fx.streak(s, t, [2.6, 1.6, 0.9, 0.5][i], ZEUS, 1.2)
+			for i in 5: fx.bolt(s, t + Vector3(randf_range(-0.7, 0.7), randf_range(-0.5, 0.9), 0), 0.22, Fx.BOLT, 1.2)
+			for i in 5: fx.put("floor", "sigil", Transform3D(Basis.looking_at(t - s, Vector3.UP) * Basis(Vector3.RIGHT, PI / 2) * Basis.from_scale(Vector3.ONE * (0.55 + 0.20 * i)), s.lerp(t, 0.10 + 0.14 * i)), ZEUS, 1.6, Vector4(8, 1, 0, 0))
+			fx.flash(F0 + Vector3(0, 1.2, -0.6), 2.4, ZEUS, 1.0, 10.0); fx.crack(F0, 2.8, ZEUS, 2.0); fx.sparks(F0 + Vector3(0, 1.2, 0), "ball", 46, 4.4, ZEUS, 1.0, 0.7); fx.light(F0 + Vector3(0, 1.8, 1), ZEUS[0], 15.0)
+		"a1": # the desert swallows them
+			a.cast(0.9, 1.0); fx.dim(0.65, 2.4); glyphs(fx, F0, 3.8, SAND)
+			for i in 15:
+				var h := i * 0.30; var q := 0.7 + 0.13 * i
+				band(fx, Transform3D(Basis.from_euler(Vector3(0.14 * sin(i * 1.7), i * 2.1, 0.14 * cos(i * 1.3))), F0 + Vector3(0.2 * sin(i * 0.8), 0.1 + h, 0.12 * cos(i * 0.8))), SAND, Vector4(q * 0.72, q * 1.35, 5.4, 0.0))
+			fx.smoke(F0, "ring", 34, 4.4, 2.1, Color(0.66, 0.44, 0.20), 2.4); fx.smoke(F0 + Vector3(0, 1.0, 0), "ring", 22, 3.0, 1.7, Color(0.72, 0.50, 0.24), 2.4); fx.rocks(F0, 44, 6.6, 0.13, SAND[0], 0.5, 2.2); fx.sparks(F0 + Vector3(0, 1.2, 0), "ring", 44, 3.8, SAND, 1.6, 0.8); fx.light(F0 + Vector3(0, 2, 1), SAND[0], 13.0)
+		"a2": # the eye of the sun opens
+			a.cast(0.9, 1.0); fx.dim(1.0, 2.4); var c := F0 + Vector3(0, 5.0, -0.6)
+			var n := item("neck_ra", Transform3D(Basis(Vector3.UP, PI) * Basis.from_scale(Vector3.ONE * 6.4), c + Vector3(0, 0.95, 0))); n.visible = false
+			var sp := MeshInstance3D.new(); var sm := SphereMesh.new(); sm.radius = 0.95; sm.height = 1.9; sp.mesh = sm; var m := StandardMaterial3D.new(); m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; m.albedo_color = Color(2.6, 1.35, 0.30); sp.material_override = m; sp.position = c; g.add_child(sp); kept.append(sp)
+			for i in 3: fx.put("floor", "sigil", Transform3D(Basis(Vector3.RIGHT, PI / 2 - 0.15) * Basis.from_scale(Vector3.ONE * (1.6 + 0.75 * i)), c), SAND, 2.4, Vector4([12, 8, 16][i], 1, 0, 0))
+			fx.flash(c, 7.5, SAND, 1.6, 16.0); fx.flash(c, 4.5, ZEUS, 1.6, 12.0); fx.beam(F0, 1.7, 5.4, SAND, 1.6); fx.beam(F0, 0.9, 5.4, ZEUS, 1.6)
+			for p in foe.slice(1): fx.beam(p, 0.55, 5.6, SAND, 1.6); fx.crack(p, 1.6, Fx.LAVA, 2.0)
+			fx.crack(F0, 4.0, Fx.LAVA, 2.4); fx.shock(F0, 4.4, SAND, 1.2); fx.fire(F0, "ring", 18, 3.0, 1.1, 1.4, Fx.FIRE, 1.2); fx.sparks(F0 + Vector3(0, 0.5, 0), "up", 60, 5.0, SAND, 1.2, 0.6); fx.light(F0 + Vector3(0, 2.6, 1), SAND[0], 17.0)
+		"o1": # ravens
+			a.cast(0.9, 1.0); fx.dim(0.60, 2.4); glyphs(fx, F0, 3.6, RUNE)
+			for i in 44:
+				var u := i * 2.4; var R0 := 0.9 + 0.055 * i; var p := F0 + Vector3(sin(u) * R0, 0.4 + 0.085 * i + 0.4 * sin(i * 1.3), cos(u) * R0 * 0.8)
+				if p.z > 1.0 and p.y < 2.2: p.y += 2.0
+				lit(item("ravenfly", Transform3D(Basis(Vector3.UP, u + 1.75) * Basis.from_euler(Vector3(0.25 * sin(i * 0.9), 0, 0.45 * sin(i * 2.0))) * Basis.from_scale(Vector3.ONE * (0.85 + 0.6 * absf(sin(i * 1.9)))), p)), Color(0.05, 0.42, 0.72), 0.55)
+			for i in 7: band(fx, Transform3D(Basis.from_euler(Vector3(0.18 * sin(i * 1.7), i * 2.1, 0.18 * cos(i * 1.3))), F0 + Vector3(0, 0.5 + 0.5 * i, 0)), RUNE, Vector4(1.5 + 0.12 * i, 1.75 + 0.14 * i, 3.6, 0.0))
+			for p in foe: fx.flash(p + Vector3(0, 1.2, 0), 1.5, RUNE, 1.0, 6.0)
+			fx.sparks(F0 + Vector3(0, 1.4, 0), "ring", 44, 3.6, RUNE, 1.2, 0.6); fx.light(F0 + Vector3(0, 2, 1.4), RUNE[0], 13.0)
+		"o2": # the spear that never misses falls from the sky
+			a.cut("down", 0.16, 0.7, 16.0); fx.dim(0.95, 2.4); glyphs(fx, F0, 4.4, RUNE)
+			lit(item("gungnir", Transform3D(Basis(Vector3.UP, 0.35) * Basis(Vector3.RIGHT, PI) * Basis.from_scale(Vector3(7.5, 3.1, 7.5)), F0 + Vector3(0, 4.3, 0.3))), Color(0.30, 0.75, 1.0), 0.7)
+			for i in 3: fx.put("floor", "sigil", Transform3D(Basis(Vector3.RIGHT, 0.0) * Basis.from_scale(Vector3.ONE * (2.2 - 0.5 * i)), F0 + Vector3(0, 2.6 + 1.3 * i, 0)), RUNE, 2.4, Vector4([9, 7, 5][i], 1, 0, 0))
+			fx.beam(F0 + Vector3(0, 0, -0.8), 1.9, 8.5, RUNE, 1.7); fx.crack(F0, 4.4, RUNE, 2.4); fx.shock(F0, 5.0, RUNE, 1.3); fx.many("spike", "spike", "crown", 20, Fx.T(F0, 0.3, 1.25), Fx.ICE, 2.2, Vector4(1.4, 0, 0, 0)); fx.rocks(F0, 16, 7.6, 0.10, RUNE[0], 1.3, 2.0); fx.sparks(F0 + Vector3(0, 0.5, 0), "ball", 60, 5.4, RUNE, 1.1, 0.8); fx.light(F0 + Vector3(0, 2.4, 1), RUNE[0], 17.0)
+		"n1": # the dead get up and fight for you
+			a.cast(0.9, 1.0); fx.dim(0.70, 2.4); glyphs(fx, Vector3(0, 0, 0.4), 4.0, SOUL)
+			var k := 0
+			for q in [[-1.5, 1.9, 2.75, "Sword_Idle", 0.0], [1.75, 2.0, 3.6, "Idle_Loop", 0.0], [-2.7, 0.7, 2.7, "Idle_Loop", 0.0], [1.0, 0.4, 3.3, "Sword_Idle", 0.0], [3.0, 0.9, 3.7, "Sword_Idle", -0.70]]:
+				var s: Rig2 = Body.make("skel"); g.add_child(s); kept.append(s); s.pin = true; s.position = Vector3(q[0], q[4], q[1]); s.rotation.y = q[2]; s.play_clip(q[3], true); s.melt = 100.0; s.advance(0.001); s.ct = 0.28 + 0.1 * k
+				for i in 30: s.advance(0.0001)
+				var p := Vector3(q[0], 0, q[1]); fx.crack(p, 1.2, SOUL, 2.4); fx.sigil(p, 1.0, SOUL, 2.4, 6.0); fx.smoke(p, "ring", 6, 1.0, 0.5, Color(0.10, 0.34, 0.20), 2.2); k += 1
+			for i in 7: item("souling", Transform3D(Basis(Vector3.UP, i * 0.9) * Basis.from_euler(Vector3(-0.8, 0, 0)), Vector3(-3.4 + 1.15 * i, 2.4 + 0.5 * sin(i * 2.0), -0.6 + 0.6 * cos(i * 1.4))))
+			fx.light(Vector3(0, 2.4, 1.4), SOUL[0], 11.0)
+		"n2": # reaping
+			a.cut("rtl", 0.12, 0.7, 16.0); fx.dim(0.90, 2.0); glyphs(fx, o + Vector3(0, 0, -1.5), 3.6, SOUL)
+			for i in 3: band(fx, Transform3D(Basis.from_euler(Vector3(0.10, 0.35 + 0.1 * i, 0.22 - 0.05 * i)), o + Vector3(0, 0.95 + 0.14 * i, 0.4)), [SOUL, Fx.LIFE, SOUL][i], Vector4(3.0 + 0.2 * i, 4.6 + 0.1 * i, 3.0, 0.0))
+			for i in 3:
+				var p: Vector3 = foe[i]; fx.flash(p + Vector3(0, 1.2, 0), 2.0, SOUL, 1.0, 7.0); item("souling", Transform3D(Basis(Vector3.UP, 0.2 * i) * Basis.from_euler(Vector3(-0.9, 0, 0)) * Basis.from_scale(Vector3.ONE * 1.7), p + Vector3(0.1, 2.5, 0.5)))
+				fx.streak(p + Vector3(0, 1.4, 0), o + Vector3(0, 1.6, 0), 0.5, SOUL, 1.2); fx.crack(p, 1.4, SOUL, 2.0); fx.sparks(p + Vector3(0, 1.3, 0), "up", 20, 2.6, SOUL, 1.1, 0.5)
+			fx.light(F0 + Vector3(0, 2, 1), SOUL[0], 13.0)
+		"x0":
+			fx.dim(0.35, 2.0); fx.sigil(o, 1.7, SOUL, 2.0, 8.0); fx.sigil(F0, 2.8, RUNE, 2.0, 7.0); fx.light(F0 + Vector3(0, 2.2, 1.2), RUNE[0], 8.0)
+			for i in 16:
+				var u := i * 2.4; var R0 := 0.8 + 0.10 * i; lit(item("ravenfly", Transform3D(Basis(Vector3.UP, u + 1.75) * Basis.from_euler(Vector3(0.2, 0, 0.4 * sin(i * 2.0))) * Basis.from_scale(Vector3.ONE * 0.9), F0 + Vector3(sin(u) * R0, 0.8 + 0.13 * i, cos(u) * R0 * 0.7))), Color(0.05, 0.42, 0.72), 0.55)
+			for i in 3: band(fx, Transform3D(Basis.from_euler(Vector3(0.18 * sin(i * 1.7), i * 2.1, 0.18 * cos(i * 1.3))), F0 + Vector3(0, 0.6 + 0.6 * i, 0)), RUNE, Vector4(1.4 + 0.12 * i, 1.65 + 0.14 * i, 3.6, 0.0))
+			for p in foe: fx.flash(p + Vector3(0, 1.2, 0), 1.2, RUNE, 1.0, 6.0)
+			fx.sparks(F0 + Vector3(0, 1.2, 0), "ring", 30, 2.8, RUNE, 1.2, 0.5)
