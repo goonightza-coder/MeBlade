@@ -63,7 +63,7 @@ class Model:
                 cv=-(dlt[ok]*N[E[ok,0]]).sum(1)/ln[ok];np.add.at(c,E[ok,0],cv);np.add.at(n,E[ok,0],1);c/=np.maximum(n,1)
                 p[3][:,1]=np.clip(np.maximum(p[3][:,1],np.clip((c-.10)*2.6,0,1)),0,1)
     def save(s,f,extra={}):
-        hd={'surf':[],'bones':BONES,'bind':{k:np.asarray(v).T.reshape(-1).round(6).tolist() for k,v in s.h.B.items()},'flags':s.flags,'wr':getattr(s.h,'wr',None),**extra};blob=[];o=0
+        hd={'surf':[],'bones':BONES,'bind':{k:np.asarray(v).T.reshape(-1).round(6).tolist() for k,v in s.h.B.items()},'flags':s.flags,'wr':getattr(s.h,'wr',None),'look':getattr(s.h,'look',None),**extra};blob=[];o=0
         for k,v in s.parts.items():
             P=[];N=[];U=[];C=[];W=[];T=[];n=0
             for p in v:P.append(p[0]);N.append(p[1]);U.append(p[2]);C.append(p[3]);W.append(p[4]);T.append(p[5]+n);n+=len(p[0])

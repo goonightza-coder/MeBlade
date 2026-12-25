@@ -12,7 +12,7 @@ def srgb(c):return np.array(c,float)
 class Head:pass
 def head_faces(h):
     f=h.F['body'];uv=h.T[f[:,:,1]];u=uv[:,:,0].mean(1);v=1-uv[:,:,1].mean(1);return (h.W[f[:,:,0],2].mean(1)>.004)&(u>.64)&(v<.86)&(v>.17)
-def paint(h,name,tone=(.80,.58,.47),lip=(.66,.34,.30),beard=0.,beardcol=(.16,.12,.10),brow=(.13,.09,.07),browth=1.,age=0.,red=1.,scalp=0.,scalpcol=(.12,.08,.06),paintfn=None,seed=1,lashes=1.):
+def paint(h,name,tone=(.80,.58,.47),lip=(.66,.34,.30),beard=0.,beardcol=(.16,.12,.10),brow=(.13,.09,.07),browth=1.,age=0.,red=1.,scalp=0.,scalpcol=(.12,.08,.06),paintfn=None,seed=1,lashes=1.,lid=1.,barch=0.):
     f=h.F['body'][head_faces(h)]
     # non-square texture: rasterise with scaled uv
     import copy
@@ -41,9 +41,9 @@ def paint(h,name,tone=(.80,.58,.47),lip=(.66,.34,.30),beard=0.,beardcol=(.16,.12
     rd=blob(.040,(ey+mouth[1])/2-.002,.026,.026)*.8+blob(0,nose[1],.022,.018)*1.0+blob(0,cy+.002,.024,.014)*.45+ears*1.0+blob(0,ey+.06,.05,.02)*.15
     C=C*(1-(rd*red*.40)[...,None]*np.array([.10,.42,.38]))
     C*=1+(blob(0,ey+.055,.06,.03)*.05)[...,None]*np.array([1,.95,.6])
-    sock=blob(ex-.004,ey+.002,.024,.018)*1.0+blob(ex-.012,ey-.012,.014,.007)*(.35+.6*age);C*=1-(sock*.34)[...,None]*np.array([.75,1.0,.85])
+    sock=blob(ex-.004,ey+.002,.024,.018)*1.0+blob(ex-.012,ey-.012,.014,.007)*(.35+.6*age);C*=1-(sock*.34*(.4+.6*lid))[...,None]*np.array([.75,1.0,.85])
     rim=smooth(.012,.0,np.abs(np.sqrt(((x-ex)/1.55)**2+((y-ey)*1.35)**2)-.0095)*1.6)*(Nn[...,2]<.4)*front
-    C*=1-(rim*.22)[...,None]*np.array([.5,1.,.9])
+    C*=1-(rim*.22*lid)[...,None]*np.array([.5,1.,.9])
     # creases
     H=np.zeros((TH,TW));H+=fine*.10+no(1.2,120,500,seed+5)*.10
     pores=np.clip(no(.1,150,330,seed+6)-1.1,0,2);H-=pores*(.35+.65*(blob(0,nose[1],.03,.03)+blob(.03,nose[1],.03,.03)))*.8;C*=(1-pores*.05)[...,None]
@@ -78,7 +78,7 @@ def paint(h,name,tone=(.80,.58,.47),lip=(.66,.34,.30),beard=0.,beardcol=(.16,.12
         C=C*(1-(jaw*.34*min(beard,1))[...,None]*np.array([1.,.86,.72]));p,n=sample(jaw*(1+.25*mid),int(15000*min(beard,1.6)));d=np.stack([p[:,0]*1.2,-np.ones(len(p))*.6,-np.abs(p[:,0])*0-.1],1)+r.normal(0,.35,(len(p),3));d-=n*(d*n).sum(1,keepdims=True);d/=np.linalg.norm(d,axis=1,keepdims=True)
         strokes(p,p+d*r.uniform(.0010,.0030,(len(p),1))*max(beard,.6),1,r.uniform(.3,.85,len(p)));B1=L.copy();C=C*(1-B1[...,None]*.85)+srgb(beardcol)*B1[...,None]*.85;H+=B1*.5;L[:]=0
     # eyebrows
-    n=int(900*browth);t=r.random(n)**.95;sg=np.where(r.random(n)<.5,-1,1);bx=.0135+t*.040;by=ey+.0205+.0085*np.sin(np.clip(t*1.25,0,1)*np.pi*.62)-.010*np.clip(t-.72,0,1)*2.6;th=.0040*(1-.6*t)*browth**.5
+    n=int(900*browth);t=r.random(n)**.95;sg=np.where(r.random(n)<.5,-1,1);bx=.0135+t*.040;by=ey+.0205+.0085*np.sin(np.clip(t*1.25,0,1)*np.pi*.62)-.010*np.clip(t-.72,0,1)*2.6+barch*(np.minimum(t,.8)-.45);th=.0040*(1-.6*t)*browth**.5
     by=by+r.normal(0,.42,n)*th;p=np.stack([bx,by,np.full(n,nose[2]+.03)],1)
     k2=cKDTree(np.where((fr&(M>0))[...,None],P,9)[::2,::2].reshape(-1,3)[:,:2]*[1,1]);
     def onface(q,s):q=q.copy();q[:,0]*=s;_,i=k2.query(q[:,:2]);return P[::2,::2].reshape(-1,3)[i]
