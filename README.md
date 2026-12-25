@@ -17,7 +17,11 @@
 ## โครง
 - `scripts/main.gd` ต่อทุกส่วนเข้าด้วยกัน
 - `scripts/core` ฉาก (place) นิ้ว (touch) คนเดิน (walker) กล้อง (eye)
+- `scripts/body` คน 10 คน ชุด 4 สาย คู่ซ้อม และท่าทาง (`people.make`, `people.foe`)
+- `scripts/play` กติกาต่อสู้ (battle) ค่าสกิล (skills) และสิ่งที่ตาเห็นกับเสียง (show)
+- `scripts/fx`, `shaders/fx`, `shaders/people` เอฟเฟกต์และการลงสีตัวละคร
 - `scripts/ui` หน้าจอ
+- `tools/art` เครื่องมือทำไฟล์ใน `assets/people`, `assets/arms`, `assets/anim`
 - `tools` ตัวทดสอบ ไม่ถูกใส่ใน APK
 
 ## กติกา
@@ -29,8 +33,11 @@
 ```
 godot --headless --import
 godot --headless --fixed-fps 30 res://tools/walk.tscn
+godot --headless --fixed-fps 30 res://tools/play.tscn
 ```
 ทดสอบเดิน หมุนกล้อง ชนกำแพง ผ่านประตู และตรวจว่าฉากมีคำสั่งครบตาม WORLD.md
+
+`play.tscn` ต่อสู้ครบ 4 สาย ทุกสกิล หลบ ล้ม และขี่ดาบ ถ้ามีจอใส่ `-- --only=count` เพื่อนับสามเหลี่ยมทุกแผนที่
 
 ## APK
 ทุกครั้งที่ push เข้า `main` GitHub Actions จะทดสอบแล้วสร้าง APK (arm64) เก็บใน Artifacts
@@ -38,3 +45,5 @@ godot --headless --fixed-fps 30 res://tools/walk.tscn
 ถ้ายังไม่ตั้ง `KEYSTORE_BASE64` ใน Secrets จะใช้กุญแจชั่วคราว ต้องลบรุ่นเก่าก่อนลงรุ่นใหม่
 
 ฟอนต์ Kanit ใช้สิทธิ์ SIL OFL (`assets/fonts/Kanit_OFL.txt`)
+
+ที่มาของชิ้นส่วน: หัวและผมดัดแปลงจากโมเดลตัวอย่าง VRoid (CC0) ท่าเคลื่อนไหวแปลงจาก Universal Animation Library 1 และ 2 โดย Quaternius (CC0) ชุด อาวุธ และเอฟเฟกต์ทำเอง

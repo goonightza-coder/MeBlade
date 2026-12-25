@@ -1,10 +1,12 @@
 extends Camera3D
 ## The camera over the shoulder. It keeps one distance and only comes closer when a wall is in the way.
-const FAR := 5.2
+const FAR := 5.4
 const HIGH := 1.55
 const TURN := 0.0042 # radians for one unit of finger travel
 var yaw := 0.0
 var tilt := -0.24
+var shake := 0.0
+var close := 0.0 # 0..1, how much the figure should thin out because the camera is almost in it
 var _at := Vector3.ZERO
 var _room := 1.0
 
@@ -22,16 +24,21 @@ func behind(who: Node3D) -> void:
 
 func turn(by: Vector2) -> void:
 	yaw = wrapf(yaw - by.x * TURN, -PI, PI)
-	tilt = clampf(tilt - by.y * TURN, -1.25, 0.55)
+	tilt = clampf(tilt - by.y * TURN, -1.25, 0.60)
 
 func follow(who: Node3D, dt: float, world: Node3D) -> void:
 	_at = _at.lerp(who.position, 1.0 - exp(-dt * 16.0))
 	var from := _at + Vector3(0, HIGH, 0)
-	var back := Basis.from_euler(Vector3(tilt, yaw, 0)) * Vector3(0, 0, FAR)
+	var side := Basis(Vector3.UP, yaw).x * 0.35 # a little over the right shoulder, so the foe ahead stays in sight
+	var back := Basis.from_euler(Vector3(tilt, yaw, 0)) * Vector3(0, 0, FAR) + side
 	var free: float = clampf(world.ray(from, from + back), 0.0, 1.0)
 	# in at once, out again slowly
 	_room = minf(free, lerpf(_room, free, 1.0 - exp(-dt * 5.0)))
 	var p := from + back * maxf(_room * 0.94, 0.05)
-	who.visible = _room > 0.16 # pressed against a wall one looks past the figure, not through its head
 	p.y = maxf(p.y, world.floor_at(p.x, p.y + 0.6, p.z) + 0.2)
-	look_at_from_position(p, from)
+	close = smoothstep(0.30, 0.16, _room)
+	shake = maxf(0.0, shake - dt * 2.4)
+	var s := shake * shake
+	var n := Time.get_ticks_msec() * 0.001
+	look_at_from_position(p, from + side + Vector3(sin(n * 61.0), sin(n * 73.0 + 1.0), 0) * 0.13 * s)
+	rotate_object_local(Vector3(0, 0, 1), sin(n * 57.0) * 0.030 * s)
