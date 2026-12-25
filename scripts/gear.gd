@@ -1,12 +1,17 @@
 extends RefCounted
 ## Everything that can be worn: what it is called, what it does, where it comes from.
-## tier c = plain, r = rare, l = legend. Every copy found again makes the item one level stronger, up to +5.
+## tier c = plain, r = rare, l = legend. Everything is paid for with gold: buying, strengthening up to +10, protection.
 const R = preload("res://scripts/roster.gd")
 const TIER := {"c": ["ธรรมดา", Color(0.80, 0.83, 0.88)], "r": ["หายาก", Color(0.47, 0.69, 1.0)], "l": ["ตำนาน", Color(1.0, 0.75, 0.35)]}
 const STAT := {"atk": "พลังโจมตี +%s%%", "hp": "เลือด +%s%%", "def": "ป้องกัน +%s%%", "crit": "คริติคอล +%s%%", "cd": "ลดคูลดาวน์ %s%%", "walk": "ความเร็วเดิน +%s%%"}
 const PERK := {"sunwave": "ปัดป้องแล้ว ดาบถัดไปปล่อยคลื่นแสง", "mirror": "กันด้วยโล่แล้วสะท้อนกลับ", "shade": "พุ่งแล้วทิ้งเงาล่อศัตรู", "shards": "เศษคริสตัลยิงศัตรูเอง", "ember": "ปล่อยดาบที่ง้างแล้วศัตรูติดไฟ", "ward": "โดนตีแรงแล้วมีโล่แสงคุ้มกัน", "flow": "ไม้ตายเติมเร็วขึ้น 25%", "phoenix": "ล้มแล้วลุกทันที 1 ครั้งต่อด่าน"}
 const SLOTS := {"weapon": "อาวุธ", "outfit": "ชุด", "shield": "โล่", "ring": "แหวน", "neck": "สร้อย"}
-const MAX_UP := 5
+const MAX_UP := 10
+const PRICE := {"c": 5000, "r": 40000, "l": 250000}
+const FORGE := {"c": 800, "r": 2500, "l": 7000}
+const CHANCE := [100, 100, 100, 90, 80, 70, 55, 45, 35, 25]
+const FALL := 6 # from here on a failure costs a level, unless it is protected
+const START_GOLD := 10000000 # a trial version: money is not the point yet
 ## id -> [slot, class or "", tier, name, stats in per cent, perk]
 const ITEM := {
 	"tank_w_c": ["weapon", "tank", "c", "ดาบทหารยาม", {"atk": 4}, ""], "tank_w_r": ["weapon", "tank", "r", "ดาบอรุณ", {"atk": 7}, ""], "tank_w_l": ["weapon", "tank", "l", "ดาบปีกตะวัน", {"atk": 10}, "sunwave"],
@@ -92,14 +97,33 @@ static func roll(rng: RandomNumberGenerator, own: Dictionary, team: Array, stage
 	for k in [t, "r", "c", "l"]:
 		var bag := []
 		for i in ITEM:
-			if ITEM[i][2] == k and own.get(i, -1) < MAX_UP:
+			if ITEM[i][2] == k:
 				for n in (3 if ITEM[i][1] in team else (2 if ITEM[i][1] == "" else 1)) * (1 if own.has(i) else 2):
 					bag.append(i)
 		if not bag.is_empty():
 			return bag[rng.randi() % bag.size()]
 	return ""
 
-## Puts a find into the bag. Returns its level: 0 = new.
+## Puts a find into the bag. Returns 0 if it is new, else the gold paid for the spare one.
 static func take(own: Dictionary, id: String) -> int:
-	own[id] = mini(own.get(id, -1) + 1, MAX_UP)
-	return own[id]
+	if own.has(id):
+		return price(id) / 4
+	own[id] = 0
+	return 0
+
+static func price(id: String) -> int:
+	return PRICE[tier(id)]
+
+static func forge_cost(id: String, up: int, safe: bool) -> int:
+	return int(FORGE[tier(id)] * pow(up + 1, 1.6) / 100.0) * 100 * (2 if safe else 1)
+
+static func forge_chance(up: int, luck: int, bonus := 0) -> int:
+	return clampi(CHANCE[clampi(up, 0, 9)] + luck + bonus, 0, 100)
+
+static func money(n: int) -> String:
+	var s := str(absi(n))
+	var o := ""
+	while s.length() > 3:
+		o = "," + s.right(3) + o
+		s = s.left(-3)
+	return ("-" if n < 0 else "") + s + o

@@ -13,7 +13,7 @@ const POSE := {"tank": [[Vector3(0.40, 0.06, -0.30), Vector3(0.42, 1, -0.30)], [
 	"great": [[Vector3(0.09, 0.03, -0.36), Vector3(0.56, 1, 0.12)], []]}
 ## on the equipment page the shield hangs at the side, so the armour can be seen
 const SHOW := {"tank": [[Vector3(0.40, 0.02, -0.24), Vector3(0.50, 1, -0.30)], [Vector3(-0.47, -0.12, -0.10), Vector3(-0.10, 1, 0.10)]], "swift": [[Vector3(0.36, 0.06, -0.32), Vector3(0.62, 1, -0.45)], [Vector3(-0.36, 0.02, -0.30), Vector3(-0.62, 1, -0.45)]]}
-const WALK := {"mage": [[Vector3(0.38, 0.06, -0.30), Vector3(0.10, 1, -0.05)], []]}
+const WALK := {"mage": [[Vector3(0.38, 0.06, -0.30), Vector3(0.10, 1, -0.05)], []], "witch": [[Vector3(0.38, 0.06, -0.30), Vector3(0.10, 1, -0.05)], []]}
 ## while the big button is held
 const BRACE := {"swift": [[Vector3(0.13, 0.12, -0.40), Vector3(-0.75, 1, -0.30)], [Vector3(-0.13, 0.06, -0.43), Vector3(0.75, 1, -0.30)]],
 	"mage": [[Vector3(0.27, 0.30, -0.40), Vector3(0.04, 1, -0.30)], []],

@@ -124,7 +124,9 @@ var me: Hero
 var live := false
 var over := false
 var shots: Array = []
+var bolts: Array = [] # what the foes shoot
 var later: Array = [] # [time, Callable]
+var rule := {} # god, one, cd, sup, calm, foe_hp, foe_dmg: set by the training ground and the admin page
 var decoys: Array = [] # [pos, time left, owner]
 var stat := {"parry": 0, "perfect": 0, "dodge": 0, "hurt": 0, "best": 0, "dmg": 0.0, "team": 0.0, "time": 0.0, "skill": 0}
 
@@ -168,14 +170,16 @@ func setup(player_level: int, stage_no: int, difficulty: int, team: Array, foe_n
 		heroes.append(h)
 	me = heroes[0]
 	var fs := [Vector2(0.4, -3.4), Vector2(-3.6, -0.8), Vector2(3.8, -0.6), Vector2(-1.9, -4.6), Vector2(2.9, -3.4)]
-	for kind in R.SQUAD[clampi(foe_n, 1, 5) - 1]:
+	for kind in rule.get("squad", R.squad(stage, clampi(foe_n, 1, 5))):
 		var f := Foe.new()
 		f.id = foes.size()
 		f.kind = kind
 		f.k = R.FOE[kind]
-		f.hp_max = f.k.hp * (1.0 + 0.215 * (stage - 1)) * R.DIFF[diff][3] * (1.0 + 0.6 * (team.size() - 1))
+		f.hp_max = f.k.hp * (1.0 + 0.215 * (stage - 1)) * R.DIFF[diff][3] * (1.0 + 0.6 * (team.size() - 1)) * rule.get("foe_hp", 1.0)
+		if f.id == 0 and not f.k.has("big"): # the first one leads the others
+			f.hp_max *= 1.75
 		f.hp = f.hp_max
-		f.dmg = f.k.dmg * (1.0 + 0.145 * (stage - 1)) * R.DIFF[diff][2]
+		f.dmg = (1.15 if f.id == 0 and not f.k.has("big") else 1.0) * f.k.dmg * (1.0 + 0.145 * (stage - 1)) * R.DIFF[diff][2] * rule.get("foe_dmg", 1.0)
 		f.pos = fs[f.id]
 		f.yaw = yaw_to(me.pos - f.pos)
 		f.dur = 0.7 + 0.35 * f.id
@@ -248,8 +252,8 @@ func _idle(f: Foe, d: float) -> void:
 
 func _start_combo(f: Foe, c: Array = []) -> void:
 	if c.is_empty():
-		var pool := R.COMBO1 if f.phase == 1 else R.COMBO2
-		var top := pool.size() if (f.phase == 2 or stage > 1 or stat.time > 20.0) else 5
+		var pool: Array = f.k.get("c1", R.COMBO1) if f.phase == 1 else f.k.get("c2", R.COMBO2)
+		var top := pool.size() if (f.phase == 2 or stage > 1 or stat.time > 20.0) else mini(5, pool.size())
 		var i := rng.randi_range(0, top - 1)
 		if i == f.last:
 			i = (i + 1) % top
@@ -257,6 +261,11 @@ func _start_combo(f: Foe, c: Array = []) -> void:
 		c = pool[i]
 	f.combo = c
 	f.ci = 0
+	if f.k.has("blink") and f.tgt and f.tgt.alive() and rng.randf() < 0.45: # out of the shadow behind you
+		var from := f.pos
+		f.pos = _bound(f.tgt.pos - fwd(f.tgt.yaw) * 1.9, f.k.rad)
+		f.yaw = yaw_to(f.tgt.pos - f.pos)
+		_emit("blink", null, f, {"from": from})
 	f.clean = true
 	_attack(f)
 
@@ -274,9 +283,17 @@ func _attack(f: Foe) -> void:
 	_emit("wind", f.tgt, f, {"name": f.a_name, "dir": f.a.dir, "time": w, "heavy": f.heavy(), "window": R.DIFF[diff][0]})
 
 func reach(f: Foe) -> float:
+	if f.a.has("around"):
+		return f.a.around * (f.k.size / 1.5 if f.k.has("boss") else 0.78)
+	if f.a.has("shot"):
+		return 8.5
 	return f.k.reach + (0.35 if f.heavy() else 0.0)
 
 func arc(f: Foe) -> float:
+	if f.a.has("around"):
+		return 3.3
+	if f.a.has("shot"):
+		return 0.07 if f.a.shot == 1 else 0.62
 	return 0.5 if f.heavy() else 1.15
 
 func in_blade(f: Foe, h: Hero = null) -> bool:
@@ -512,11 +529,18 @@ func use_super(h: Hero = null) -> bool:
 	h.safe_t = 0.7
 	h.blocking = false
 	_emit("super", h, null)
-	for f in alive():
-		if f.pos.distance_to(h.pos) < (4.8 if h.cls != "mage" else 7.0):
-			_damage(h, f, h.atk * R.SUPER, "super")
-			if f.alive() and f.st != S.ROAR:
-				_break(h, f, 2.8)
+	h.busy = 0.45
+	for f in alive(): # nobody walks out of it
+		if f.pos.distance_to(h.pos) < 7.0 and f.st != S.ROAR:
+			_stagger(h, f, 0.6)
+	later.append([R.SUPER_T[h.cls], func():
+		for f in alive():
+			if f.pos.distance_to(h.pos) < (5.4 if h.cls != "mage" else 7.0):
+				_damage(h, f, h.atk * R.SUPER, "super")
+				if over:
+					return
+				if f.alive() and f.st != S.ROAR:
+					_break(h, f, 2.8)])
 	return true
 
 # ---------------------------------------------------------------- damage
@@ -533,7 +557,7 @@ func _stagger(h: Hero, f: Foe, d: float) -> void:
 func _poise(h: Hero, f: Foe, x: float) -> void:
 	if f.st in [S.DEAD, S.ROAR, S.BROKEN]:
 		return
-	f.poise -= x * (1.0 if f.kind == "guard" else 1.5) / (1.0 + 0.25 * (heroes.size() - 1))
+	f.poise -= x * ((0.75 if f.k.has("boss") else 1.0) if f.k.has("big") else 1.5) / (1.0 + 0.25 * (heroes.size() - 1))
 	if f.poise <= 0.0:
 		_break(h, f, 3.0)
 
@@ -557,7 +581,11 @@ func _damage(h: Hero, f: Foe, x: float, kind: String, dir := Vector2.ZERO) -> vo
 				kind = "crit"
 	if f.st == S.ROAR:
 		x *= 0.1
-	f.hp = maxf(0.0, f.hp - x)
+	if h == me and h and rule.get("one", false):
+		x = f.hp + 1.0
+	f.hp = maxf(1.0 if rule.get("dummy", false) else 0.0, f.hp - x)
+	if rule.get("dummy", false) and f.hp < f.hp_max * 0.05:
+		f.hp = f.hp_max
 	stat.team += x
 	if h:
 		if h == me:
@@ -573,7 +601,7 @@ func _damage(h: Hero, f: Foe, x: float, kind: String, dir := Vector2.ZERO) -> vo
 			_emit("win", h, f)
 		else:
 			_emit("kill", h, f)
-	elif f.kind == "guard" and f.phase == 1 and f.hp <= f.hp_max * 0.5 and f.st != S.BROKEN:
+	elif f.k.has("big") and f.phase == 1 and f.hp <= f.hp_max * 0.5 and f.st != S.BROKEN:
 		_roar(f)
 
 func _roar(f: Foe) -> void:
@@ -598,6 +626,7 @@ func _land(h: Hero, v: Vector2) -> void:
 
 func _cut(h: Hero, f: Foe, v: Vector2, k: float) -> void:
 	var m := 0.0
+	var wall: bool = f.k.has("wall") and not f.st in [S.OPEN, S.BROKEN]
 	var behind := absf(angle_difference(f.yaw, yaw_to(h.pos - f.pos))) > 1.7
 	match f.st:
 		S.OPEN: m = 1.0
@@ -605,6 +634,8 @@ func _cut(h: Hero, f: Foe, v: Vector2, k: float) -> void:
 		S.REC: m = 0.5
 		S.WIND: m = 0.35
 		S.STRIKE: m = 0.25
+	if wall:
+		m = 0.0
 	if behind and f.st != S.BROKEN:
 		m = maxf(m, 1.0) * h.k.back
 	if h.has("hide"):
@@ -645,6 +676,14 @@ func _cut(h: Hero, f: Foe, v: Vector2, k: float) -> void:
 
 func _impact(f: Foe) -> void:
 	var dm: float = f.dmg * f.a.dmg
+	if f.a.has("shot"):
+		for i in f.a.shot:
+			var y: float = f.yaw + (i - (f.a.shot - 1) * 0.5) * 0.24
+			bolts.append({"pos": f.pos + fwd(y) * (f.k.rad + 0.3), "dir": fwd(y), "t": 0.0, "by": f, "dmg": dm, "seen": [], "n": bolts.size() + rng.randi()})
+		_go(f, S.REC, 0.5 * pace(f))
+		return
+	if f.a.has("around"):
+		_emit("slam", null, f, {"r": reach(f)})
 	if f.parry_q > 0 and f.parry_by and f.parry_by.alive():
 		var h := f.parry_by
 		var perfect := f.parry_q == 2
@@ -712,6 +751,8 @@ func _hurt(h: Hero, f: Foe, x: float) -> void:
 	if h.ai:
 		x *= 0.7
 	x *= 1.0 - h.def
+	if rule.get("god", false):
+		x = 0.0
 	var firm := h.cls == "great" and h.blocking and not f.heavy() # a wind-up is not broken by a light blow
 	if firm:
 		x *= 0.7
@@ -761,6 +802,12 @@ func step(dt: float) -> void:
 	if not live or over:
 		return
 	stat.time += dt
+	if rule.get("sup", false):
+		me.super_m = 100.0
+	if rule.get("cd", false):
+		for q in me.cd:
+			me.cd[q] = minf(me.cd[q], 0.35)
+		me.dash_n = me.k.dashes
 	for q in later.duplicate():
 		q[0] -= dt
 		if q[0] <= 0.0:
@@ -784,6 +831,10 @@ func step(dt: float) -> void:
 			return
 	for w in shots.duplicate():
 		_shot(w, dt)
+		if over:
+			return
+	for w in bolts.duplicate():
+		_bolt(w, dt)
 		if over:
 			return
 	for d in decoys.duplicate():
@@ -852,6 +903,41 @@ func _shot(w: Dictionary, dt: float) -> void:
 			return
 	if w.t > 0.95 or w.pos.length() > 9.5:
 		shots.erase(w)
+
+## A foe's shot: step aside, take it on the shield, or cut it out of the air.
+func _bolt(w: Dictionary, dt: float) -> void:
+	w.t += dt
+	w.pos += w.dir * 8.5 * dt
+	if w.t > 1.6 or w.pos.length() > 9.5:
+		bolts.erase(w)
+		return
+	for h in heroes:
+		if not h.alive() or h in w.seen or h.pos.distance_to(w.pos) > 0.62:
+			continue
+		w.seen.append(h)
+		var face: bool = absf(angle_difference(h.yaw, yaw_to(-w.dir))) < 1.4
+		if (h.dash_t >= 0.0 and h.dash_t < 0.30) or h.safe_t > 0.0 or h.rush or h.has("hide"):
+			_dodged(h, w.by, 0.0)
+			continue
+		if h.has("aegis"):
+			_emit("blocked", h, w.by, {"aegis": true})
+		elif h.blocking and h.cls == "swift":
+			_emit("deflect", h, w.by, {"at": w.pos})
+			_fill(h, 5.0)
+		elif h.blocking and h.cls == "tank" and h.shield > 0.0 and face:
+			h.shield = maxf(0.0, h.shield - w.dmg * 0.9)
+			if h.shield <= 0.0:
+				h.blocking = false
+			_emit("blocked", h, w.by, {"broke": h.shield <= 0.0})
+		elif h.slash_t > 0.0 and h.cls != "mage" and face:
+			_emit("deflect", h, w.by, {"at": w.pos})
+			_fill(h, 5.0)
+			if h == me:
+				stat.parry += 1
+		else:
+			_hurt(h, w.by, w.dmg)
+		bolts.erase(w)
+		return
 
 func _bound(p: Vector2, r: float) -> Vector2:
 	for q in POSTS:
@@ -1109,12 +1195,14 @@ func _foe(f: Foe, dt: float) -> void:
 	match f.st:
 		S.IDLE:
 			f.yaw = rotate_toward(f.yaw, face, dt * 3.0)
-			if f.token:
-				if d > f.k.reach * 0.72:
+			if f.token and not rule.get("calm", false):
+				if f.k.has("far"):
+					want = -n * f.k.walk if d < 4.4 else (n * f.k.walk if d > 6.6 else Vector2(-n.y, n.x) * f.side * 0.6)
+				elif d > f.k.reach * 0.72:
 					want = n * f.k.walk
 				f.far_t = f.far_t + dt if d > 4.0 else 0.0
 				if f.t >= f.dur and absf(angle_difference(f.yaw, face)) < 0.4:
-					if d < f.k.reach * 0.88:
+					if d < (7.5 if f.k.has("far") else f.k.reach * 0.88):
 						_start_combo(f)
 					elif f.far_t > 2.2 and d < 6.5:
 						f.far_t = 0.0
@@ -1130,13 +1218,13 @@ func _foe(f: Foe, dt: float) -> void:
 		S.WIND:
 			if f.tti() > 0.34:
 				f.yaw = rotate_toward(f.yaw, face, dt * (2.4 if f.ci == 0 else 3.4))
-			if d > f.k.reach * 0.7 and f.a_name != "charge":
+			if d > f.k.reach * 0.7 and f.a_name != "charge" and not f.a.has("shot"):
 				want = n * (0.7 if f.ci == 0 else 1.9)
 			if f.t >= f.dur:
 				_go(f, S.STRIKE, STRIKE_T)
 				_emit("strike", f.tgt, f, {"name": f.a_name, "dir": f.a.dir, "heavy": f.heavy()})
 		S.STRIKE:
-			var v: float = {"thrust": 4.0, "charge": 14.0}.get(f.a_name, 1.8)
+			var v: float = {"thrust": 4.0, "charge": 14.0, "cast": 0.0, "fan": 0.0, "slam": 0.4}.get(f.a_name, 1.8)
 			if d > 1.5:
 				want = fwd(f.yaw) * v
 			if f.t >= f.dur:
@@ -1144,7 +1232,7 @@ func _foe(f: Foe, dt: float) -> void:
 		S.REC:
 			if f.t >= f.dur:
 				f.ci += 1
-				if f.ci < f.combo.size() and d < f.k.reach + 1.6 and f.tgt.alive():
+				if f.ci < f.combo.size() and (d < f.k.reach + 1.6 or f.k.has("far")) and f.tgt.alive():
 					_attack(f)
 				elif f.clean:
 					var o: float = 1.25 + 0.15 * f.combo.size()
@@ -1158,7 +1246,7 @@ func _foe(f: Foe, dt: float) -> void:
 				_idle(f, rng.randf_range(0.6, 1.2) * pace(f))
 		S.BROKEN:
 			if f.t >= f.dur:
-				if f.kind == "guard" and f.phase == 1 and f.hp <= f.hp_max * 0.5:
+				if f.k.has("big") and f.phase == 1 and f.hp <= f.hp_max * 0.5:
 					_roar(f)
 				else:
 					_idle(f, 0.7)

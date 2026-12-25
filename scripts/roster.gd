@@ -15,6 +15,7 @@ const CLASS := {
 ## the last four are not on buttons: they come from gear and from the big button
 ## what: rush, around (area round the fighter), at (area at the target), shot, buff
 const SUPER := 9.0 # the finishing move, in cuts
+const SUPER_T := {"tank": 0.30, "swift": 0.72, "mage": 0.55, "great": 0.22} # when it lands
 const SKILL := {
 	"bash": {"name": "กระแทกโล่", "txt": "กระแทกด้านหน้า ศัตรูมึน", "cd": 6.0, "what": "around", "r": 2.7, "front": true, "dmg": 2.2, "stun": 1.3, "poise": 34.0, "wait": 0.16},
 	"charge": {"name": "พุ่งชน", "txt": "พุ่งเข้าชนศัตรูไกล", "cd": 9.0, "what": "rush", "dmg": 3.2, "stun": 1.2, "poise": 34.0},
@@ -53,14 +54,59 @@ const ATK := {
 	"cross": {"dir": Vector2(0.71, -0.71), "wind": 1.0, "dmg": 1.15, "clip": "Sword_Regular_C", "from": 0.42, "back": 0.57, "hit": 0.67},
 	"down": {"dir": Vector2(0.35, -0.94), "wind": 1.05, "dmg": 1.25, "clip": "OverhandThrow", "from": 0.02, "back": 0.27, "hit": 0.385},
 	"thrust": {"dir": Vector2.ZERO, "wind": 1.1, "dmg": 1.7, "heavy": true, "clip": "Shield_Dash_RM", "from": 0.0, "back": 0.03, "hit": 0.17},
+	"slam": {"dir": Vector2.ZERO, "wind": 1.55, "dmg": 1.5, "heavy": true, "around": 4.3, "clip": "OverhandThrow", "from": 0.02, "back": 0.27, "hit": 0.385},
+	"cast": {"dir": Vector2.ZERO, "wind": 1.0, "dmg": 1.0, "heavy": true, "shot": 1, "clip": "Spell_Simple_Shoot", "from": 0.0, "back": 0.12, "hit": 0.26},
+	"fan": {"dir": Vector2.ZERO, "wind": 1.35, "dmg": 0.8, "heavy": true, "shot": 5, "clip": "Spell_Simple_Shoot", "from": 0.0, "back": 0.12, "hit": 0.26},
 	"charge": {"dir": Vector2.ZERO, "wind": 1.15, "dmg": 1.6, "heavy": true, "clip": "Sword_Dash_RM", "from": 0.10, "back": 0.25, "hit": 0.32},
 }
 const COMBO1 := [["ltr"], ["rtl"], ["down"], ["rise", "rtl"], ["ltr", "rtl"], ["rtl", "down"], ["thrust"], ["cross", "rtl"], ["rise", "rtl", "cross"]]
 const COMBO2 := [["rise", "rtl", "cross"], ["ltr", "rtl", "thrust"], ["rtl", "ltr", "down"], ["down", "thrust"], ["cross", "rtl", "rise", "down"], ["thrust", "rtl"], ["ltr", "rise", "rtl"]]
+const CASTS := [["cast"], ["cast", "cast"], ["cast"], ["fan"]]
+const CUTS1 := [["ltr", "rtl"], ["rise", "rtl"], ["cross", "rtl"], ["rtl"], ["rise", "rtl", "cross"], ["charge"]]
+const WALLS := [["down"], ["ltr"], ["slam"], ["thrust"], ["down", "slam"]]
+const KING1 := [["slam"], ["rise", "rtl"], ["ltr", "rtl", "down"], ["down", "slam"], ["thrust", "rtl"], ["cross", "rtl"], ["charge"]]
+const KING2 := [["slam", "slam"], ["rise", "rtl", "cross", "slam"], ["fan", "charge"], ["ltr", "rtl", "slam"], ["thrust", "slam"], ["cross", "rtl", "rise", "down"]]
+const QUEEN1 := [["fan"], ["rise", "rtl", "cross"], ["ltr", "rtl"], ["slam"], ["rtl", "fan"], ["thrust"]]
+const QUEEN2 := [["fan", "fan"], ["slam", "fan"], ["cross", "rtl", "rise", "down"], ["thrust", "slam"], ["ltr", "rise", "rtl", "fan"]]
+## big = has a second half in which it rages; wall = turns blades away from the front; far = keeps away and shoots; blink = appears behind you
 const FOE := {
-	"guard": {"name": "ผู้เฝ้าประตูเมฆา", "hp": 1500.0, "dmg": 29.0, "reach": 3.0, "walk": 1.8, "rad": 0.62, "pace": 1.0, "size": 1.32},
-	"frost": {"name": "อัศวินน้ำแข็ง", "hp": 680.0, "dmg": 20.0, "reach": 2.6, "walk": 2.2, "rad": 0.5, "pace": 0.92, "size": 1.12},
+	"guard": {"name": "ผู้เฝ้าประตูเมฆา", "big": true, "hp": 1500.0, "dmg": 29.0, "reach": 3.0, "walk": 1.8, "rad": 0.62, "pace": 1.0, "size": 1.32, "col": Color(0.86, 0.42, 0.10)},
+	"frost": {"name": "อัศวินน้ำแข็ง", "hp": 680.0, "dmg": 20.0, "reach": 2.6, "walk": 2.2, "rad": 0.5, "pace": 0.92, "size": 1.12, "col": Color(0.30, 0.58, 0.92)},
+	"stalker": {"name": "มือสังหารโลหิต", "hp": 470.0, "dmg": 15.0, "reach": 2.4, "walk": 3.4, "rad": 0.45, "pace": 0.74, "size": 1.04, "blink": true, "c1": CUTS1, "col": Color(0.85, 0.12, 0.16)},
+	"brute": {"name": "ทหารโล่ลาวา", "hp": 860.0, "dmg": 21.0, "reach": 2.6, "walk": 1.7, "rad": 0.58, "pace": 1.12, "size": 1.16, "wall": true, "c1": WALLS, "col": Color(0.95, 0.50, 0.14)},
+	"witch": {"name": "นักเวทวิญญาณ", "hp": 370.0, "dmg": 13.0, "reach": 2.2, "walk": 2.1, "rad": 0.45, "pace": 1.0, "size": 1.06, "far": true, "c1": CASTS, "col": Color(0.35, 0.85, 0.60)},
+	"king": {"name": "ราชาเกราะลาวา", "boss": true, "big": true, "hp": 2150.0, "dmg": 27.0, "reach": 3.4, "walk": 1.9, "rad": 0.75, "pace": 1.05, "size": 1.62, "c1": KING1, "c2": KING2, "col": Color(1.0, 0.30, 0.08)},
+	"queen": {"name": "ราชันย์เหมันต์", "boss": true, "big": true, "hp": 1850.0, "dmg": 23.0, "reach": 3.1, "walk": 2.2, "rad": 0.68, "pace": 0.95, "size": 1.52, "c1": QUEEN1, "c2": QUEEN2, "col": Color(0.35, 0.72, 1.0)},
 }
-const SQUAD := [["guard"], ["guard", "frost"], ["guard", "frost", "frost"], ["guard", "frost", "frost", "frost"], ["guard", "guard", "frost", "frost", "frost"]]
+## Who waits in a stage: every fifth has a lord, new kinds join in as the stages go on.
+static func squad(stage: int, n: int) -> Array:
+	var r := RandomNumberGenerator.new()
+	r.seed = 77 + stage * 131
+	var pool := ["frost"]
+	if stage >= 2: pool.append("stalker")
+	if stage >= 3: pool.append("brute")
+	if stage >= 4: pool.append("witch")
+	var o := []
+	if stage % 5 == 0:
+		o.append("king" if stage % 10 == 5 else "queen")
+	elif stage < 6 or stage % 3 == 0:
+		o.append("guard")
+	else:
+		o.append(pool[r.randi() % pool.size()])
+	while o.size() < n:
+		var k: String = pool[(r.randi() + o.size()) % pool.size()]
+		if o.size() == 1 and stage in [2, 3, 4]: # meet the new kind right away
+			k = pool[-1]
+		if k == "witch" and o.count("witch") >= 2:
+			k = "frost"
+		o.append(k)
+	return o
+
+static func boss(stage: int) -> bool:
+	return stage % 5 == 0
+
+## 0 temple of clouds, 1 hall of ice, 2 forge of fire: five stages each
+static func place(stage: int) -> int:
+	return ((stage - 1) / 5) % 3
 ## parry window, wind-up scale, damage scale, foe life scale
 const DIFF := [[0.56, 1.2, 0.5, 0.6], [0.42, 1.0, 1.0, 1.0], [0.30, 0.86, 1.3, 1.1]]

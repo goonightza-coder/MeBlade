@@ -18,6 +18,7 @@ src=re.sub(r'const (\w+) := ',r'\1 = ',src.replace('extends RefCounted',''));exe
 PAL=ns['P'];gem=re.search(r'const GEM := (\{.*\})',open('game/mats.gd').read()).group(1);GEM=eval(gem,{'Color':lambda *a:list(a)})
 lin=lambda c:[(x/12.92 if x<=.04045 else ((x+.055)/1.055)**2.4) for x in c[:3]]
 IRIS={'tank':[.20,.34,.46],'swift':[.42,.25,.55],'mage':[.25,.50,.62],'great':[.36,.22,.08]}
+FOES=('guard','frost','king','queen','stalker','brute','witch');BASE_={'king':'guard','queen':'frost','stalker':'swift','brute':'guard','witch':'mage'}
 ROW=[];SMALL=[];HAIR=[]
 def idx(L,r):
     r=[round(float(x),5) for x in r]
@@ -29,12 +30,15 @@ def stuff_row(q):
     inl=g('inlay',None);gl=g('glow',None)
     return LAY[d],sc,[*lin(base),met,*lin(g('deep',[.02,.016,.012])),ro,*lin(g('edge',[.9,.88,.84])),g('wear',.6),*(lin(inl)+[inl[3]] if inl else [0,0,0,0]),*(lin(gl) if gl else [0,0,0]),g('glow_e',0.),g('nk',1.),g('grime',.75),g('pit',.4),g('sheen',0.),LAY[d],0,0,0]
 def resolve(n,k):
-    if n.startswith('i:'):return resolve(n[2:],'item')
+    if n.startswith('i:'):
+        q=PAL.get(k,{}).get(n)
+        if q is None:return resolve(n[2:],'item')
+        l,sc,r=stuff_row(q);return 'stuff',sc,idx(ROW,r)
     if n in GEM:return 'small',1.,idx(SMALL,[*lin(GEM[n][0]),GEM[n][1],1. if n in('diamond','moonstone','ice') else 0.,0,0,0])
     bs=k.split('_')[0]
-    if n=='head':return 'head',1.,('tank','swift','mage','great').index(bs)
+    if n=='head':return 'head',1.,('tank','swift','mage','great').index(BASE_.get(bs,bs))
     if n=='eye':return 'small',1.,idx(SMALL,[*lin(IRIS.get(bs,[.3,.2,.1])),0,0,1,0,0])
-    q=PAL.get(k,{}).get(n) or PAL.get(bs,{}).get(n) or PAL['all'].get(n)
+    q=PAL.get(k,{}).get(n) or PAL.get(bs,{}).get(n) or PAL.get(BASE_.get(bs,''),{}).get(n) or PAL['all'].get(n)
     if q is None:print('MISSING',n,k);q=['steel',[1,0,1],0.,.5,1.]
     if n.startswith(('hair','fur')):return 'hair',1.,idx(HAIR,[*lin(q[1]),1. if q[0]=='fur' else 0.,*lin(q[2]),0])
     l,sc,r=stuff_row(q);return 'stuff',sc,idx(ROW,r)
@@ -105,7 +109,7 @@ def write(n,G,extra):
 def tri_bone(s,b):return (s['W']*(s['I']==b)).sum(1)[s['T']].min(1)>.98
 def hidden(s):return s['C'][:,0][s['T']].max(1)<.035
 def body(n,lods):
-    h,S=load(n);B=h['bones'];k=n;out=[];wp=[];sh=[];foe=n in('guard','frost')
+    h,S=load(n);B=h['bones'];k=n;out=[];wp=[];sh=[];foe=n in FOES
     for s in S:
         w=tri_bone(s,B.index('weapon'));q=tri_bone(s,B.index('shield'));d=s['m'].startswith('i:')
         wp.append((s,w));sh.append((s,q));keep=~(w|q|(d&(np.ones(len(w),bool))))
@@ -131,6 +135,6 @@ if __name__=='__main__':
             n=c+'_'+t;h,wp,sh=body(n,(22000,11000,5200,2200) if t!='l' else (26000,12000,5600,2400))
             item('w_%s_%s'%(wn,t),wp,h,'weapon',n,(4200,2000,900,350) if t!='l' else (6500,2800,1200,450))
             if c=='tank':item('w_shield_%s'%t,sh,h,'shield',n,(3600,1700,800,300) if t!='l' else (6500,2800,1200,450))
-    for n in('guard','frost'):body(n,(24000,11500,5200,2200))
+    for n in FOES:body(n,(24000,11500,5200,2200))
     print('rows',len(ROW),'small',len(SMALL),'hair',len(HAIR));A=np.zeros((768,1,4),'<f4')
     json.dump({'stuff':ROW,'small':SMALL,'hair':HAIR},open('mid/pal.json','w'))

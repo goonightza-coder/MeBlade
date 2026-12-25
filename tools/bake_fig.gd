@@ -59,7 +59,8 @@ func _init() -> void:
 		ResourceSaver.save(mesh, out, ResourceSaver.FLAG_COMPRESS)
 		var sz := FileAccess.get_file_as_bytes(out).size(); sum += sz
 		print(n, " ", sz >> 10, " KB")
-	for k in ["guard", "frost"]: info.body[k].scale = {"guard": 1.32, "frost": 1.12}[k]
+	var size := {"guard": 1.32, "frost": 1.12, "stalker": 1.04, "brute": 1.16, "witch": 1.06, "king": 1.62, "queen": 1.52}
+	for k in size: info.body[k].scale = size[k]
 	var w := FileAccess.open("res://assets/fig/figs.bin", FileAccess.WRITE); w.store_buffer(var_to_bytes(info)); w.close()
 	print("total KB ", sum >> 10)
 	quit()

@@ -4,7 +4,7 @@ const Rig = preload("res://scripts/rig.gd")
 const R = preload("res://scripts/roster.gd")
 const ARM_L := {"ua_l": 1.0, "fa_l": 1.0, "hd_l": 1.0, "chest": 0.4}
 const CAST := {"ua_l": 1.0, "fa_l": 1.0, "hd_l": 1.0, "chest": 0.55, "head": 0.3}
-const REST := {"tank": "Idle_Shield_Loop", "swift": "Sword_Idle", "mage": "Idle_Loop", "great": "Sword_Idle", "guard": "Sword_Idle", "frost": "Sword_Idle"}
+const REST := {"tank": "Idle_Shield_Loop", "swift": "Sword_Idle", "mage": "Idle_Loop", "great": "Sword_Idle", "guard": "Sword_Idle", "frost": "Sword_Idle", "stalker": "Sword_Idle", "brute": "Idle_Shield_Loop", "witch": "Idle_Loop", "king": "Sword_Idle", "queen": "Sword_Idle"}
 ## the same clips as seen by the one who swings: x is mirrored
 const CUTS := ["rise", "rtl", "ltr", "cross", "down"]
 var rig: Rig
@@ -34,7 +34,7 @@ func reset() -> void:
 	rig.heading = 0.0
 	rig.up_w = 0.0
 	rig.up_goal = 0.0
-	rig.staff = 1.0 if kind == "mage" else 0.0
+	rig.staff = 1.0 if kind in ["mage", "witch"] else 0.0
 	rig.position.y = 0.0
 	lock = 0.0
 	next = []
