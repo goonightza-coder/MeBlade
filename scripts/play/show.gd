@@ -3,15 +3,19 @@ extends Node3D
 const Battle = preload("res://scripts/play/battle.gd")
 const People = preload("res://scripts/body/people.gd")
 const Actor = preload("res://scripts/body/actor.gd")
+const Stray = preload("res://scripts/body/stray.gd")
+const Beast = preload("res://scripts/body/beast.gd")
 const S = preload("res://scripts/play/skills.gd")
 const Fx = preload("res://scripts/fx/fx.gd")
 var main: Node
 var battle: Battle
 var fx := Fx.new()
 var hero: Actor
-var foes := {} # id -> Actor
+var foes := {} # id -> Actor or Stray
+var warn_ := {} # shots and falling things of the foes -> Node3D
 var flying := {} # shot -> Node3D
 var sword: Node3D # the one that is ridden
+var loud := 0.8
 var step_t := 0.0
 var trail_t := 0.0
 var _was := Vector3.ZERO
@@ -35,22 +39,22 @@ func play(n: String, db := 0.0, pitch := 1.0) -> void:
 	var a := _ears[_next]
 	_next = (_next + 1) % _ears.size()
 	a.stream = _voices[n]
-	a.volume_db = db - 4.0
+	a.volume_db = db - 4.0 + linear_to_db(maxf(loud, 0.0001) / 0.8)
 	a.pitch_scale = pitch * randf_range(0.96, 1.04)
 	a.play()
 
 ## The player takes on another look or another class.
-func dress(who: String, cls: String, tier: String) -> void:
+func dress(who: String, cls: String, tier: String, coat := "r") -> void:
 	if hero:
 		hero.rig.queue_free()
-	var r := People.make(who, cls, tier)
+	var r := People.make(who, cls, tier, coat)
 	main.me.lean.add_child(r)
 	hero = Actor.new(r, cls)
 	hero.arm(false, true)
 	if sword:
 		sword.queue_free()
 	sword = MeshInstance3D.new()
-	sword.mesh = load("res://assets/arms/w_%s_l.res" % ("great" if cls == "great" else "sword"))
+	sword.mesh = load("res://assets/arms/w_%s_%s.res" % ["great" if cls == "great" else "sword", tier if tier != "g" else "n"])
 	sword.set_surface_override_material(0, People._arm)
 	sword.layers = 3
 	var z := 1.95 if cls != "great" else 1.35
@@ -86,21 +90,33 @@ func tick(dt: float) -> void:
 	_wake(dt)
 	# foes
 	var seen := {}
+	var made := 0
 	for f in b.foes:
 		seen[f.id] = true
+		if f.still:
+			continue
+		var near_: float = f.pos.distance_to(main.eye.position)
+		if near_ > (80.0 if not f.boss else 140.0): # built when one comes near, taken down when one leaves
+			seen.erase(f.id)
+			continue
 		if not foes.has(f.id):
+			if near_ > (68.0 if not f.boss else 125.0) or made > 1:
+				continue
+			made += 1 # not all in one frame
 			var r := People.foe(f.kind)
 			add_child(r)
-			foes[f.id] = Actor.new(r, f.kind)
+			foes[f.id] = Stray.new(r, f.kind) if r is Beast else Actor.new(r, f.kind)
 			r.position = f.pos
-		var a: Actor = foes[f.id]
-		var w := f.vel.rotated(Vector3.UP, -f.yaw)
-		a.rig.position = f.pos + Vector3(0, a.rig.position.y - f.pos.y if a.hop_t >= 0.0 else 0.0, 0)
+		var a = foes[f.id]
+		var w: Vector3 = f.vel.rotated(Vector3.UP, -f.yaw) / a.rig.scale.x
+		a.rig.position = f.pos + Vector3(0, f.air, 0)
 		var far: float = a.rig.position.distance_to(main.eye.position)
-		a.rig.visible = far < 70.0 and f.gone < 0.6
-		People.plain(a.rig, far > 13.0)
+		a.rig.visible = far < (70.0 if not f.boss else 130.0) and f.gone < 0.9
+		People.plain(a.rig, far > (13.0 if not f.boss else 24.0))
+		if f.st == Battle.DEAD: # sinks into the ground
+			a.rig.position.y -= maxf(f.gone, 0.0) * 1.6 * a.rig.scale.x
 		if a.rig.visible and (far < 26.0 or Engine.get_process_frames() % 3 == f.id % 3): # those far away move in larger steps
-			a.tick(dt * (1.0 if far < 26.0 else 3.0), Vector2(w.x, -w.z), f.yaw)
+			a.tick(dt * (1.0 if far < 26.0 else 3.0) * (Battle.SLOW if b.slow > 0.0 else 1.0), Vector2(w.x, -w.z), f.yaw)
 	for id in foes.keys():
 		if not seen.has(id):
 			foes[id].rig.queue_free()
@@ -116,6 +132,7 @@ func tick(dt: float) -> void:
 		if g[1] <= 0.0:
 			_glow.erase(r)
 	_fly(dt)
+	_threats()
 	fx.keep(b.me, hero.rig)
 	People.fade(hero.rig, maxf(main.eye.close, 0.62 if b.me.has("hide") else 0.0))
 	fx.tick(dt)
@@ -163,6 +180,14 @@ func _fly(dt: float) -> void:
 			flying[k].queue_free()
 			flying.erase(k)
 
+func level_up() -> void:
+	var o: Vector3 = main.me.global_position
+	fx.beam(o, 1.0, 7.0, Fx.GOLD, 1.3)
+	fx.sigil(o, 2.4, Fx.GOLD, 1.8, 8.0)
+	fx.shock(o, 4.0, Fx.GOLD, 0.8)
+	fx.sparks(o, "up", 34, 4.0, Fx.GOLD, 1.4, 0.5)
+	play("heal", 2.0, 1.35)
+
 func shake(k: float) -> void:
 	main.eye.shake = maxf(main.eye.shake, k)
 
@@ -209,32 +234,107 @@ func _on(what: String, d: Dictionary) -> void:
 		"struck":
 			fx.flash(d.at, 1.1, Fx.CLASS_C[battle.me.cls], 0.25, 6.0)
 		"hit":
-			var a: Actor = foes.get(d.foe.id)
-			if a == null:
-				return
-			var at: Vector3 = d.foe.pos + Vector3(0, 1.15, 0)
-			_glow[a.rig] = [Color(0.8, 0.85, 1.0), 0.75]
-			fx.clash(at, Fx.CLASS_C[battle.me.cls], 1.5 if d.crit else 0.95)
+			var a = foes.get(d.foe.id)
+			var f = d.foe
+			var at: Vector3 = f.pos + Vector3(0, 1.15 + f.air, 0)
+			if f.still or f.boss: # where the blade meets something big
+				at = f.pos.move_toward(me.position, f.k.rad * 0.9) + Vector3(0, 1.3, 0)
+			main.hud.number(f.pos + Vector3(0, minf(f.k.tall, 2.6) * 0.8 + f.air, 0), d.dmg, d.crit)
+			fx.clash(at, Fx.CLASS_C[battle.me.cls], 1.6 if d.crit else 1.0)
 			play("crit" if d.crit else ["hit1", "hit2"][randi() % 2], -2.0)
 			shake(0.42 if d.crit else 0.24)
+			if a == null:
+				if d.dead:
+					fx.slam(f.pos, 3.0, [f.k.col, f.k.col * 0.4], false)
+				return
+			_glow[a.rig] = [Color(0.8, 0.85, 1.0), 0.75 if not f.boss else 0.35]
 			if d.dead:
 				a.die()
-				fx.fall(a.rig, Fx.CLASS_C[battle.me.cls])
-			else:
+				fx.fall(a.rig, Fx.CLASS_C[battle.me.cls], f.boss)
+				if f.boss:
+					fx.dim(0.6, 1.4)
+					play("roar", 0.0, 0.7)
+					shake(1.2)
+			elif f.air > 0.0:
+				a.act("Hit_Knockback", 0.5, 0.8, 0.0, 20.0, 0.1)
+			elif not f.boss and f.st == Battle.HURT:
 				a.act(["Hit_Chest", "Hit_Head"][randi() % 2], 0.34, 1.0, 0.0, 22.0, 0.1)
 		"wind":
-			var a: Actor = foes.get(d.foe.id)
+			var a = foes.get(d.foe.id)
 			if a:
-				a.cut(d.foe.cut, d.secs, 0.35, 12.0)
-				var t: float = d.secs
-				fx.later(t * 0.45, func():
-					if is_instance_valid(a.rig) and d.foe.st == Battle.WIND:
-						fx.flash(a.rig.tip, 0.9, Fx.RED, 0.35, 4.0))
+				_wind(a, d.foe, d.mv)
 		"foe_cut":
-			var a: Actor = foes.get(d.foe.id)
+			var a = foes.get(d.foe.id)
 			if a:
-				fx.foe_cut(a.rig, d.foe.yaw, "", S.ATK[d.foe.cut].dir, Fx.RED, d.foe.k.reach)
-				play("swing_big", -7.0, 1.1)
+				var c := col(d.foe)
+				match d.mv.do:
+					"cut":
+						if a is Stray:
+							fx.flash(a.rig.tip, 1.0, Fx.RED, 0.22, 5.0)
+						else:
+							fx.foe_cut(a.rig, d.foe.yaw, "", S.ATK[d.mv.cut].dir, Fx.RED if not d.foe.boss else c, d.foe.k.reach)
+						play("swing_big", -7.0 if not d.foe.boss else -1.0, 1.1 if not d.foe.boss else 0.75)
+					"fan":
+						fx.flash(a.rig.tip, 1.2 * a.rig.scale.x, c, 0.3, 6.0)
+						play("wave", -5.0, 0.8)
+					"charge", "leap":
+						play("swing_big", -2.0, 0.7)
+						if d.foe.boss:
+							fx.shock(d.foe.pos, 3.0, c, 0.5)
+						if d.mv.do == "leap" and not a is Stray:
+							a.act("NinjaJump_Idle_Loop", d.mv.secs, 1.0, 0.0, 14.0)
+					"rain":
+						play("charge", -4.0, 0.9)
+						fx.beam(d.foe.pos, 0.8 * a.rig.scale.x, 5.0, c, 0.8)
+					"summon": play("shadow", 0.0, 0.7)
+		"boom":
+			var c := col(d.foe)
+			fx.slam(d.at, d.r, c, d.big)
+			if not d.big:
+				fx.beam(d.at, d.r * 0.4, 5.0, c, 0.45)
+			var near := clampf(1.0 - d.at.distance_to(me.position) / 16.0, 0.0, 1.0)
+			play("slam", -10.0 + 10.0 * near, 0.8 if d.big else 1.1)
+			shake((1.0 if d.big else 0.5) * near)
+		"come":
+			fx.sigil(d.foe.pos, 1.4, col(d.foe), 1.0, 5.0)
+			fx.beam(d.foe.pos, 0.6, 4.0, col(d.foe), 0.7)
+		"dart_hit": fx.flash(d.at, 0.8, [d.col, d.col * 0.4], 0.2, 5.0)
+		"land":
+			fx.smoke(d.foe.pos, "ring", 6, 0.9, 0.7)
+			play("step", -4.0, 0.7)
+		"rage":
+			var a = foes.get(d.foe.id)
+			if a:
+				_roar(a)
+				fx.rage(a.rig, col(d.foe))
+				play("roar", 1.0, 0.8)
+				shake(1.2)
+				main.hud.banner(d.foe.k.name + " คลั่งแล้ว", "ท่าโจมตีเร็วและแรงขึ้น", d.foe.k.col)
+		"broken":
+			var a = foes.get(d.foe.id)
+			if a:
+				a.act("Idle_Shield_Break", 3.9, 0.45, 0.0, 12.0)
+				fx.flash(d.foe.pos + Vector3(0, 1.8, 0), 4.0, Fx.GOLD, 0.45, 9.0)
+				fx.shock(d.foe.pos, 5.0, Fx.GOLD, 0.7)
+				play("bash", 2.0, 0.7)
+				shake(0.9)
+				battle.stop = 0.14
+				main.hud.pop("เสียหลัก!", Color(1.0, 0.85, 0.35))
+		"seen":
+			var a = foes.get(d.foe.id)
+			if a and d.foe.boss:
+				_roar(a)
+				play("roar", 1.0, 0.85)
+				shake(0.8)
+				fx.shock(d.foe.pos, 6.0, col(d.foe), 0.8)
+				main.hud.banner(d.foe.k.name, d.foe.k.title, d.foe.k.col)
+		"smash":
+			var a = foes.get(d.foe.id)
+			if a:
+				a.cut("down" if a is Stray else "ltr", 0.35, 0.4, 14.0)
+		"drink":
+			play("heal", -2.0, 1.2)
+			fx.sparks(me.global_position, "up", 20, 2.4, Fx.LIFE, 0.9, 0.4)
 		"hurt":
 			_glow[r] = [Color(1.0, 0.25, 0.2), 0.7]
 			play("hurt", -1.0)
@@ -245,11 +345,69 @@ func _on(what: String, d: Dictionary) -> void:
 			elif hero.lock <= 0.1:
 				hero.act("Hit_Chest", 0.28, 1.2, 0.0, 22.0, 0.12)
 		"dodged":
-			fx.flash(me.global_position + Vector3(0, 1.1, 0), 1.6, Fx.ICE, 0.3, 6.0)
-			play("warp", -6.0, 1.7)
+			fx.flash(me.global_position + Vector3(0, 1.1, 0), 2.4, Fx.ICE, 0.4, 7.0)
+			fx.shock(me.global_position, 7.0, Fx.ICE, 0.9, 0.14)
+			fx.rush(Color(0.45, 0.70, 1.0), 0.7)
+			play("warp", -1.0, 0.55)
+			main.hud.pop("หลบสมบูรณ์แบบ", Color(0.55, 0.85, 1.0))
 		"up":
 			main.back_on_feet()
 			hero.rise()
+
+static func col(f) -> Array:
+	return [f.k.col, Color(f.k.col.r * 0.55, f.k.col.g * 0.22, f.k.col.b * 0.55)]
+
+func _roar(a) -> void:
+	if a is Stray:
+		a.roar(1.4)
+	else:
+		a.act("Chest_Open", 1.5, 1.25, 0.0, 9.0, 0.2)
+
+## A foe draws back: how it stands, and what lights up on the ground so one can get away.
+func _wind(a, f, mv: Dictionary) -> void:
+	var T: float = mv.wind
+	var c := col(f)
+	var z: float = a.rig.scale.x
+	if a is Stray:
+		a.cut(mv.cut, T, 0.45)
+	elif mv.cut == "cast":
+		a.act("Spell_Simple_Enter", T + 0.35, 0.7 / T, 0.0, 10.0, 0.2)
+	else:
+		a.cut(mv.cut, T, 0.45 if not f.boss else 0.6, 10.0)
+	match mv.do:
+		"slam", "leap":
+			fx.sigil(f.spots[0], mv.r, Fx.RED, T + mv.get("secs", 0.1) + 0.1, 3.0)
+		"charge":
+			var o: Vector3 = f.pos + Vector3(0, 0.15, 0)
+			var e: Vector3 = f.spots[0] + Vector3(0, 0.15, 0)
+			fx.streak(e, o, 0.9 + f.k.rad, Fx.RED, T)
+		"fan": fx.sigil(f.pos, 1.0 * z, c, T + 0.2, 6.0)
+		"rain", "summon": fx.sigil(f.pos, 1.9 * z, c, T + 0.3, 7.0)
+	fx.later(T * 0.5, func():
+		if is_instance_valid(a.rig) and f.st == Battle.WIND and mv.do in ["cut", "charge"]:
+			fx.flash(a.rig.tip, 0.9 * z, Fx.RED, 0.35, 4.0))
+	if f.boss:
+		play("charge", -8.0, 0.8)
+
+## Shots of the foes, and the rings under what is about to fall.
+func _threats() -> void:
+	var seen := {}
+	for w in battle.darts:
+		seen[w.n] = true
+		if not warn_.has(w.n):
+			warn_[w.n] = fx.shot("foe", 0.3, [w.col, Color(w.col.r * 0.5, w.col.g * 0.15, w.col.b * 0.5)])
+		var up := Vector3.UP if absf(w.dir.y) < 0.98 else Vector3.RIGHT
+		warn_[w.n].global_transform = Transform3D(Basis.looking_at(w.dir, up), w.pos)
+	for m in battle.marks:
+		seen[m.n] = true
+		if not warn_.has(m.n):
+			warn_[m.n] = null
+			fx.sigil(m.pos, m.r, Fx.RED, m.t + 0.05, 3.0)
+	for k in warn_.keys():
+		if not seen.has(k):
+			if warn_[k]:
+				warn_[k].queue_free()
+			warn_.erase(k)
 
 ## The moves and sounds of the sixteen skills, as in MeBlade.
 func _skill(id: String, d: Dictionary) -> void:
@@ -299,6 +457,15 @@ func _skill(id: String, d: Dictionary) -> void:
 			play("rage")
 
 func _area(id: String, d: Dictionary) -> void:
+	if d.get("free", false): # lightning of its own accord, at the end of a long chain
+		fx.bolt(d.at + Vector3(randf_range(-2, 2), 13.0, randf_range(-2, 2)), d.at, 0.9, Fx.BOLT, 0.45)
+		fx.bolt(d.at + Vector3(randf_range(-3, 3), 11.0, randf_range(-3, 3)), d.at + Vector3(0, 0.6, 0), 0.5, Fx.BOLT, 0.35, 0.05)
+		fx.shock(d.at, 3.0, Fx.BOLT, 0.5)
+		fx.crack(d.at, 1.8, Fx.BOLT, 1.6)
+		fx.flash(d.at + Vector3(0, 1, 0), 2.6, Fx.BOLT, 0.3, 9.0)
+		play("thunder", -4.0, 1.2)
+		shake(0.6)
+		return
 	fx.hit(id, hero.rig, main.me.yaw, d.at, d.r)
 	match id:
 		"bash", "charge": play("bash")

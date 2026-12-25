@@ -2,7 +2,8 @@ extends SceneTree
 ## Turns the slim meshes (tools/art/slim.py, first argument: folder) into engine meshes with levels of detail.
 func _init() -> void:
 	var dir: String = OS.get_cmdline_user_args()[0]
-	var info := {"body": {}, "box": {}, "pal": JSON.parse_string(FileAccess.get_file_as_string(dir + "/pal.json"))}
+	var info := {"body": {}, "box": {}, "pal": JSON.parse_string(FileAccess.get_file_as_string(dir + "/pal.json")) if FileAccess.file_exists(dir + "/pal.json") else []}
+	var foes: bool = info.pal.is_empty() # monsters: every figure brings its own colours
 	var sum := 0
 	for f in DirAccess.get_files_at(dir):
 		if not f.ends_with(".bin"): continue
@@ -52,12 +53,15 @@ func _init() -> void:
 				var m: Array = h.bind[x]
 				bind.append(Transform3D(Basis(Vector3(m[0], m[1], m[2]), Vector3(m[4], m[5], m[6]), Vector3(m[8], m[9], m[10])), Vector3(m[12], m[13], m[14])).affine_inverse())
 			info.body[n] = {"bones": h.bones, "bind": bind}
-			if h.has("wr"): info.body[n].merge({"wr": [h.wr[0], Vector3(h.wr[1][0], h.wr[1][1], h.wr[1][2]), Vector3(h.wr[2][0], h.wr[2][1], h.wr[2][2])], "sh": h.sh, "fa": h.fa, "scale": h.scale, "two": h.two})
+			if h.has("pal"): info.body[n].pal = h.pal
+			if h.has("beast"): info.body[n].beast = h.beast
+			if h.has("scale"): info.body[n].scale = h.scale
+			if h.has("wr"): info.body[n].merge({"wr": [h.wr[0], Vector3(h.wr[1][0], h.wr[1][1], h.wr[1][2]), Vector3(h.wr[2][0], h.wr[2][1], h.wr[2][2])], "sh": h.sh, "fa": h.fa, "scale": h.scale, "two": h.two}, true)
 		else:
 			info.box[n] = [Vector3(h.lo[0], h.lo[1], h.lo[2]), Vector3(h.hi[0], h.hi[1], h.hi[2])]
-		var out := "res://assets/%s/%s.res" % ["arms" if n.begins_with("w_") else "people", n]
+		var out := "res://assets/%s/%s.res" % ["arms" if n.begins_with("w_") else ("foes" if foes else "people"), n]
 		ResourceSaver.save(mesh, out, ResourceSaver.FLAG_COMPRESS)
 		sum += FileAccess.get_file_as_bytes(out).size()
-	var w := FileAccess.open("res://assets/people/people.bin", FileAccess.WRITE); w.store_buffer(var_to_bytes(info)); w.close()
+	var w := FileAccess.open("res://assets/foes/foes.bin" if foes else "res://assets/people/people.bin", FileAccess.WRITE); w.store_buffer(var_to_bytes(info)); w.close()
 	print("total KB ", sum >> 10)
 	quit()

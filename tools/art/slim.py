@@ -6,10 +6,10 @@ import opt,opt2
 from opt import *
 opt.FAC.update({'small':.30,'stuff':1.,'head':.60,'hair':1.})
 OUT='/tmp/pp/'
-PALO=json.load(open('/tmp/bk3/pal.json'));NEW=[]
+PALO=json.load(open('/tmp/bk3/pal.json'));NEW=[];slack=False
 def row(base,met,edge,wear,glow,e,deep):
     r=[round(float(x),4) for x in [*base,met,*edge,wear,*glow,e,*deep,0]]
-    if r not in NEW:NEW.append(r);assert len(NEW)<250
+    if r not in NEW:NEW.append(r);assert len(NEW)<250 or slack
     return NEW.index(r)
 def from_stuff(i):
     q=PALO['stuff'][i];return row(q[0:3],q[3],q[8:11],q[11],q[16:19],q[19],q[4:7])

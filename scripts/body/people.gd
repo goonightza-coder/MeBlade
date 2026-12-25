@@ -1,6 +1,7 @@
 extends RefCounted
 ## Everybody's looks: ten people to be, a coat for each class, what they hold, and the figures of the foes.
 const Rig = preload("res://scripts/body/rig.gd")
+const Beast = preload("res://scripts/body/beast.gd")
 const D := "res://assets/people/"
 ## how the hands carry it: place from the chest and the way the handle points, right and left
 const POSE := {"mage": [[Vector3(0.38, 0.06, -0.30), Vector3(0.10, 1, -0.05)], []]}
@@ -24,6 +25,8 @@ static var _body: ShaderMaterial
 static var _arm: ShaderMaterial
 static var _plain := {} # material -> the same without the drawn line
 static var _inked := {} # and back
+static var _coats := {}
+static var _foes := {} # kind -> its material
 static var _heads := {} # head -> its four materials
 
 static func lin(c: Color) -> Vector3:
@@ -34,6 +37,7 @@ static func _ready_info() -> void:
 	if not info.is_empty():
 		return
 	info = bytes_to_var(FileAccess.get_file_as_bytes(D + "people.bin"))
+	info.body.merge(bytes_to_var(FileAccess.get_file_as_bytes("res://assets/foes/foes.bin")).body, true)
 	var f := PackedFloat32Array()
 	for r in info.pal:
 		f.append_array(PackedFloat32Array(r))
@@ -63,6 +67,34 @@ static func _head_mats(who: String) -> Array:
 			_mat("line", {"brow": lin(w[5]), "t": load(D + "lines_%s.png" % w[0])})]
 	return _heads[who]
 
+## The same coats with other trimmings: the better the piece, the more it shines.
+static func _coat(g: String) -> ImageTexture:
+	if g == "r":
+		return _pal
+	if not _coats.has(g):
+		var f := PackedFloat32Array()
+		for i in info.pal.size():
+			var q: Array = info.pal[i].duplicate()
+			var edge: bool = i in [4, 10, 14, 18]
+			if edge or i in [5, 11, 17]: # edges, and the cloth inside
+				var c := Color(q[0], q[1], q[2])
+				var top := maxf(maxf(c.r, c.g), c.b)
+				match g:
+					"c": c = c.lerp(Color(0.30, 0.32, 0.38) * (1.0 if edge else 0.4), 0.8)
+					"l": c = Color(1.0, 0.56, 0.12) if edge else Color(0.16, 0.05, 0.01)
+					"n": c = c / maxf(top, 0.01) * (1.0 if edge else 0.25)
+					"g": c = Color(1.0, 0.20, 0.10) if edge else Color(0.22, 0.01, 0.015)
+				for k in 3:
+					q[k] = c[k]
+					q[4 + k] = minf(1.0, c[k] * 1.6 + 0.1)
+				if edge:
+					var e: float = {"c": 0.0, "l": 0.35, "n": 1.7, "g": 2.2}[g]
+					for k in 3: q[8 + k] = c[k]
+					q[11] = e
+			f.append_array(PackedFloat32Array(q))
+		_coats[g] = ImageTexture.create_from_image(Image.create_from_data(4, info.pal.size(), false, Image.FORMAT_RGBAF, f.to_byte_array()))
+	return _coats[g]
+
 static func _part(path: String, mats: Array, shadow := true) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
 	mi.mesh = load(path)
@@ -73,7 +105,7 @@ static func _part(path: String, mats: Array, shadow := true) -> MeshInstance3D:
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	return mi
 
-static func _wear(r: Rig, mi: MeshInstance3D, bind: Array) -> void:
+static func _wear(r: Node3D, mi: MeshInstance3D, bind: Array) -> void:
 	r.skel.add_child(mi)
 	mi.skeleton = NodePath("..")
 	var skin := Skin.new()
@@ -109,13 +141,13 @@ static func _hold(r: Rig, mesh: String, bones: Array, mat: Material) -> Array:
 	return o
 
 ## A person: who (WHO), cls (tank ..), tier of the weapon (c r l n)
-static func make(who: String, cls: String, tier := "l") -> Rig:
+static func make(who: String, cls: String, tier := "l", coat := "r") -> Rig:
 	var w: Array = WHO[who]
 	var body := "o_%s_%s" % [w[0], cls]
 	var r := _frame(body)
 	r.scale = Vector3.ONE * (1.03 if w[0] == "m" else 0.98)
 	r.two_handed = false
-	var own := _mat("body", {"pal": _pal}, 0.0020) # the player thins out alone
+	var own := _mat("body", {"pal": _coat(coat)}, 0.0020) # the player thins out alone
 	var arm := _mat("body", {"pal": _pal}, 0.0014)
 	var b := _part(D + body + ".res", [own])
 	b.set_instance_shader_parameter("tone", lin(w[2]))
@@ -137,25 +169,42 @@ static func make(who: String, cls: String, tier := "l") -> Rig:
 		p.lod_bias = 0.6 # the camera never comes near enough to tell
 	return r
 
-static func foe(kind: String) -> Rig:
-	var r := _frame("f_" + kind)
-	var b := _part(D + "f_%s.res" % kind, [_body])
-	_wear(r, b, info.body["f_" + kind].bind)
-	r.blade_len = 0.95
+## A foe of any kind; those with a "beast" in their description walk on other legs than ours.
+static func foe(kind: String) -> Node3D:
+	_ready_info()
+	var h: Dictionary = info.body["f_" + kind]
+	if not _foes.has(kind):
+		var f := PackedFloat32Array()
+		for q in h.pal:
+			f.append_array(PackedFloat32Array(q))
+		var tex := ImageTexture.create_from_image(Image.create_from_data(4, h.pal.size(), false, Image.FORMAT_RGBAF, f.to_byte_array()))
+		_foes[kind] = _mat("body", {"pal": tex}, 0.0022)
+	var r: Node3D
+	if h.has("beast"):
+		r = Beast.new()
+		r.setup(h)
+		r.scale = Vector3.ONE * h.scale
+	else:
+		r = _frame("f_" + kind)
+	var b := _part("res://assets/foes/f_%s.res" % kind, [_foes[kind]])
+	_wear(r, b, h.bind)
+	if h.has("beast") or h.scale > 1.4: # wings and horns reach far
+		b.custom_aabb = AABB(Vector3(-1.8, -0.4, -1.8), Vector3(3.6, 3.4, 3.6))
+	r.blade_len = 1.05
 	r.set_meta("arms", [])
 	r.set_meta("parts", [b])
 	return r
 
-static func parts(r: Rig) -> Array:
+static func parts(r: Node3D) -> Array:
 	return r.get_meta("parts", [])
 
 ## Light over the whole figure, for a blow.
-static func flash(r: Rig, c: Color, k: float) -> void:
+static func flash(r: Node3D, c: Color, k: float) -> void:
 	for p in parts(r):
 		p.set_instance_shader_parameter("hit", Vector3(c.r, c.g, c.b) * k)
 
 ## A figure far away goes without its drawn line and its shadow and with coarser meshes.
-static func plain(r: Rig, on: bool) -> void:
+static func plain(r: Node3D, on: bool) -> void:
 	if r.has_meta("plain") and r.get_meta("plain") == on:
 		return
 	r.set_meta("plain", on)

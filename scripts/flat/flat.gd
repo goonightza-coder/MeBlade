@@ -136,6 +136,7 @@ func floor_at(x: float, y: float, z: float) -> float:
 			o = maxf(o, w.end.y)
 	return o
 
+func spawn() -> Transform3D: return Transform3D(Basis(), Vector3(0, 0, 8))
 func ceiling() -> float: return 45.0
 
 func ray(from: Vector3, to: Vector3) -> float:

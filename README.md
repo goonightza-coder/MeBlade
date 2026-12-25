@@ -18,10 +18,11 @@
 - `scripts/main.gd` ต่อทุกส่วนเข้าด้วยกัน
 - `scripts/core` ฉาก (place) นิ้ว (touch) คนเดิน (walker) กล้อง (eye)
 - `scripts/body` คน 10 คน ชุด 4 สาย คู่ซ้อม และท่าทาง (`people.make`, `people.foe`)
-- `scripts/play` กติกาต่อสู้ (battle) ค่าสกิล (skills) และสิ่งที่ตาเห็นกับเสียง (show)
+- `scripts/play` กติกาต่อสู้ (battle) ตารางสกิล ศัตรู บอส ดันเจี้ยน (skills) เนื้อเรื่องและประตูมิติ (story) เลเวล ของ และเซฟ (profile) และสิ่งที่ตาเห็นกับเสียง (show)
+- `scripts/body/beast.gd`, `stray.gd` สัตว์ 4 ถึง 8 ขาและตัวลอย ขยับด้วยกติกา ไม่ใช่คลิป
 - `scripts/fx`, `shaders/fx`, `shaders/people` เอฟเฟกต์และการลงสีตัวละคร
-- `scripts/ui` หน้าจอ
-- `tools/art` เครื่องมือทำไฟล์ใน `assets/people`, `assets/arms`, `assets/anim`
+- `scripts/ui` หน้าจอตอนเล่น (hud) หน้าเมนู (pages) และเครื่องมือวาด (pen)
+- `tools/art` เครื่องมือทำไฟล์ใน `assets/people`, `assets/arms`, `assets/anim` ส่วน `monsters.py` ปั้นศัตรูและบอสทั้งหมดใน `assets/foes`
 - `tools` ตัวทดสอบ ไม่ถูกใส่ใน APK
 
 ## กติกา
@@ -37,7 +38,8 @@ godot --headless --fixed-fps 30 res://tools/play.tscn
 ```
 ทดสอบเดิน หมุนกล้อง ชนกำแพง ผ่านประตู และตรวจว่าฉากมีคำสั่งครบตาม WORLD.md
 
-`play.tscn` ต่อสู้ครบ 4 สาย ทุกสกิล หลบ ล้ม และขี่ดาบ ถ้ามีจอใส่ `-- --only=count` เพื่อนับสามเหลี่ยมทุกแผนที่
+`play.tscn` เล่นทั้งเกมผ่านการแตะ: หน้าเมนู ของ ต่อสู้ 4 สาย ขี่ดาบ มอนสเตอร์บุกเมือง บอส 12 ตัว ดันเจี้ยนครบรอบ และเซฟ
+เลือกบางส่วนด้วย `-- --only=raid` (look bag fight fly raid lords story keep) ถ้ามีจอใส่ `--only=count` เพื่อนับสามเหลี่ยมทุกแผนที่ หรือ `--shots=/tmp/x` เพื่อเก็บภาพ
 
 ## APK
 ทุกครั้งที่ push เข้า `main` GitHub Actions จะทดสอบแล้วสร้าง APK (arm64) เก็บใน Artifacts

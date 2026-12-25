@@ -1,0 +1,656 @@
+extends "res://scripts/ui/pen.gd"
+## The pages behind the game: people, things, skills, tasks, the map and the settings. They draw themselves and say in
+## "keys" what lies where; a touch that does not move is a press, one that moves scrolls.
+const People = preload("res://scripts/body/people.gd")
+const Sk = preload("res://scripts/play/skills.gd")
+const Pf = preload("res://scripts/play/profile.gd")
+const TABS := [["who", "ตัวละคร"], ["gear", "อุปกรณ์"], ["skill", "สกิล"], ["quest", "ภารกิจ"], ["map", "แผนที่"], ["set", "ตั้งค่า"]]
+const GOOD := Color(0.45, 1.0, 0.62)
+const BAD := Color(1.0, 0.45, 0.42)
+const ABOUT := {"bash": "กระแทกโล่ ศัตรูเสียหลัก", "charge": "พุ่งชนไปข้างหน้า", "quake": "ทุบพื้นรอบตัว", "heal": "ฟื้นเลือด 45%", "pierce": "พุ่งทะลุศัตรู", "storm": "หมุนฟันรอบตัว 4 ครั้ง", "knives": "ขว้างมีดแสง 3 เล่ม", "vanish": "หายตัว ฟันแรกแรง 2.5 เท่า",
+	"fire": "ลูกไฟระเบิด", "bolt": "ฟ้าผ่าใส่เป้าหมาย", "ice": "แช่แข็งเป็นวง", "meteor": "อุกกาบาตตกวงกว้าง", "sweep": "กวาดดาบรอบตัว", "split": "ผ่าพื้นใส่เป้าหมาย", "leap": "กระโดดฟันลงพื้น", "rage": "พลังโจมตี +40% 7 วินาที"}
+var main: Node
+var page := ""
+var keys := {} # name -> Vector3 (round: middle and size) or Rect2
+var arg := "" # what a page was opened for
+var pick := 0 # the thing that is looked at
+var f_slot := ""
+var f_grade := -1
+var sort := 0 # newest, grade, power
+var scroll := 0.0
+var scroll_max := 0.0
+var note := ""
+var note_c := PALE
+var note_t := 0.0
+var sure := "" # a key that wants a second press
+var shown := {} # the reward card
+var pics := {}
+var _from := Vector2.ZERO
+var _far := 0.0
+
+func open(p: String, why := "") -> void:
+	page = p
+	arg = why
+	scroll = 0.0
+	sure = ""
+	note = ""
+	if p == "gear" and main.prof.by_id(pick).is_empty():
+		pick = main.prof.worn_in("weapon").get("id", 0)
+	main.touch.clear()
+
+func close() -> void:
+	page = ""
+	sure = ""
+
+func feed(e: InputEvent) -> void:
+	if e is InputEventScreenTouch:
+		if e.pressed:
+			_from = e.position
+			_far = 0.0
+		elif _far < 16.0:
+			var k := key_at(e.position)
+			if k != "":
+				press(k)
+	elif e is InputEventScreenDrag:
+		_far += e.relative.length()
+		scroll = clampf(scroll - e.relative.y, 0.0, scroll_max)
+
+func key_at(_p: Vector2) -> String: return ""
+func safe() -> Rect2: return Rect2()
+
+func pic(n: String) -> Texture2D:
+	if not pics.has(n):
+		var o: Texture2D = null
+		for f in ["res://assets/people/icon_%s.png", "res://assets/icons/%s.png"]:
+			if ResourceLoader.exists(f % n):
+				o = load(f % n)
+				break
+		pics[n] = o
+	return pics[n]
+
+func say_here(s: String, c := PALE) -> void:
+	note = s
+	note_c = c
+	note_t = 2.2
+
+static func money(n: int) -> String:
+	var s := str(n)
+	var o := ""
+	for i in s.length():
+		if i > 0 and (s.length() - i) % 3 == 0:
+			o += ","
+		o += s[i]
+	return o
+
+# ---------------------------------------------------------------- pressing
+func press(k: String) -> void:
+	var pf = main.prof
+	main.show_.play("tap", -14.0)
+	if k != sure:
+		sure = ""
+	if k.begins_with("tab_"):
+		open(k.substr(4))
+	elif k == "close":
+		close()
+	elif k.begins_with("w_"):
+		main.become(k.substr(2), pf.cls)
+	elif k.begins_with("c_"):
+		main.become(pf.who, k.substr(2))
+	elif k.begins_with("i_"):
+		pick = int(k.substr(2))
+	elif k.begins_with("fs_"):
+		f_slot = k.substr(3)
+		scroll = 0.0
+	elif k.begins_with("fg_"):
+		f_grade = int(k.substr(3)) if f_grade != int(k.substr(3)) else -1
+		scroll = 0.0
+	elif k == "sort":
+		sort = (sort + 1) % 3
+	elif k == "wear":
+		var t: Dictionary = pf.by_id(pick)
+		pf.wear(t)
+		if t.slot == "weapon" and t.cls != pf.cls:
+			main.become(pf.who, t.cls)
+		main.changed(t.slot in ["weapon", "armor"])
+		say_here("สวมใส่แล้ว", GOOD)
+	elif k == "up":
+		var t: Dictionary = pf.by_id(pick)
+		var had: int = t.up
+		match pf.upgrade(t, randf()):
+			"ok":
+				say_here("ตีบวกสำเร็จ  +%d" % t.up, GOOD)
+				main.show_.play("crit", 0.0, 1.3)
+			"fail":
+				say_here("ไม่สำเร็จ ของไม่เสียหาย", BAD)
+				main.show_.play("bash", -4.0, 0.7)
+			"down":
+				say_here("ไม่สำเร็จ ลดลงเหลือ +%d" % (had - 1), BAD)
+				main.show_.play("bash", -2.0, 0.6)
+			_: say_here("ทองหรือหินตีบวกไม่พอ" if t.up < Pf.MAX_UP else "ถึงขั้นสูงสุดแล้ว", BAD)
+		main.changed(false)
+	elif k == "sell":
+		var t: Dictionary = pf.by_id(pick)
+		if pf.on(t) or _worn_by_any(t):
+			say_here("ใส่อยู่ ขายไม่ได้", BAD)
+		elif t.g >= 2 and sure != k:
+			sure = k
+			say_here("ของดีนะ กดขายอีกครั้งเพื่อยืนยัน", Color(1.0, 0.8, 0.4))
+		else:
+			say_here("ขายได้ %s ทอง" % money(pf.sell(t)), GOOD)
+			pick = pf.worn_in("weapon").get("id", 0)
+			sure = ""
+			main.keep()
+	elif k == "clear_c":
+		if sure != k:
+			sure = k
+			say_here("กดอีกครั้งเพื่อขายของธรรมดาที่ไม่ได้ใส่ทั้งหมด", Color(1.0, 0.8, 0.4))
+		else:
+			var n := 0
+			var sum := 0
+			for t in pf.items.duplicate():
+				if t.g == 0 and not _worn_by_any(t):
+					sum += pf.sell(t)
+					n += 1
+			say_here("ขาย %d ชิ้น ได้ %s ทอง" % [n, money(sum)], GOOD)
+			sure = ""
+			pick = pf.worn_in("weapon").get("id", 0)
+			main.keep()
+	elif k.begins_with("buy_"):
+		_buy(int(k.substr(4)))
+	elif k.begins_with("t_"):
+		var id := k.substr(2)
+		if pf.train(id):
+			say_here("%s เลเวล %d" % [Sk.SKILL[id].name, pf.skill_lv(id)], GOOD)
+			main.changed(false)
+		else:
+			say_here("เต็มขั้นแล้ว" if pf.skill_lv(id) >= 10 else "ทองไม่พอ", BAD)
+	elif k.begins_with("q_"):
+		var q: Dictionary = pf.quests[int(k.substr(2))]
+		if q.have >= q.need and not q.done:
+			q.done = true
+			var p: Array = pf.quest_pay()
+			main.gain(p[2], p[0], p[1], "")
+			say_here("ได้ %s ทอง หิน %d ประสบการณ์ %d" % [money(p[0]), p[1], p[2]], GOOD)
+			if pf.quests.all(func(x): return x.done):
+				pf.new_quests()
+			main.keep()
+	elif k.begins_with("g_"):
+		var d := k.substr(2)
+		main.story.open_gate(d)
+		main.keep()
+		say_here("ประตูไป%sจะเปิดที่ลานกลางเมืองหลัก" % main.place.name_of(d), Sk.DUN[d].col)
+	elif k == "home":
+		main.travel("metro")
+	elif k.begins_with("go_"):
+		var t: Transform3D = main.place.world.warp_to(int(k.substr(3)))
+		main.me.put(t.origin, t.basis.get_euler().y)
+		main.eye.behind(main.me)
+		close()
+	elif k.begins_with("set_"):
+		var a := k.split("_") # set_music_+
+		var q: Dictionary = pf.set_
+		if a[1] == "quality":
+			q.quality = int(a[2])
+		else:
+			q[a[1]] = clampf(snappedf(q[a[1]] + (0.1 if a[2] == "+" else -0.1), 0.1), 0.0 if a[1] != "look" else 0.3, 1.0 if a[1] != "look" else 2.0)
+		main.settings()
+		main.keep()
+	elif k == "wipe":
+		if sure != k:
+			sure = k
+			say_here("ข้อมูลทั้งหมดจะหาย กดอีกครั้งเพื่อเริ่มใหม่", BAD)
+		else:
+			main.prof = Pf.new()
+			main.place.world.load_found({})
+			main.story.held = ""
+			main.changed()
+			close()
+			main.travel("metro")
+	elif k == "take":
+		close()
+
+func _worn_by_any(t: Dictionary) -> bool:
+	return main.prof.on(t)
+
+func _offers() -> Array:
+	var pf = main.prof
+	var o := []
+	for g in 3:
+		o.append(pf.thing("weapon", g, pf.lv, pf.cls))
+	for g in 3:
+		o.append(pf.thing("armor", g, pf.lv))
+	for g in 2:
+		var r := RandomNumberGenerator.new()
+		r.seed = pf.lv
+		o.append(pf.thing("ring", g, pf.lv, "", r))
+		o.append(pf.thing("neck", g, pf.lv, "", r))
+	return o
+
+func _buy(i: int) -> void:
+	var pf = main.prof
+	if i == 100 or i == 101:
+		var cost := 500 if i == 100 else 4000
+		if pf.gold < cost:
+			say_here("ทองไม่พอ", BAD)
+			return
+		pf.gold -= cost
+		if i == 100:
+			pf.potions += 1
+		else:
+			pf.stones += 10
+		say_here("ซื้อแล้ว", GOOD)
+	else:
+		var t: Dictionary = _offers()[i]
+		if pf.gold < pf.price(t):
+			say_here("ทองไม่พอ", BAD)
+			return
+		if pf.items.size() >= Pf.BAG:
+			say_here("กระเป๋าเต็ม", BAD)
+			return
+		pf.gold -= pf.price(t)
+		pf.add(t)
+		say_here("ได้ %s แล้ว ไปสวมที่หน้าอุปกรณ์" % Pf.title(t), GOOD)
+	main.keep()
+
+# ---------------------------------------------------------------- drawing
+func box(k: String, r: Rect2, s: String, hot := false, z := 22, off := false) -> void:
+	if k != "":
+		keys[k] = r
+	draw_rect(r, Color(0.32, 0.17, 0.86, 0.94) if hot else Color(INK, 0.80))
+	draw_rect(r, Color(LIGHT, 0.95 if hot else (0.5 if not off else 0.2)), false, 2.0)
+	txt(r.get_center() + Vector2(0, z * 0.36), s, z, Color(PALE, 0.4 if off else 1.0), 1, fb, 0)
+
+func pane(r: Rect2, c := LIGHT) -> void:
+	draw_rect(r, Color(INK, 0.78))
+	draw_rect(r, Color(c, 0.28), false, 1.5)
+
+func tile(t: Dictionary, r: Rect2, on := false) -> void:
+	var c: Color = Pf.GCOL[t.g]
+	draw_polygon(PackedVector2Array([r.position, Vector2(r.end.x, r.position.y), r.end, Vector2(r.position.x, r.end.y)]), PackedColorArray([Color(INK, 0.95), Color(INK, 0.95), Color(INK.lerp(c, 0.45), 0.95), Color(INK.lerp(c, 0.45), 0.95)]))
+	var p := pic("coat_%s_%s" % [main.prof.cls, Pf.GRADE[t.g]] if t.slot == "armor" else t.pic)
+	if p:
+		draw_texture_rect(p, r.grow(-r.size.x * 0.07), false)
+	draw_rect(r, PALE if on else Color(c, 0.85), false, 3.0 if on else 1.6)
+	var z := int(r.size.x * 0.20)
+	if t.up > 0:
+		txt(Vector2(r.end.x - 5, r.position.y + z + 1), "+%d" % t.up, z, Color(1.0, 0.86, 0.45), 2, ft, 5)
+	txt(Vector2(r.position.x + 5, r.end.y - 5), "Lv.%d" % t.lv, int(z * 0.86), Color(PALE, 0.9), 0, fb, 5)
+
+func head(title: String) -> Rect2:
+	draw_rect(Rect2(Vector2.ZERO, size), Color(0.020, 0.018, 0.050, 0.90))
+	var s := safe()
+	var x := s.position.x
+	for t in TABS:
+		box("tab_" + t[0], Rect2(x, s.position.y, 118, 48), t[1], page == t[0], 21)
+		x += 124
+	box("close", Rect2(s.end.x - 108, s.position.y, 108, 48), "กลับ", false, 21)
+	var pf = main.prof
+	var q := Vector2(s.end.x - 124, s.position.y + 33)
+	txt(q, "ทอง %s   หิน %d" % [money(pf.gold), pf.stones], 20, Color(1.0, 0.86, 0.50), 2)
+	if note_t > 0.0:
+		var w := fb.get_string_size(note, HORIZONTAL_ALIGNMENT_LEFT, -1, 26).x + 60
+		var r := Rect2(size.x * 0.5 - w * 0.5, s.end.y - 58, w, 50)
+		draw_rect(r, Color(INK, 0.95 * minf(note_t * 2.0, 1.0)))
+		draw_rect(r, Color(note_c, 0.8 * minf(note_t * 2.0, 1.0)), false, 2.0)
+	if title != "":
+		txt(s.position + Vector2(2, 86), title, 28, PALE, 0, ft)
+	return Rect2(s.position + Vector2(0, 62), s.size - Vector2(0, 62))
+
+func foot() -> void: # over everything else
+	if note_t > 0.0:
+		txt(Vector2(size.x * 0.5, safe().end.y - 24), note, 26, Color(note_c, minf(note_t * 2.0, 1.0)), 1, fb, 4)
+
+func face(w: String, c: Vector2, r: float, col: Color) -> void:
+	hexa(c, r * 1.08, col, 1.2)
+	var t := pic(w)
+	if t:
+		var p := hx(c, r)
+		var uv := PackedVector2Array()
+		for v in p:
+			uv.append((v - c) / (r * 2.0) + Vector2(0.5, 0.5))
+		draw_colored_polygon(p, Color.WHITE, uv, t)
+	hexl(c, r * 1.08, col.lerp(PALE, 0.4), 2.5)
+
+func draw_page() -> void:
+	match page:
+		"who": _who()
+		"gear": _gear()
+		"shop": _shop()
+		"skill": _skill()
+		"quest": _quest()
+		"map", "warp": _map()
+		"set": _options()
+		"result": _result()
+	foot()
+
+# people and classes
+func _who() -> void:
+	var pf = main.prof
+	var a := head("")
+	var n := 0
+	for w in People.WHO:
+		var c := Vector2(a.position.x + 64 + (n % 5) * 112, a.position.y + 70 + (n / 5) * 138)
+		keys["w_" + w] = Vector3(c.x, c.y, 50)
+		var on: bool = w == pf.who
+		if on:
+			hexl(c, 60, PALE, 3.0)
+		face(w, c, 47, main.battle.me.k.col if on else Color(0.45, 0.45, 0.70))
+		txt(c + Vector2(0, 76), People.NAMES[w], 20, PALE if on else Color(PALE, 0.7), 1)
+		n += 1
+	n = 0
+	var y := a.position.y + 296
+	for k in Sk.ORDER:
+		var r := Rect2(a.position.x + 6 + (n % 2) * 284, y + (n / 2) * 122, 274, 112)
+		keys["c_" + k] = r
+		var on: bool = k == pf.cls
+		var cc: Color = Sk.CLASS[k].col
+		draw_rect(r, Color(INK.lerp(cc, 0.35 if on else 0.08), 0.88))
+		draw_rect(r, Color(cc.lerp(PALE, 0.3), 1.0 if on else 0.35), false, 2.5 if on else 1.5)
+		ic({"tank": "aegis", "swift": "riposte", "mage": "nova", "great": "cleave"}[k], r.position + Vector2(48, 56), 30, cc.lerp(PALE, 0.5))
+		txt(r.position + Vector2(94, 46), Sk.CLASS[k].name, 27, PALE, 0, fb)
+		for i in 4:
+			ic(Sk.CLASS[k].pick[i], r.position + Vector2(108 + i * 42, 80), 14, Color(PALE, 0.8))
+		n += 1
+	var q := Rect2(a.position.x + 600, a.position.y, a.size.x - 600, a.size.y - 4)
+	pane(q)
+	var o := q.position + Vector2(28, 44)
+	txt(o, People.NAMES[pf.who], 36, PALE, 0, ft)
+	txt(o + Vector2(0, 36), "%s   เลเวล %d" % [Sk.CLASS[pf.cls].name, pf.lv], 23, Sk.CLASS[pf.cls].col.lerp(PALE, 0.4))
+	bar(Rect2(o + Vector2(0, 52), Vector2(q.size.x - 72, 12)), pf.exp / float(pf.need()), 0.0, Color(1.0, 0.80, 0.35))
+	txt(o + Vector2(q.size.x - 62, 88), "%d / %d EXP" % [pf.exp, pf.need()], 18, Color(PALE, 0.7), 2)
+	var st: Dictionary = pf.stats(pf.cls)
+	var L := [["พลังต่อสู้", money(pf.fight_power())], ["พลังโจมตี", "%.1f" % st.atk], ["เลือด", "%d" % st.hp], ["ป้องกัน", "%.1f%%" % st.def], ["คริติคอล", "%.1f%%" % st.crit], ["ลดคูลดาวน์", "%.1f%%" % st.cd], ["ปราบแล้ว", "%d ตัว" % pf.kills], ["คอมโบสูงสุด", "%d ฮิต" % pf.best_combo], ["ล้มจอมมาร", "%d รอบ" % pf.round_]]
+	for i in L.size():
+		var p := o + Vector2(0, 128 + i * 42)
+		txt(p, L[i][0], 23, Color(PALE, 0.72))
+		txt(p + Vector2(q.size.x - 62, 0), L[i][1], 25, PALE if i else Color(1.0, 0.82, 0.40), 2, ft)
+		draw_line(p + Vector2(0, 12), p + Vector2(q.size.x - 62, 12), Color(PALE, 0.10), 1.0)
+
+# things
+func bag() -> Array:
+	var o: Array = main.prof.items.filter(func(t): return (f_slot == "" or t.slot == f_slot) and (f_grade < 0 or t.g == f_grade))
+	match sort:
+		0: o.sort_custom(func(a, b): return a.id > b.id)
+		1: o.sort_custom(func(a, b): return a.g > b.g if a.g != b.g else Pf.power(a) > Pf.power(b))
+		2: o.sort_custom(func(a, b): return Pf.power(a) > Pf.power(b))
+	return o
+
+func _gear() -> void:
+	var pf = main.prof
+	var a := head("")
+	# what is worn
+	var L := Rect2(a.position, Vector2(248, a.size.y - 4))
+	pane(L)
+	var i := 0
+	for s in Pf.SLOT:
+		var t: Dictionary = pf.worn_in(s)
+		var r := Rect2(L.position + Vector2(14 + (i % 2) * 114, 14 + (i / 2) * 142), Vector2(106, 106))
+		if t.is_empty():
+			draw_rect(r, Color(INK, 0.9))
+			draw_rect(r, Color(LIGHT, 0.3), false, 1.5)
+			txt(r.get_center() + Vector2(0, 7), "ว่าง", 20, Color(PALE, 0.4), 1)
+		else:
+			keys["i_%d" % t.id] = r
+			tile(t, r, t.id == pick)
+		txt(r.position + Vector2(53, 128), Pf.SNAME[s], 18, Color(PALE, 0.75), 1)
+		i += 1
+	txt(L.position + Vector2(16, 332), "พลังต่อสู้", 20, Color(PALE, 0.7))
+	txt(L.position + Vector2(232, 334), money(pf.fight_power()), 28, Color(1.0, 0.82, 0.40), 2, ft)
+	var st: Dictionary = pf.stats(pf.cls)
+	i = 0
+	for q in [["โจมตี", "%.1f" % st.atk], ["เลือด", "%d" % st.hp], ["ป้องกัน", "%.1f%%" % st.def], ["คริติคอล", "%.1f%%" % st.crit], ["ลดคูลดาวน์", "%.1f%%" % st.cd]]:
+		txt(L.position + Vector2(16, 372 + i * 32), q[0], 19, Color(PALE, 0.65))
+		txt(L.position + Vector2(232, 372 + i * 32), q[1], 21, PALE, 2, ft)
+		i += 1
+	# the bag
+	var R := Rect2(a.end.x - 318, a.position.y, 318, a.size.y - 4)
+	var M := Rect2(L.end.x + 12, a.position.y, R.position.x - L.end.x - 24, a.size.y - 4)
+	var x := M.position.x
+	for q in [["", "ทั้งหมด"], ["weapon", "อาวุธ"], ["armor", "ชุด"], ["ring", "แหวน"], ["neck", "สร้อย"]]:
+		box("fs_" + q[0], Rect2(x, M.position.y, 88, 40), q[1], f_slot == q[0], 19)
+		x += 94
+	box("sort", Rect2(M.end.x - 118, M.position.y, 118, 40), ["ล่าสุดก่อน", "เกรดก่อน", "พลังก่อน"][sort], false, 18)
+	x = M.position.x
+	for g in 5:
+		var r := Rect2(x, M.position.y + 48, 88, 34)
+		keys["fg_%d" % g] = r
+		draw_rect(r, Color(INK.lerp(Pf.GCOL[g], 0.55 if f_grade == g else 0.10), 0.9))
+		draw_rect(r, Color(Pf.GCOL[g], 0.9), false, 2.5 if f_grade == g else 1.2)
+		txt(r.get_center() + Vector2(0, 6), Pf.GNAME[g], 17, Pf.GCOL[g].lerp(PALE, 0.4), 1, fb, 0)
+		x += 94
+	txt(Vector2(M.end.x, M.position.y + 72), "%d/%d" % [pf.items.size(), Pf.BAG], 18, Color(PALE, 0.7), 2)
+	var G := Rect2(M.position + Vector2(0, 92), M.size - Vector2(0, 92 + 50))
+	var cols := maxi(4, int((G.size.x + 8) / 92))
+	var w := (G.size.x - (cols - 1) * 8) / cols
+	var all := bag()
+	scroll_max = maxf(0.0, ceilf(all.size() / float(cols)) * (w + 8) - G.size.y)
+	scroll = minf(scroll, scroll_max)
+	for j in all.size():
+		var r := Rect2(G.position + Vector2((j % cols) * (w + 8), (j / cols) * (w + 8) - scroll), Vector2(w, w))
+		if r.position.y < G.position.y - 1 or r.end.y > G.end.y + w * 0.02: # only whole tiles
+			continue
+		var t: Dictionary = all[j]
+		keys["i_%d" % t.id] = r
+		tile(t, r, t.id == pick)
+		if pf.on(t):
+			draw_rect(Rect2(r.position, Vector2(24, 22)), Color(GOOD, 0.95))
+			txt(r.position + Vector2(12, 17), "E", 17, INK, 1, fb, 0)
+		elif t.slot == "weapon" and t.cls != pf.cls:
+			ic({"tank": "aegis", "swift": "riposte", "mage": "nova", "great": "cleave"}[t.cls], r.position + Vector2(15, 15), 10, Sk.CLASS[t.cls].col)
+	if scroll_max > 0.0:
+		var h := G.size.y * G.size.y / (G.size.y + scroll_max)
+		draw_rect(Rect2(G.end.x + 3, G.position.y + (G.size.y - h) * scroll / scroll_max, 4, h), Color(LIGHT, 0.7))
+	box("clear_c", Rect2(M.position.x, M.end.y - 42, 250, 40), "ขายของธรรมดาทั้งหมด", sure == "clear_c", 18)
+	# the one that is looked at
+	pane(R)
+	var t: Dictionary = pf.by_id(pick)
+	if t.is_empty():
+		txt(R.get_center(), "แตะของเพื่อดู", 22, Color(PALE, 0.6), 1)
+		return
+	tile(t, Rect2(R.position + Vector2(16, 16), Vector2(112, 112)))
+	var c: Color = Pf.GCOL[t.g]
+	var title := Pf.title(t)
+	var z := 24
+	while z > 15 and fb.get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1, z).x > 170:
+		z -= 1
+	txt(R.position + Vector2(140, 42), title, z, c.lerp(PALE, 0.35))
+	txt(R.position + Vector2(140, 70), "%s%s" % [Pf.SNAME[t.slot], Pf.GNAME[t.g]], 18, c)
+	txt(R.position + Vector2(140, 96), "เลเวล %d%s" % [t.lv, "  " + Sk.CLASS[t.cls].name if t.cls != "" else ""], 18, Color(PALE, 0.7))
+	txt(R.position + Vector2(140, 122), "พลัง %d" % Pf.power(t), 21, Color(1.0, 0.82, 0.40), 0, ft)
+	var now: Dictionary = pf.worn_in(t.slot, t.cls)
+	var had := {}
+	if not now.is_empty():
+		for q in Pf.gives(now): had[q[0]] = q[1]
+	var y := R.position.y + 166
+	for q in Pf.gives(t):
+		txt(Vector2(R.position.x + 16, y), Pf.WORD[q[0]], 20, Color(PALE, 0.75))
+		txt(Vector2(R.position.x + 196, y), "+%.1f%%" % q[1], 21, PALE, 2, ft)
+		if not pf.on(t):
+			var d: float = q[1] - had.get(q[0], 0.0)
+			txt(Vector2(R.end.x - 16, y), "%s%.1f" % ["▲" if d >= 0 else "▼", absf(d)], 19, GOOD if d >= 0 else BAD, 2)
+		y += 32
+	y += 4
+	draw_line(Vector2(R.position.x + 16, y - 14), Vector2(R.end.x - 16, y - 14), Color(PALE, 0.15), 1.0)
+	txt(Vector2(R.position.x + 16, y + 16), "ตีบวก", 21, LIGHT, 0, ft)
+	if t.up < Pf.MAX_UP:
+		var cost: Array = pf.up_cost(t)
+		var ch: int = Pf.CHANCE[t.up]
+		txt(Vector2(R.end.x - 16, y + 16), "+%d → +%d" % [t.up, t.up + 1], 21, PALE, 2, ft)
+		txt(Vector2(R.position.x + 16, y + 48), "โอกาสสำเร็จ", 19, Color(PALE, 0.7))
+		txt(Vector2(R.end.x - 16, y + 48), "%d%%" % ch, 22, GOOD if ch >= 80 else (Color(1.0, 0.82, 0.4) if ch >= 45 else BAD), 2, ft)
+		txt(Vector2(R.position.x + 16, y + 78), "ทอง %s" % money(cost[0]), 19, PALE if pf.gold >= cost[0] else BAD)
+		txt(Vector2(R.end.x - 16, y + 78), "หิน %d" % cost[1], 19, PALE if pf.stones >= cost[1] else BAD, 2)
+		txt(Vector2(R.position.x + 16, y + 106), "พลาดแล้วลดลง 1 ขั้น" if t.up >= 10 else "พลาดแล้วของไม่เสียหาย", 17, Color(PALE, 0.55))
+	else:
+		txt(Vector2(R.end.x - 16, y + 16), "สูงสุดแล้ว", 20, GOOD, 2)
+	box("up", Rect2(R.position.x + 14, R.end.y - 128, R.size.x - 28, 52), "ตีบวก", true, 25, not pf.can_up(t))
+	box("wear", Rect2(R.position.x + 14, R.end.y - 66, 180, 52), "ใส่อยู่" if pf.on(t) else "สวมใส่", not pf.on(t), 24, pf.on(t))
+	box("sell", Rect2(R.position.x + 204, R.end.y - 66, R.size.x - 218, 52), "ขาย", sure == "sell", 22, pf.on(t))
+
+func _shop() -> void:
+	var pf = main.prof
+	var a := head("ร้านค้า")
+	var o := _offers()
+	var w := (a.size.x - 16 * 5) / 6
+	var h := 236.0
+	for i in 12:
+		var r := Rect2(a.position + Vector2((i % 6) * (w + 16), 44 + (i / 6) * (h + 16)), Vector2(w, h))
+		pane(r)
+		var cost := 0
+		var name_ := ""
+		var c := PALE
+		var key := ""
+		var p := Rect2(r.position + Vector2(w * 0.5 - 52, 14), Vector2(104, 104))
+		if i < o.size():
+			var t: Dictionary = o[i]
+			tile(t, p)
+			cost = pf.price(t)
+			name_ = Pf.title(t)
+			c = Pf.GCOL[t.g].lerp(PALE, 0.4)
+			key = "buy_%d" % i
+			txt(r.position + Vector2(w * 0.5, 170), "พลัง %d" % Pf.power(t), 18, Color(PALE, 0.7), 1)
+		else:
+			var drink := i == 10
+			draw_rect(p, Color(INK.lerp(GOOD if drink else LIGHT, 0.2), 0.95))
+			ic("poison" if drink else "rock", p.get_center(), 36, GOOD if drink else LIGHT)
+			cost = 500 if drink else 4000
+			name_ = "ยาฟื้นเลือด" if drink else "หินตีบวก 10 ก้อน"
+			key = "buy_%d" % (100 if drink else 101)
+			txt(r.position + Vector2(w * 0.5, 170), "มี %d" % (pf.potions if drink else pf.stones), 18, Color(PALE, 0.7), 1)
+		var z := 20
+		while z > 13 and fb.get_string_size(name_, HORIZONTAL_ALIGNMENT_LEFT, -1, z).x > w - 12:
+			z -= 1
+		txt(r.position + Vector2(w * 0.5, 144), name_, z, c, 1)
+		box(key, Rect2(r.position + Vector2(10, h - 54), Vector2(w - 20, 44)), money(cost), pf.gold >= cost, 21, pf.gold < cost)
+
+func _skill() -> void:
+	var pf = main.prof
+	var a := head("")
+	var w := (a.size.x - 14 * 3) / 4
+	for i in 4:
+		var k: String = Sk.ORDER[i]
+		var cc: Color = Sk.CLASS[k].col
+		var x := a.position.x + i * (w + 14)
+		draw_rect(Rect2(x, a.position.y, w, 42), Color(INK.lerp(cc, 0.40 if k == pf.cls else 0.15), 0.9))
+		txt(Vector2(x + w * 0.5, a.position.y + 30), Sk.CLASS[k].name, 23, PALE, 1)
+		for j in 4:
+			var id: String = Sk.CLASS[k].pick[j]
+			var r := Rect2(x, a.position.y + 52 + j * 140, w, 130)
+			var lv: int = pf.skill_lv(id)
+			keys["t_" + id] = r
+			pane(r, cc)
+			hexa(r.position + Vector2(44, 48), 34, cc, 1.0)
+			ic(id, r.position + Vector2(44, 48), 23, cc.lerp(PALE, 0.65))
+			txt(r.position + Vector2(90, 34), Sk.SKILL[id].name, 22, PALE)
+			txt(r.position + Vector2(w - 12, 34), "Lv.%d" % lv, 21, Color(1.0, 0.82, 0.40), 2, ft)
+			var z := 17
+			while z > 12 and fb.get_string_size(ABOUT[id], HORIZONTAL_ALIGNMENT_LEFT, -1, z).x > w - 100:
+				z -= 1
+			txt(r.position + Vector2(90, 62), ABOUT[id], z, Color(PALE, 0.7))
+			txt(r.position + Vector2(90, 86), "คูลดาวน์ %d วิ" % int(Sk.SKILL[id].cd), 16, Color(PALE, 0.5))
+			for q in 10:
+				draw_rect(Rect2(r.position + Vector2(12 + q * 13, 106), Vector2(10, 8)), cc if q < lv else Color(PALE, 0.15))
+			txt(r.position + Vector2(w - 12, 116), "ฝึก %s" % money(pf.skill_cost(id)) if lv < 10 else "เต็มแล้ว", 18, (GOOD if pf.gold >= pf.skill_cost(id) else BAD) if lv < 10 else Color(PALE, 0.5), 2)
+
+func _quest() -> void:
+	var pf = main.prof
+	var a := head("")
+	var w := a.size.x * 0.46
+	txt(a.position + Vector2(2, 26), "ภารกิจ", 26, PALE, 0, ft)
+	var pay: Array = pf.quest_pay()
+	txt(a.position + Vector2(w, 24), "ข้อละ %s ทอง  หิน %d" % [money(pay[0]), pay[1]], 18, Color(1.0, 0.86, 0.5), 2)
+	for i in pf.quests.size():
+		var q: Dictionary = pf.quests[i]
+		var r := Rect2(a.position + Vector2(0, 40 + i * 98), Vector2(w, 88))
+		pane(r)
+		txt(r.position + Vector2(16, 36), Pf.quest_text(q), 22, Color(PALE, 0.5 if q.done else 1.0))
+		bar(Rect2(r.position + Vector2(16, 54), Vector2(w - 190, 14)), q.have / float(q.need), 0.0, GOOD if q.have >= q.need else LIGHT)
+		txt(r.position + Vector2(w - 160, 36), "%d/%d" % [q.have, q.need], 19, Color(PALE, 0.7), 2)
+		if q.done:
+			txt(r.position + Vector2(w - 74, 52), "รับแล้ว", 20, Color(PALE, 0.5), 1)
+		else:
+			box("q_%d" % i, Rect2(r.position + Vector2(w - 138, 20), Vector2(126, 48)), "รับรางวัล", q.have >= q.need, 20, q.have < q.need)
+	var x := a.position.x + w + 24
+	var W := a.size.x - w - 24
+	txt(Vector2(x, a.position.y + 26), "เลือกประตูมิติที่จะเปิดในเมืองหลัก", 24, PALE, 0, ft)
+	var n: String = pf.next_dungeon()
+	var u := (W - 14) / 2
+	for i in Sk.PATH.size():
+		var d: String = Sk.PATH[i]
+		var r := Rect2(x + (i % 2) * (u + 14), a.position.y + 40 + (i / 2) * 122, u, 112)
+		var free: bool = pf.cleared.has(d) or d == n or n == "" or pf.round_ > 0
+		var c: Color = Sk.DUN[d].col
+		draw_rect(r, Color(INK.lerp(c, 0.22 if free else 0.04), 0.92))
+		draw_rect(r, Color(c, 0.9 if d == n else (0.5 if free else 0.15)), false, 3.0 if d == n else 1.5)
+		if free:
+			keys["g_" + d] = r
+		txt(r.position + Vector2(16, 38), main.place.name_of(d), 23, Color(PALE, 1.0 if free else 0.35))
+		txt(r.position + Vector2(16, 66), "Lv.%d" % pf.dungeon_lv(d), 20, Color(1.0, 0.82, 0.4, 1.0 if free else 0.35), 0, ft)
+		txt(r.position + Vector2(16, 94), "ล้มบอสแล้ว %d ครั้ง" % pf.cleared[d] if pf.cleared.has(d) else ("ด่านต่อไป" if d == n else ("เปิดได้" if free else "ต้องผ่านด่านก่อนหน้า")), 17, Color(PALE, 0.65 if free else 0.3))
+
+func _map() -> void:
+	var a := head("")
+	var x := a.position.x + a.size.y + 40
+	var w = main.place.world
+	txt(Vector2(x, a.position.y + 30), main.place.name_of(w.map_name), 30, PALE, 0, ft)
+	txt(Vector2(x, a.position.y + 62), "แตะหินวาร์ปที่จุดแล้วเพื่อเดินทาง", 19, Color(PALE, 0.65))
+	var y := a.position.y + 82
+	var i := 0
+	for q in w.warps():
+		var on: bool = q.on
+		var r := Rect2(x, y, a.end.x - x, 54)
+		box("go_%d" % i if on and main.battle.me.calm > 4.0 else "", r, q.get("name", "หินวาร์ป %d" % (i + 1)) + ("" if on else "  (ยังไม่จุด)"), false, 21, not on)
+		y += 62
+		i += 1
+	if w.map_name != "metro":
+		box("home", Rect2(x, a.end.y - 64, a.end.x - x, 56), "กลับเมืองหลัก", true, 24)
+
+func _options() -> void:
+	var q: Dictionary = main.prof.set_
+	var a := head("")
+	var L := [["quality", "ความสวยของภาพ"], ["music", "เสียงเพลง"], ["sound", "เสียงเอฟเฟกต์"], ["look", "ความไวกล้อง"], ["shake", "กล้องสั่น"]]
+	for i in L.size():
+		var y := a.position.y + 20 + i * 84
+		pane(Rect2(a.position.x, y, 760, 72))
+		txt(Vector2(a.position.x + 24, y + 46), L[i][1], 25)
+		if i == 0:
+			for j in 3:
+				box("set_quality_%d" % j, Rect2(a.position.x + 392 + j * 120, y + 10, 112, 52), ["เบา", "กลาง", "สวย"][j], int(q.quality) == j, 23)
+		else:
+			box("set_%s_-" % L[i][0], Rect2(a.position.x + 392, y + 10, 72, 52), "−", false, 30)
+			txt(Vector2(a.position.x + 554, y + 47), "%d%%" % roundi(q[L[i][0]] * 100.0), 27, PALE, 1, ft)
+			box("set_%s_+" % L[i][0], Rect2(a.position.x + 672, y + 10, 72, 52), "+", false, 30)
+	txt(a.position + Vector2(4, 476), "ถ้าเครื่องร้อนหรือกระตุก เลือก \"เบา\"", 20, Color(PALE, 0.6))
+	box("wipe", Rect2(a.position.x, a.position.y + 500, 300, 54), "เริ่มใหม่ทั้งหมด", sure == "wipe", 22)
+	var o := Vector2(a.position.x + 800, a.position.y + 40)
+	txt(o, "วิธีเล่น", 26, LIGHT, 0, ft)
+	var H := ["จอยซ้ายเดิน ปัดขวาหมุนกล้อง", "กดโจมตีค้างไว้เพื่อฟันต่อเนื่อง", "ฟันท้ายชุดศัตรูลอย ฟันซ้ำได้", "ครบทุก 15 ฮิตจะมีฟ้าผ่าช่วย", "วงแดงบนพื้น = กำลังจะโดน ให้หลบ", "หลบทันพอดี เวลาจะช้าลง ฟันแรงขึ้น", "ตีบอสจนเสียหลัก แล้วรุมได้เต็มที่", "ไม่โดนตี 5 วินาที เลือดค่อยๆ ฟื้น"]
+	for i in H.size():
+		txt(o + Vector2(0, 44 + i * 38), "• " + H[i], 20, Color(PALE, 0.8))
+
+func result(f, exp: int, gold: int, stones: int, loot: Array) -> void:
+	shown = {"name": f.k.name, "col": f.k.col, "exp": exp, "gold": gold, "stones": stones, "loot": loot, "t": 0.0, "wait": 2.6, "last": f.kind == "b_demon"}
+
+func _result() -> void:
+	var s := shown
+	draw_rect(Rect2(Vector2.ZERO, size), Color(0.02, 0.016, 0.05, 0.72))
+	var r := Rect2(size * 0.5 - Vector2(400, 250), Vector2(800, 500))
+	pane(r, s.col)
+	draw_rect(r, Color(s.col, 0.8), false, 2.5)
+	var x := r.get_center().x
+	txt(Vector2(x, r.position.y + 66), "จบเนื้อเรื่องรอบที่ %d" % main.prof.round_ if s.last else "ล้มบอสสำเร็จ", 44, PALE, 1, ft)
+	txt(Vector2(x, r.position.y + 106), s.name, 26, s.col.lerp(PALE, 0.4), 1)
+	txt(Vector2(x, r.position.y + 156), "EXP +%s     ทอง +%s     หินตีบวก +%d" % [money(s.exp), money(s.gold), s.stones], 24, Color(1.0, 0.86, 0.50), 1)
+	var n: int = s.loot.size()
+	for i in n:
+		var t: Dictionary = s.loot[i]
+		var q := Rect2(x - n * 100 + i * 200 + 30, r.position.y + 186, 140, 140)
+		tile(t, q)
+		var name_ := Pf.title(t)
+		var z := 21
+		while z > 13 and fb.get_string_size(name_, HORIZONTAL_ALIGNMENT_LEFT, -1, z).x > 190:
+			z -= 1
+		txt(Vector2(q.get_center().x, q.end.y + 30), name_, z, Pf.GCOL[t.g].lerp(PALE, 0.35), 1)
+	if s.last:
+		txt(Vector2(x, r.end.y - 92), "ประตูมิติจะกลับมาอีก มอนสเตอร์เลเวลสูงขึ้น 12", 20, Color(PALE, 0.7), 1)
+	box("take", Rect2(x - 130, r.end.y - 72, 260, 56), "รับรางวัล", true, 26)

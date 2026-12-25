@@ -1,20 +1,22 @@
-extends "res://scripts/ui/pen.gd"
-## The screen of the game: who one is, the stick, the keys on the right, the foes' life, and the page to choose a person.
-const People = preload("res://scripts/body/people.gd")
-const Sk = preload("res://scripts/play/skills.gd")
+extends "res://scripts/ui/pages.gd"
+## The screen while one plays: life, goal, stick and keys, foes, the lord, numbers of damage and the count of blows.
 ## where the keys lie, seen from the middle of the attack key, and how big they are (layout A)
 const LAY := {"attack": [0, 0, 76], "dodge": [-158, -28, 52], "fly": [-57, -149, 52], "s0": [-291, 23, 44], "s1": [-271, -96, 44], "s2": [-208, -194, 44], "s3": [-120, -257, 44]}
 const SKILL_C := {"fire": Color(1.0, 0.50, 0.20), "bolt": Color(0.50, 0.62, 1.0), "ice": Color(0.50, 0.90, 1.0), "meteor": Color(1.0, 0.38, 0.18), "heal": Color(0.50, 1.0, 0.60), "rage": Color(1.0, 0.30, 0.25), "vanish": Color(0.62, 0.42, 1.0)}
-var main: Node
-var page := ""
-var keys := {} # name -> Vector3 (round: middle and size) or Rect2
+const RANK := [[100, "SSS", Color(1.0, 0.30, 0.26)], [70, "SS", Color(1.0, 0.42, 0.75)], [45, "S", Color(1.0, 0.72, 0.28)], [28, "A", Color(0.85, 0.52, 1.0)], [14, "B", Color(0.45, 0.72, 1.0)], [5, "C", Color(0.62, 0.95, 0.80)], [0, "", Color(0.85, 0.88, 1.0)]]
 var last := 0.0
 var msg := ""
 var msg_t := 0.0
-var red := 0.0
 var lag := 1.0
+var boss_lag := 1.0
 var map := Control.new() # the small map of the world, when there is a world
-var pics := {}
+var nums: Array = [] # {at, s, crit, t, dx}
+var pops: Array = [] # {s, c, t}
+var feed_: Array = [] # {s, c, t} what one got
+var cards: Array = [] # {it, t} things found
+var ban := {} # {a, b, c, t}
+var beat := 0.0
+var _combo := 0
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -24,20 +26,77 @@ func _ready() -> void:
 			map = load(c.path).new()
 			map.world = main.place.world
 			map.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			map.show_behind_parent = false
 			add_child(map)
 
 func say(s: String) -> void:
 	msg = s
-	msg_t = 1.8
+	msg_t = 2.0
+func number(at: Vector3, d: float, crit: bool) -> void:
+	nums.append({"at": at, "s": str(maxi(1, roundi(d))), "crit": crit, "t": 0.0, "dx": randf_range(-34, 34), "dy": randf_range(-10, 14)})
+	if nums.size() > 26:
+		nums.pop_front()
+func pop(s: String, c: Color) -> void:
+	pops.append({"s": s, "c": c, "t": 0.0})
+	if pops.size() > 3:
+		pops.pop_front()
+func banner(a: String, b: String, c: Color) -> void:
+	ban = {"a": a, "b": b, "c": c, "t": 0.0}
+func arrived(m: String) -> void:
+	nums.clear()
+	boss_lag = 1.0
+	var lv := ""
+	if Sk.DUN.has(m):
+		lv = "เลเวลแนะนำ %d" % main.prof.dungeon_lv(m)
+	banner(main.place.name_of(m), lv, Sk.DUN[m].col if Sk.DUN.has(m) else LIGHT)
+func gained(exp: int, gold: int, stones: int, why: String) -> void:
+	var s := PackedStringArray()
+	if why != "": s.append(why)
+	if exp > 0: s.append("EXP +%d" % exp)
+	if gold > 0: s.append("ทอง +%s" % money(gold))
+	if stones > 0: s.append("หิน +%d" % stones)
+	if s.is_empty(): return
+	feed_.append({"s": "  ".join(s), "c": Color(1.0, 0.88, 0.56), "t": 0.0})
+	if feed_.size() > 5:
+		feed_.pop_front()
+func drop(t: Dictionary) -> void:
+	cards.append({"it": t, "t": 0.0})
+	if cards.size() > 3:
+		cards.pop_front()
 
 func tick(dt: float) -> void:
 	last += dt
 	msg_t = maxf(msg_t - dt, 0.0)
+	note_t = maxf(note_t - dt, 0.0)
+	for L in [[nums, 0.85], [pops, 1.5], [feed_, 3.6], [cards, 4.5]]:
+		for q in L[0].duplicate():
+			q.t += dt
+			if q.t > L[1]:
+				L[0].erase(q)
+	if not ban.is_empty():
+		ban.t += dt
+		if ban.t > 3.4:
+			ban = {}
+	beat = maxf(beat - dt * 5.0, 0.0)
+	var n: int = main.battle.combo
+	if n > _combo:
+		beat = 1.0
+	_combo = n
+	if not shown.is_empty() and shown.wait > 0.0: # the card comes when the lord has fallen
+		shown.wait -= dt
+		if shown.wait <= 0.0:
+			open("result")
 	var s := safe()
 	if map.has_method("show_at"):
-		map.size = Vector2(150, 150)
-		map.position = Vector2(s.end.x - 152, s.position.y + 2)
-		map.visible = page == ""
+		var big := page in ["map", "warp"]
+		map.visible = page == "" or big
+		map.big = big
+		if big:
+			map.position = Vector2(s.position.x, s.position.y + 62)
+			map.size = Vector2.ONE * (s.size.y - 66)
+		else:
+			map.size = Vector2(150, 150)
+			map.position = Vector2(s.end.x - 152, s.position.y + 2)
 		map.show_at(main.me.position, main.me.yaw, main.eye.yaw)
 	queue_redraw()
 
@@ -62,7 +121,7 @@ func key_at(p: Vector2) -> String:
 	for k in keys:
 		var q = keys[k]
 		if q is Rect2:
-			if q.grow(6).has_point(p):
+			if q.grow(4).has_point(p):
 				return k
 		else:
 			var d := p.distance_to(Vector2(q.x, q.y))
@@ -71,80 +130,254 @@ func key_at(p: Vector2) -> String:
 				best = k
 	return best
 
-func press(k: String) -> void:
-	if k == "close":
-		page = ""
-	elif k.begins_with("w_"):
-		main.become(k.substr(2), main.cls)
-	elif k.begins_with("c_"):
-		main.become(main.who, k.substr(2))
-
-func pic(w: String) -> Texture2D:
-	if not pics.has(w):
-		var f := "res://assets/people/icon_%s.png" % w
-		pics[w] = load(f) if ResourceLoader.exists(f) else null
-	return pics[w]
-
 func _draw() -> void:
 	if main == null or main.place.world == null:
 		return
 	keys = {}
-	if page == "who":
-		_who()
-	else:
-		_play()
+	if page != "":
+		draw_page()
+		return
+	_play()
 	if msg_t > 0.0:
-		txt(Vector2(size.x * 0.5, size.y * 0.24), msg, 28, Color(PALE, minf(msg_t * 3.0, 1.0)), 1, ft, 8)
+		txt(Vector2(size.x * 0.5, size.y * 0.72), msg, 26, Color(PALE, minf(msg_t * 3.0, 1.0)), 1, fb, 8)
 
-# ---------------------------------------------------------------- playing
 func _play() -> void:
 	var s := safe()
-	var w = main.place.world
 	var h = main.battle.me
 	var col: Color = h.k.col
-	var at := s.position
-	var g := Color(INK, 0.62)
-	var g0 := Color(INK, 0.0)
-	draw_polygon(PackedVector2Array([at + Vector2(-60, -30), at + Vector2(300, -30), at + Vector2(480, -30), at + Vector2(420, 92), at + Vector2(280, 92), at + Vector2(-60, 92)]), PackedColorArray([g, g, g0, g0, g, g]))
-	# portrait: tap it to become somebody else
-	var pc := at + Vector2(40, 44)
-	keys.who = Vector3(pc.x, pc.y, 42)
-	face(main.who, pc, 40, col)
-	txt(at + Vector2(92, 26), People.NAMES[main.who], 24, PALE, 0, ft)
-	txt(at + Vector2(400, 26), h.k.name, 17, Color(PALE, 0.75), 2)
-	var pk: float = h.hp / h.hp_max
-	lag = pk if lag < pk else move_toward(lag, pk, 0.008)
-	bar(Rect2(at + Vector2(92, 38), Vector2(308, 16)), pk, lag, Color(0.30, 0.86, 0.62) if pk > 0.3 else Color(0.95, 0.25, 0.25))
-	txt(at + Vector2(396, 53), "%d / %d" % [ceili(h.hp), roundi(h.hp_max)], 15, PALE, 2, ft, 4)
-	txt(at + Vector2(94, 80), "%s   %s" % [main.place.name_of(w.map_name), w.time_text()], 17, LIGHT)
-	var i := 0
-	for b in h.buff:
-		if h.buff[b] > 0.0:
-			var q := at + Vector2(112 + 46 * i, 112)
-			hexa(q, 20, SKILL_C.get({"hide": "vanish"}.get(b, b), LIGHT), 1.2)
-			ic({"hide": "vanish"}.get(b, b), q, 14, PALE)
-			txt(q + Vector2(0, 38), str(ceili(h.buff[b])), 15, PALE, 1, ft, 4)
-			i += 1
+	if main.battle.slow > 0.0: # time stands almost still
+		var k := minf(main.battle.slow * 3.0, 1.0)
+		draw_rect(Rect2(Vector2.ZERO, size), Color(0.10, 0.22, 0.60, 0.20 * k))
+	if h.hp < h.hp_max * 0.3 and h.alive():
+		var k := 0.20 + 0.10 * sin(last * 6.0)
+		for q in [[Rect2(0, 0, 90, size.y), true], [Rect2(size.x - 90, 0, 90, size.y), false]]:
+			var r: Rect2 = q[0]
+			var a := Color(0.9, 0.05, 0.08, k)
+			var b := Color(0.9, 0.05, 0.08, 0.0)
+			draw_polygon(PackedVector2Array([r.position, Vector2(r.end.x, 0), r.end, Vector2(r.position.x, r.end.y)]), PackedColorArray([a, b, b, a] if q[1] else [b, a, a, b]))
+	_me(s, h, col)
+	_goal(s)
 	_foes()
+	_boss(s)
+	_numbers()
+	_count(s)
+	_got(s)
 	_stick()
 	_keys(h, col)
+	_words()
 	if main.me.riding:
+		var w = main.place.world
 		txt(Vector2(size.x * 0.5, s.end.y - 8), "%d ม." % roundi(main.me.position.y - w.floor_at(main.me.position.x, main.me.position.y, main.me.position.z)), 22, PALE, 1, ft)
 	if not h.alive():
 		draw_rect(Rect2(Vector2.ZERO, size), Color(0.10, 0.0, 0.02, 0.55))
 		txt(size * 0.5, "ล้มลง", 60, Color(1.0, 0.45, 0.45), 1, ft, 10)
 		txt(size * 0.5 + Vector2(0, 44), "ลุกอีกครั้งใน %d" % ceili(h.down), 24, PALE, 1)
 
-func face(w: String, c: Vector2, r: float, col: Color) -> void:
-	hexa(c, r * 1.08, col, 1.2)
-	var t := pic(w)
-	if t:
-		var p := hx(c, r)
-		var uv := PackedVector2Array()
-		for v in p:
-			uv.append((v - c) / (r * 2.0) + Vector2(0.5, 0.5))
-		draw_colored_polygon(p, Color.WHITE, uv, t)
-	hexl(c, r * 1.08, col.lerp(PALE, 0.4), 2.5)
+func _me(s: Rect2, h, col: Color) -> void:
+	var pf = main.prof
+	var w = main.place.world
+	var at := s.position
+	var g := Color(INK, 0.66)
+	var g0 := Color(INK, 0.0)
+	draw_polygon(PackedVector2Array([at + Vector2(-60, -30), at + Vector2(330, -30), at + Vector2(500, -30), at + Vector2(440, 100), at + Vector2(300, 100), at + Vector2(-60, 100)]), PackedColorArray([g, g, g0, g0, g, g]))
+	var pc := at + Vector2(42, 44)
+	keys.who = Vector3(pc.x, pc.y, 42)
+	face(pf.who, pc, 40, col)
+	hexa(pc + Vector2(28, 34), 18, Color(1.0, 0.8, 0.35), 1.4)
+	hexl(pc + Vector2(28, 34), 18, Color(1.0, 0.8, 0.35), 1.5)
+	txt(pc + Vector2(28, 41), str(pf.lv), 19, PALE, 1, ft, 3)
+	txt(at + Vector2(98, 26), People.NAMES[pf.who], 24, PALE, 0, ft)
+	txt(at + Vector2(400, 26), h.k.name, 17, Color(PALE, 0.75), 2)
+	var pk: float = h.hp / h.hp_max
+	lag = pk if lag < pk else move_toward(lag, pk, 0.008)
+	bar(Rect2(at + Vector2(98, 38), Vector2(302, 16)), pk, lag, Color(0.30, 0.86, 0.62) if pk > 0.3 else Color(0.95, 0.25, 0.25))
+	txt(at + Vector2(394, 53), "%d / %d" % [ceili(h.hp), ceili(h.hp_max)], 15, PALE, 2, ft, 4)
+	draw_rect(Rect2(at + Vector2(100, 62), Vector2(296, 4)), Color(PALE, 0.15))
+	draw_rect(Rect2(at + Vector2(100, 62), Vector2(296 * clampf(pf.exp / float(pf.need()), 0, 1), 4)), Color(1.0, 0.80, 0.35))
+	txt(at + Vector2(100, 86), "%s   %s" % [main.place.name_of(w.map_name), w.time_text()], 17, LIGHT)
+	txt(at + Vector2(394, 86), "ทอง " + money(pf.gold), 16, Color(1.0, 0.86, 0.5), 2)
+	# a drink
+	var d := Vector3(at.x + 452, at.y + 42, 30)
+	keys.drink = d
+	var left: float = h.cd.get("drink", 0.0)
+	var c := Vector2(d.x, d.y)
+	hexa(c, 32, GOOD, 1.0 if left <= 0.0 and pf.potions > 0 else 0.15)
+	hexl(c, 32, GOOD.lerp(PALE, 0.4), 2.2, 1.0 if left <= 0.0 else 1.0 - left / 8.0)
+	ic("p_hp", c, 17, Color(GOOD.lerp(PALE, 0.5), 1.0 if left <= 0.0 and pf.potions > 0 else 0.35))
+	txt(c + Vector2(26, 30), str(pf.potions), 18, PALE, 1, ft, 5)
+	# the bag
+	var m := Vector3(s.end.x - 194, s.position.y + 36, 32)
+	keys.menu = m
+	c = Vector2(m.x, m.y)
+	hexa(c, 34, LIGHT, 1.0)
+	hexl(c, 34, LIGHT.lerp(PALE, 0.3), 2.2)
+	for i in 3:
+		draw_line(c + Vector2(-13, -10 + i * 10), c + Vector2(13, -10 + i * 10), PALE, 3.5, true)
+	txt(c + Vector2(0, 54), "เมนู", 17, Color(PALE, 0.85), 1, fb, 4)
+	keys.map = Vector3(s.end.x - 77, s.position.y + 77, 60)
+	var i := 0
+	for b in h.buff:
+		if h.buff[b] > 0.0:
+			var q := at + Vector2(24 + 46 * i, 158)
+			var n: String = {"hide": "vanish"}.get(b, b)
+			hexa(q, 20, SKILL_C.get(n, LIGHT), 1.2)
+			ic(n, q, 14, PALE)
+			txt(q + Vector2(0, 38), str(ceili(h.buff[b])), 15, PALE, 1, ft, 4)
+			i += 1
+
+## What to do next, and a mark that shows where.
+func _goal(s: Rect2) -> void:
+	var q: Array = main.story.aim()
+	if q[0] == "":
+		return
+	var at := s.position + Vector2(8, 128)
+	draw_colored_polygon(PackedVector2Array([at + Vector2(0, -13), at + Vector2(7, -6), at + Vector2(0, 1), at + Vector2(-7, -6)]), Color(1.0, 0.82, 0.35))
+	txt(at + Vector2(16, 0), q[0], 20, Color(1.0, 0.92, 0.70), 0, fb, 6)
+	if q[1] == Vector3.INF:
+		return
+	var d: float = q[1].distance_to(main.me.position)
+	if d < 4.0:
+		return
+	var p := _on_screen(q[1], 74.0)
+	var k := 1.0 + 0.12 * sin(last * 4.0)
+	var c := Color(1.0, 0.82, 0.35, 0.95)
+	draw_colored_polygon(PackedVector2Array([p + Vector2(0, -11 * k), p + Vector2(9 * k, 0), p + Vector2(0, 11 * k), p + Vector2(-9 * k, 0)]), c)
+	draw_polyline(PackedVector2Array([p + Vector2(0, -18), p + Vector2(15, 0), p + Vector2(0, 18), p + Vector2(-15, 0), p + Vector2(0, -18)]), Color(c, 0.6), 2.0, true)
+	txt(p + Vector2(0, 38), "%d ม." % roundi(d), 17, c, 1, ft, 5)
+
+## A place in the world on the screen, kept inside its edge.
+func _on_screen(at: Vector3, rim: float) -> Vector2:
+	var cam: Camera3D = main.eye
+	var l := cam.global_transform.affine_inverse() * at
+	var p := cam.unproject_position(at)
+	var mid := size * 0.5
+	var r := Rect2(Vector2.ZERO, size).grow(-rim)
+	if l.z > -0.1 or not r.has_point(p):
+		var v := Vector2(l.x, -l.y) if l.z > -0.1 else p - mid
+		if l.z > -0.1:
+			v = Vector2(l.x, absf(l.z) * 0.35)
+		if v.length() < 0.001:
+			v = Vector2(0, 1)
+		v = v.normalized()
+		var k := minf(absf((r.size.x * 0.5) / v.x) if absf(v.x) > 0.001 else 1e9, absf((r.size.y * 0.5) / v.y) if absf(v.y) > 0.001 else 1e9)
+		p = mid + v * k
+	return p
+
+## A small bar over every foe that is awake, and arrows to those out of sight.
+func _foes() -> void:
+	var cam: Camera3D = main.eye
+	for f in main.battle.foes:
+		if not f.alive() or f.boss or (not f.still and (f.st == 0 or f.st == 7) and f.hp >= f.hp_max):
+			continue
+		var at: Vector3 = f.pos + Vector3(0, f.k.tall + 0.25 + f.air, 0)
+		var far := cam.global_position.distance_to(at)
+		if far > (32.0 if not f.still else 22.0):
+			continue
+		if cam.is_position_behind(at) or not Rect2(Vector2.ZERO, size).grow(-30).has_point(cam.unproject_position(at)):
+			if far < 16.0 and f.st in [1, 2, 3]: # one of those who are after us
+				var p := _on_screen(f.pos + Vector3(0, 1, 0), 46.0)
+				var v := (p - size * 0.5).normalized()
+				var c := Color(1.0, 0.25, 0.25) if f.st == 2 else Color(1.0, 0.55, 0.45, 0.7)
+				draw_colored_polygon(PackedVector2Array([p + v * 17, p + v.orthogonal() * 11, p - v.orthogonal() * 11]), c)
+			continue
+		var p := cam.unproject_position(at)
+		var k: float = f.hp / f.hp_max
+		txt(p - Vector2(0, 6), "%s  Lv.%d" % [f.k.name, f.lv] if not f.still else f.k.name, 16, Color(PALE, 0.9), 1, fb, 4)
+		bar(Rect2(p.x - 48, p.y, 96, 6), k, k, Color(0.95, 0.22, 0.34) if not f.still else f.k.col)
+
+func _boss(s: Rect2) -> void:
+	var near = main.story._near(func(q): return q.boss and not q.st in [0, 6])
+	for f in ([near] if near and near.pos.distance_to(main.me.position) < 45.0 else []):
+		var w := minf(size.x - 1000.0, 520.0)
+		var x := size.x * 0.5 - w * 0.5 + 40.0
+		var y := s.position.y + 30.0
+		txt(Vector2(x, y), f.k.name, 24, PALE, 0, ft)
+		txt(Vector2(x + w, y), "Lv.%d" % f.lv, 20, Color(1.0, 0.82, 0.4), 2, ft)
+		var k: float = f.hp / f.hp_max
+		boss_lag = k if boss_lag < k else move_toward(boss_lag, k, 0.0025)
+		bar(Rect2(x, y + 12, w, 16), k, boss_lag, f.k.col.lerp(Color(0.95, 0.12, 0.20), 0.55))
+		draw_line(Vector2(x + w * 0.5 + 5, y + 11), Vector2(x + w * 0.5 + 5, y + 29), Color(PALE, 0.7), 2.0)
+		var b: float = f.poise / f.poise_max if f.st != 10 else 1.0 - f.t / 4.0
+		bar(Rect2(x, y + 35, w, 5), b, b, Color(1.0, 0.85, 0.35) if f.st != 10 else Color(1.0, 1.0, 0.85, 0.6 + 0.4 * sin(last * 20.0)))
+		if f.st == 10:
+			txt(Vector2(x + w * 0.5, y + 66), "เสียหลัก รุมเลย", 22, Color(1.0, 0.88, 0.45), 1, ft)
+		return
+
+func _numbers() -> void:
+	var cam: Camera3D = main.eye
+	for q in nums:
+		if cam.is_position_behind(q.at):
+			continue
+		var u: float = q.t / 0.85
+		var up := 1.0 - pow(1.0 - minf(u * 1.6, 1.0), 3.0)
+		var p := cam.unproject_position(q.at) + Vector2(q.dx * (0.4 + up), q.dy - 58.0 * up)
+		var pop_ := 1.0 + 0.9 * maxf(0.0, 1.0 - q.t * 9.0)
+		var a := clampf((1.0 - u) * 3.0, 0.0, 1.0)
+		var z := int((40 if q.crit else 27) * pop_)
+		var c: Color = Color(1.0, 0.80, 0.25) if q.crit else PALE
+		if q.crit:
+			txt(p + Vector2(2, -z * 0.9), "คริ", int(z * 0.42), Color(1.0, 0.45, 0.30, a), 1, ft, 6)
+		txt(p, q.s, z, Color(c, a), 1, ft, 8)
+
+## The count of blows.
+func _count(s: Rect2) -> void:
+	var b = main.battle
+	if b.combo < 2:
+		return
+	var rk: Array = RANK[-1]
+	for q in RANK:
+		if b.combo >= q[0]:
+			rk = q
+			break
+	var c: Color = rk[2]
+	var o := Vector2(s.end.x - 250, s.position.y + 224)
+	var a := clampf(b.combo_t * 2.0, 0.0, 1.0)
+	var z := int(64 * (1.0 + 0.35 * beat))
+	txt(o, str(b.combo), z, Color(c.lerp(PALE, 0.35 + 0.5 * beat), a), 2, ft, 12)
+	txt(o + Vector2(10, -4), "HIT", 26, Color(c, a), 0, ft, 8)
+	if rk[1] != "":
+		txt(o + Vector2(10, -34), rk[1], 34, Color(c.lerp(PALE, 0.3), a), 0, ft, 8)
+	draw_rect(Rect2(o + Vector2(-130, 12), Vector2(200, 5)), Color(INK, 0.6 * a))
+	draw_rect(Rect2(o + Vector2(-130, 12), Vector2(200 * clampf(b.combo_t / b.COMBO, 0, 1), 5)), Color(c, a))
+	txt(o + Vector2(70, 40), "รวม %s" % money(roundi(b.combo_dmg)), 19, Color(PALE, 0.8 * a), 2, fb, 6)
+
+func _got(s: Rect2) -> void:
+	var y := s.position.y + 214.0
+	for q in feed_:
+		var a := clampf(minf(q.t * 6.0, (3.6 - q.t) * 2.0), 0.0, 1.0)
+		txt(Vector2(s.position.x + 8 - 30 * (1.0 - minf(q.t * 6.0, 1.0)), y), q.s, 19, Color(q.c, a), 0, fb, 6)
+		y += 28
+	y += 6
+	for q in cards:
+		var a := clampf(minf(q.t * 6.0, (4.5 - q.t) * 2.0), 0.0, 1.0)
+		if a < 0.4:
+			continue
+		var t: Dictionary = q.it
+		tile(t, Rect2(s.position.x + 8, y - 6, 54, 54))
+		txt(Vector2(s.position.x + 72, y + 18), Pf.title(t), 20, Color(Pf.GCOL[t.g].lerp(PALE, 0.35), a), 0, fb, 6)
+		txt(Vector2(s.position.x + 72, y + 42), "ได้ของใหม่ " + Pf.GNAME[t.g], 16, Color(PALE, 0.75 * a), 0, fb, 5)
+		y += 62
+
+func _words() -> void:
+	var y := size.y * 0.30
+	for q in pops:
+		var a := clampf(minf(q.t * 8.0, (1.5 - q.t) * 2.5), 0.0, 1.0)
+		var z := int(38 * (1.0 + 0.5 * maxf(0.0, 1.0 - q.t * 6.0)))
+		txt(Vector2(size.x * 0.5, y), q.s, z, Color(q.c.lerp(PALE, 0.25), a), 1, ft, 10)
+		y += 46
+	if ban.is_empty():
+		return
+	var a := clampf(minf(ban.t * 3.0, (3.4 - ban.t) * 2.0), 0.0, 1.0)
+	var m := Vector2(size.x * 0.5 + 40.0, size.y * 0.235)
+	var w := 420.0 * (0.6 + 0.4 * a)
+	var c0 := Color(INK, 0.0)
+	var c1 := Color(INK, 0.80 * a)
+	draw_polygon(PackedVector2Array([m + Vector2(-w, -52), m + Vector2(0, -52), m + Vector2(w, -52), m + Vector2(w, 50), m + Vector2(0, 50), m + Vector2(-w, 50)]), PackedColorArray([c0, c1, c0, c0, c1, c0]))
+	for k in [-52, 50]:
+		draw_polyline_colors(PackedVector2Array([m + Vector2(-w, k), m + Vector2(0, k), m + Vector2(w, k)]), PackedColorArray([Color(ban.c, 0), Color(ban.c, a), Color(ban.c, 0)]), 2.0, true)
+	txt(m + Vector2(0, 6 if ban.b != "" else 16), ban.a, 42, Color(ban.c.lerp(PALE, 0.55), a), 1, ft, 10)
+	if ban.b != "":
+		txt(m + Vector2(0, 38), ban.b, 21, Color(PALE, 0.85 * a), 1, fb, 6)
 
 func _stick() -> void:
 	var t = main.touch
@@ -175,6 +408,9 @@ func _keys(h, col: Color) -> void:
 	hexl(c, p.z * 0.96, Color(col.lerp(PALE, 0.3), 0.55), 1.5)
 	hexl(c, p.z * 1.26, Color(col, 0.40), 1.5)
 	ic("orb" if h.cls == "mage" else "sword", c, p.z * 0.66, PALE)
+	if not main.near.is_empty(): # what can be done here
+		var q := Rect2(size.x * 0.5 - 130, size.y * 0.60, 260, 58)
+		box("use", q, main.near.word, true, 25)
 	p = _round("dodge")
 	c = Vector2(p.x, p.y)
 	var can: bool = h.dash_n > 0
@@ -216,61 +452,6 @@ func _keys(h, col: Color) -> void:
 		if ok:
 			hexl(c, p.z * 1.26, Color(sc, 0.35), 1.5)
 		else:
-			hexl(c, p.z * 1.10, sc.lerp(PALE, 0.4), 4.0, 1.0 - left / Sk.SKILL[id].cd)
+			hexl(c, p.z * 1.10, sc.lerp(PALE, 0.4), 4.0, 1.0 - left / (Sk.SKILL[id].cd * (1.0 - h.swift)))
 			txt(c + Vector2(0, p.z * 0.28), str(ceili(left)), int(p.z * 0.80), PALE, 1, ft, 6)
 		txt(c + Vector2(0, p.z * 1.10 + 15), Sk.SKILL[id].name, 17, Color(PALE, 0.85 if ok else 0.45), 1, fb, 4)
-
-## A small bar over every foe that is awake.
-func _foes() -> void:
-	var cam: Camera3D = main.eye
-	for f in main.battle.foes:
-		if not f.alive() or (f.st == 0 and f.hp >= f.hp_max):
-			continue
-		var at: Vector3 = f.pos + Vector3(0, 2.25, 0)
-		if cam.is_position_behind(at) or cam.global_position.distance_to(at) > 32.0:
-			continue
-		var p := cam.unproject_position(at)
-		if p.y < 40 or p.y > size.y - 40:
-			continue
-		var k: float = f.hp / f.hp_max
-		txt(p - Vector2(0, 6), f.k.name, 16, Color(PALE, 0.9), 1, fb, 4)
-		bar(Rect2(p.x - 48, p.y, 96, 6), k, k, Color(0.95, 0.22, 0.34))
-
-# ---------------------------------------------------------------- the page to choose a person and a class
-func _who() -> void:
-	draw_rect(Rect2(Vector2.ZERO, size), Color(INK, 0.55))
-	var s := safe()
-	txt(s.position + Vector2(8, 40), "เลือกตัวละคร", 36, PALE, 0, ft)
-	keys.close = Rect2(s.end.x - 150, s.position.y, 150, 52)
-	_box("close", "กลับ", false)
-	var n := 0
-	for w in People.WHO:
-		var c := Vector2(s.position.x + 60 + (n % 5) * 104, s.position.y + 150 + (n / 5) * 138)
-		keys["w_" + w] = Vector3(c.x, c.y, 48)
-		var on: bool = w == main.who
-		if on:
-			hexl(c, 57, PALE, 3.0)
-		face(w, c, 44, main.battle.me.k.col if on else Color(0.45, 0.45, 0.70))
-		txt(c + Vector2(0, 74), People.NAMES[w], 19, PALE if on else Color(PALE, 0.7), 1)
-		n += 1
-	var y := s.position.y + 392
-	txt(Vector2(s.position.x + 8, y), "สายต่อสู้", 24, LIGHT, 0, ft)
-	n = 0
-	for k in Sk.ORDER:
-		var r := Rect2(s.position.x + 6 + (n % 2) * 262, y + 18 + (n / 2) * 92, 250, 80)
-		keys["c_" + k] = r
-		var on: bool = k == main.cls
-		var cc: Color = Sk.CLASS[k].col
-		draw_rect(r, Color(INK.lerp(cc, 0.35 if on else 0.08), 0.88))
-		draw_rect(r, Color(cc.lerp(PALE, 0.3), 1.0 if on else 0.35), false, 2.5 if on else 1.5)
-		ic({"tank": "aegis", "swift": "riposte", "mage": "nova", "great": "cleave"}[k], r.position + Vector2(40, 40), 24, cc.lerp(PALE, 0.5))
-		txt(r.position + Vector2(76, 34), Sk.CLASS[k].name, 24, PALE, 0, fb)
-		for i in 4:
-			ic(Sk.CLASS[k].pick[i], r.position + Vector2(90 + i * 40, 58), 13, Color(PALE, 0.8))
-		n += 1
-
-func _box(k: String, s: String, hot: bool) -> void:
-	var r: Rect2 = keys[k]
-	draw_rect(r, Color(0.32, 0.17, 0.86, 0.94) if hot else Color(INK, 0.80))
-	draw_rect(r, Color(LIGHT, 0.9 if hot else 0.5), false, 2.0)
-	txt(r.get_center() + Vector2(0, 9), s, 24, PALE, 1, fb, 0)

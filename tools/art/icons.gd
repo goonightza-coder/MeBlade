@@ -6,6 +6,7 @@ const People = preload("res://scripts/body/people.gd")
 func _ready() -> void:
 	var env := WorldEnvironment.new()
 	env.environment = Environment.new()
+	get_viewport().transparent_bg = false
 	env.environment.background_mode = Environment.BG_COLOR
 	env.environment.background_color = Color(0.10, 0.09, 0.22)
 	env.environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
@@ -41,6 +42,26 @@ func _ready() -> void:
 		im.resize(160, 160, Image.INTERPOLATE_LANCZOS)
 		im.save_png("res://assets/people/icon_%s.png" % w)
 		r.free()
+	# the coats in all five trimmings, seen from the front
+	cam.fov = 38
+	for c in ["tank", "swift", "mage", "great"]:
+		for g in ["c", "r", "l", "n", "g"]:
+			var r: Node3D = People.make("kael", c, "c", g)
+			add_child(r)
+			var ac := Actor.new(r, c)
+			ac.arm(false, true)
+			for i in 20:
+				ac.tick(0.05, Vector2.ZERO, 0.0)
+			People.parts(r)[1].visible = false
+			People.parts(r)[2].visible = false
+			cam.look_at_from_position(Vector3(0.75, 1.15, -2.25), Vector3(0, 0.98, 0))
+			for i in 4:
+				await get_tree().process_frame
+			await RenderingServer.frame_post_draw
+			var im := get_viewport().get_texture().get_image()
+			im.resize(192, 192, Image.INTERPOLATE_LANCZOS)
+			im.save_png("res://assets/icons/coat_%s_%s.png" % [c, g])
+			r.free()
 	get_tree().quit()
 
 func arg_back() -> bool:
