@@ -2,6 +2,7 @@ extends Control
 ## Everything drawn over the 3D view: bars, buttons, hints, menus.
 const Fight = preload("res://scripts/fight.gd")
 const R = preload("res://scripts/roster.gd")
+const Gear = preload("res://scripts/gear.gd")
 const GOLD := Color(0.93, 0.76, 0.46)
 const INK := Color(0.055, 0.04, 0.055)
 const PALE := Color(0.96, 0.92, 0.85)
@@ -12,6 +13,7 @@ var fb: Font = load("res://assets/fonts/trirong_Trirong-SemiBold.ttf")
 var btn := {}
 var pops := []
 var streaks := {}
+var mark := []
 var msg := ""
 var msg_t := 0.0
 var big := ""
@@ -25,8 +27,13 @@ var atk := {}
 var last := 0
 var S := Rect2()
 const JOY_R := 96.0
-const SPOT := [[156, 173], [156, 220], [156, 267], [276, 176], [276, 204], [276, 232]]
-const SPOT_T := [[156, 173], [156, 220], [156, 267], [280, 195], [280, 218], [280, 241]]
+const SPOT := [[166, 173], [166, 221], [166, 269], [286, 190]]
+# equipment page
+var g_cls := "tank"
+var g_slot := "weapon"
+var g_skill := ""
+var g_back := ""
+var pics := {}
 
 func _ready() -> void:
 	mouse_filter = MOUSE_FILTER_IGNORE
@@ -53,6 +60,10 @@ func swipe(i: int, p: Vector2) -> void:
 	if not streaks.has(i):
 		streaks[i] = []
 	streaks[i].append([p, Time.get_ticks_msec()])
+
+## Shows which way two fingers sent the dash; dim when the dash was not ready.
+func dash_mark(p: Vector2, v: Vector2, ok: bool) -> void:
+	mark = [p, v, Time.get_ticks_msec(), ok]
 
 func swipe_end(i: int) -> void:
 	if streaks.has(i):
@@ -90,6 +101,12 @@ func on_ev(n: String, d: Dictionary) -> void:
 			atk.erase(d.foe)
 			if mine:
 				shout("หลบพ้น", PALE)
+		"riposte":
+			atk.erase(d.foe)
+			if mine:
+				shout("แทงสวน", GOLD)
+		"rose":
+			toast("หัวใจเมฆาพา%sลุกขึ้นอีกครั้ง" % main.fight.heroes[d.hero].k.name)
 		"blocked":
 			atk.erase(d.foe)
 			if mine:
@@ -122,7 +139,7 @@ func on_ev(n: String, d: Dictionary) -> void:
 			if main.cam.is_position_behind(at):
 				return
 			var p: Vector2 = main.cam.unproject_position(at)
-			var strong: bool = not d.kind in ["slash", "burn", "venom", "orb"]
+			var strong: bool = not d.kind in ["slash", "burn", "venom", "orb", "shard"]
 			var c := (GOLD if strong else PALE) if mine else Color(0.72, 0.74, 0.8, 0.8)
 			if d.kind == "venom":
 				c = Color(0.6, 1.0, 0.4)
@@ -261,6 +278,18 @@ func ic(id: String, c: Vector2, r: float, col: Color) -> void:
 			for i in 2: draw_arc(c, r * (0.58 - i * 0.24), 0.5 + i * PI, 0.5 + i * PI + 4.6, 32, col, r * 0.10, true)
 			draw_circle(c, r * 0.12, col, true, -1, true)
 		"wall", "barrier": icon("aegis", c, r, col)
+		"riposte":
+			for sg in [-1.0, 1.0]:
+				draw_colored_polygon(pl(c, r, [0.50 * sg, -0.62, 0.42 * sg, -0.30, -0.22 * sg, 0.36, -0.36 * sg, 0.24, 0.24 * sg, -0.48]), col)
+				draw_line(c + Vector2(-0.48 * sg, 0.10) * r, c + Vector2(-0.10 * sg, 0.48) * r, col, r * 0.10, true)
+				draw_line(c + Vector2(-0.30 * sg, 0.30) * r, c + Vector2(-0.50 * sg, 0.54) * r, col, r * 0.13, true)
+		"nova":
+			draw_circle(c, r * 0.24, col, true, -1, true)
+			for i in 8:
+				var u := Vector2.from_angle(i * PI / 4); draw_line(c + u * r * 0.36, c + u * r * (0.66 if i % 2 == 0 else 0.52), col, r * 0.09, true)
+		"cleave":
+			draw_arc(c + Vector2(0.10, 0.22) * r, r * 0.60, -3.0, -0.35, 28, Color(col, 0.55), r * 0.20, true)
+			icon("sword", c + Vector2(-0.06, 0.08) * r, r * 0.95, col)
 		"pierce": icon("thrust", c, r, col)
 		_: icon(id, c, r, col)
 func skill(id: String, c: Vector2, r: float, col: Color, name_: String, left: float, k: float) -> void:
@@ -364,8 +393,19 @@ func _fight(dt: float) -> void:
 	txt(S.position + Vector2(w, 24), "ทายาทรุ่นที่ %d" % main.sv.gen, 20, GOLD, 2)
 	bar(Rect2(S.position + Vector2(0, 38), Vector2(w, 20)), pk, p_lag, Color(0.74, 0.12, 0.10))
 	if me.cls == "tank":
-		bar(Rect2(S.position + Vector2(0, 68), Vector2(w * 0.66, 9)), me.shield / 100.0, me.shield / 100.0, Color(0.40, 0.62, 1.0))
-		txt(S.position + Vector2(w * 0.66 + 18, 79), "แรงโล่", 17)
+		bar(Rect2(S.position + Vector2(0, 68), Vector2(w * 0.5, 9)), me.shield / 100.0, me.shield / 100.0, Color(0.40, 0.62, 1.0))
+		txt(S.position + Vector2(w * 0.5 + 18, 79), "แรงโล่", 17)
+	# how many dashes are ready
+	var dx := S.position.x + w - 26.0
+	for i in range(me.k.dashes - 1, -1, -1):
+		var full: bool = i < me.dash_n
+		var c := Vector2(dx, S.position.y + 74)
+		draw_circle(c, 13, Color(INK, 0.8), true, -1, true)
+		draw_arc(c, 12, -PI / 2, -PI / 2 + TAU * (1.0 if full else (1.0 - me.dash_cd / me.k.dash_cd if i == me.dash_n else 0.0)), 28, PALE if full else Color(PALE, 0.55), 3, true)
+		for j in 2:
+			draw_polyline(PackedVector2Array([c + Vector2(-5 + j * 5, -4), c + Vector2(-1 + j * 5, 0), c + Vector2(-5 + j * 5, 4)]), Color(PALE, 1.0 if full else 0.35), 2.0, true)
+		dx -= 32.0
+	txt(Vector2(dx + 10, S.position.y + 81), "พุ่ง", 17, PALE, 2)
 	_team(f, S.position + Vector2(32, 122))
 	if g:
 		var ek: float = g.hp / g.hp_max
@@ -398,52 +438,32 @@ func _fight(dt: float) -> void:
 	var K: Vector2 = J + main.joy * (JOY_R - 34)
 	draw_circle(K, 42, Color(PALE, 0.32 * ja), true, -1, true)
 	draw_arc(K, 42, 0, TAU, 48, Color(PALE, ja), 3, true)
-	# the big button: a shield for the tank, a dodge for the others
+	# the big button is held: shield, counter stance, or strength gathered for one blow
 	var A := Vector2(S.end.x - 92, S.end.y - 92)
-	var tank := me.cls == "tank"
 	var col: Color = me.k.col
-	var dk: float = me.dash_cd / me.k.dash_cd if me.dash_n < me.k.dashes else 0.0
-	var ok := me.dash_n > 0
-	if tank:
-		btn["block"] = Vector3(A.x, A.y, 76)
-		if me.blocking:
-			draw_circle(A, 92, Color(col, 0.30), true, -1, true)
-		draw_circle(A, 76, Color(INK, 0.80), true, -1, true)
-		draw_circle(A, 68, Color(col.darkened(0.35 if me.blocking else 0.6), 0.92), true, -1, true)
-		draw_arc(A, 76, -PI / 2, -PI / 2 + TAU * me.shield / 100.0, 64, col.lightened(0.2), 5, true)
-		ic("aegis", A + Vector2(0, -8), 56, PALE)
-		txt(A + Vector2(0, 56), "ยกโล่", 20, PALE, 1)
-		var D := A + Vector2.from_angle(deg_to_rad(171.0)) * 282.0
-		btn["dash"] = Vector3(D.x, D.y, 44)
-		draw_circle(D, 44, Color(INK, 0.86), true, -1, true)
-		draw_arc(D, 43, -PI / 2, -PI / 2 + TAU * (1.0 - dk), 48, PALE if ok else Color(PALE, 0.5), 3, true)
-		_chev(D, 0.72, 1.0 if ok else 0.4)
-		txt(D + Vector2(0, 64), "พุ่งหลบ", 20, Color(PALE, 1.0 if ok else 0.6), 1)
-	else:
-		btn["dash"] = Vector3(A.x, A.y, 76)
-		draw_circle(A, 76, Color(INK, 0.78), true, -1, true)
-		draw_circle(A, 68, Color(col.darkened(0.55), 0.92 if ok else 0.4), true, -1, true)
-		draw_arc(A, 76, -PI / 2, -PI / 2 + TAU * (1.0 - dk), 64, GOLD, 4, true)
-		if me.cls == "mage":
-			ic("warp", A + Vector2(0, -10), 54, Color(PALE, 1.0 if ok else 0.5))
-		else:
-			_chev(A + Vector2(0, -8), 1.0, 1.0 if ok else 0.5)
-		if me.k.dashes > 1:
-			for i in me.k.dashes:
-				draw_circle(A + Vector2((i - (me.k.dashes - 1) * 0.5) * 20, 32), 6, GOLD if i < me.dash_n else Color(PALE, 0.25), true, -1, true)
-		txt(A + Vector2(0, 58), "วาร์ป" if me.cls == "mage" else "พุ่งหลบ", 19, PALE, 1)
-	var spots: Array = SPOT_T if tank else SPOT
-	for i in 6:
-		var id: String = me.k.skills[i]
-		skill(id, A + Vector2.from_angle(deg_to_rad(spots[i][1])) * spots[i][0], 44, col.lightened(0.15), R.SKILL[id].name, me.cd[id], minf(me.cd[id] / R.SKILL[id].cd, 1.0))
-	var U := A + Vector2.from_angle(deg_to_rad(264.0 if tank else 260.0)) * 278.0
+	var tank := me.cls == "tank"
+	var pool: bool = tank or me.cls == "swift" # these run on breath, the others charge up
+	var ok: bool = me.shield > (0.0 if tank else 25.0) if pool else me.hold_cd <= 0.0
+	btn["block"] = Vector3(A.x, A.y, 76)
+	if me.blocking:
+		draw_circle(A, 92 + (6.0 * me.charge), Color(col, 0.30), true, -1, true)
+	draw_circle(A, 76, Color(INK, 0.80), true, -1, true)
+	draw_circle(A, 68, Color(col.darkened(0.35 if me.blocking else 0.6), 0.92 if ok else 0.5), true, -1, true)
+	draw_arc(A, 76, -PI / 2, -PI / 2 + TAU * (me.shield / 100.0 if pool else (me.charge if me.blocking else 1.0 - clampf(me.hold_cd / 0.9, 0.0, 1.0))), 64, GOLD if me.charge >= 1.0 else col.lightened(0.2), 6, true)
+	ic({"tank": "aegis", "swift": "riposte", "mage": "nova", "great": "cleave"}[me.cls], A + Vector2(0, -8), 56, Color(PALE, 1.0 if ok or me.blocking else 0.5))
+	txt(A + Vector2(0, 56), me.k.hold, 20, PALE, 1)
+	for i in 4:
+		var id: String = me.skills[i]
+		var full_cd: float = R.SKILL[id].cd * (1.0 - me.haste)
+		skill(id, A + Vector2.from_angle(deg_to_rad(SPOT[i][1])) * SPOT[i][0], 48, col.lightened(0.15), R.SKILL[id].name, me.cd[id], minf(me.cd[id] / full_cd, 1.0))
+	var U := A + Vector2.from_angle(deg_to_rad(233.0)) * 290.0
 	var full := me.super_m >= 100.0
 	if full:
 		draw_circle(U, 54 + 4 * sin(last * 0.007), Color(GOLD, 0.30), true, -1, true)
-	skill("super", U, 46, GOLD, "ไม้ตาย", 0.0 if full else 1.0, 1.0 - me.super_m / 100.0)
+	skill("super", U, 52, GOLD, "ไม้ตาย", 0.0 if full else 1.0, 1.0 - me.super_m / 100.0)
 	if full and g and g.st == Fight.S.IDLE:
 		main.teach("super")
-	elif tank and f.stat.time > 5.0 and g and g.tti() < 9.0:
+	elif f.stat.time > 5.0 and g and (g.tti() < 9.0 or not pool):
 		main.teach("block")
 	elif f.stat.time > 9.0 and f.stat.skill == 0:
 		main.teach("skill")
@@ -465,8 +485,8 @@ func _fight(dt: float) -> void:
 		txt(p.p + Vector2(0, -70 * sqrt(p.t)), p.s, int(p.z * (1.0 + 0.5 * exp(-p.t * 18.0))), Color(p.c, 1.0 - smoothstep(0.45, 0.8, p.t)), 1, ft, 6)
 	_streaks()
 
-func _chev(c0: Vector2, s: float, a: float) -> void:
-	var aim: Vector2 = main.joy.normalized() if main.joy.length() > 0.2 else Vector2(0, 1)
+func _chev(c0: Vector2, s: float, a: float, to := Vector2.ZERO) -> void:
+	var aim: Vector2 = to if to != Vector2.ZERO else (main.joy.normalized() if main.joy.length() > 0.2 else Vector2(0, 1))
 	var n := aim.orthogonal()
 	for i in 3:
 		var c := c0 + aim * (i * 17 - 17) * s
@@ -548,12 +568,12 @@ func _hint(f: Fight) -> void:
 	var s := ""
 	match main.lesson:
 		"move": s = "ลากนิ้วซ้ายเพื่อเดิน เข้าใกล้ศัตรูแล้วสู้ได้เลย"
-		"parry": s = "ปัดจอตามลูกศร สวนทางดาบศัตรู เพื่อปัดป้อง"
-		"red": s = "ท่านี้ปัดป้องไม่ได้ เอียงจอยแล้วกดปุ่มหลบ"
+		"parry": s = "ลาก 1 นิ้วตามลูกศร สวนทางดาบศัตรู เพื่อปัดป้อง"
+		"red": s = "ท่านี้ปัดป้องไม่ได้ ลาก 2 นิ้วกลางจอไปทางที่จะหลบ"
 		"open": s = "ศัตรูเปิดช่องแล้ว ปัดฟันสลับทิศให้ต่อเนื่อง"
 		"super": s = "ไม้ตายเต็มแล้ว กดปุ่มไม้ตายตอนศัตรูอยู่ใกล้"
 		"skill": s = "กดปุ่มสกิลได้ทุกเมื่อที่ปุ่มสว่าง"
-		"block": s = "กดค้างปุ่มยกโล่เพื่อกันดาบ เดินไปด้วยได้"
+		"block": s = "ปุ่มใหญ่: " + f.me.k.hold_txt
 		"take": s = "แตะรูปเพื่อนใต้แถบเลือด เพื่อสลับไปเล่นตัวนั้น"
 	if s != "":
 		var z := 28
@@ -565,6 +585,12 @@ func _hint(f: Fight) -> void:
 		txt(Vector2(x, y), s, z, PALE, 1, fb, 0)
 
 func _streaks() -> void:
+	if not mark.is_empty():
+		var u := (last - int(mark[2])) / 380.0
+		if u > 1.0:
+			mark = []
+		else:
+			_chev(mark[0] + mark[1] * (30.0 + 90.0 * sqrt(maxf(u, 0.0))), 1.9, (1.0 - u) * (1.0 if mark[3] else 0.35), mark[1])
 	for id in streaks.keys():
 		var a: Array = streaks[id]
 		while not a.is_empty() and last - a[0][1] > 150:
@@ -578,11 +604,14 @@ func _streaks() -> void:
 			draw_line(a[i - 1][0], a[i][0], Color(0.75, 0.88, 1.0, 0.7 * k), 2.0 + 9.0 * k, true)
 
 func _menu() -> void:
-	draw_polygon(PackedVector2Array([Vector2.ZERO, Vector2(size.x * 0.62, 0), Vector2(size.x * 0.62, size.y), Vector2(0, size.y)]), PackedColorArray([Color(INK, 0.88), Color(INK, 0.0), Color(INK, 0.0), Color(INK, 0.88)]))
 	var x := S.position.x + 44
 	if page == "team":
 		_page_team()
 		return
+	if page == "gear":
+		_page_gear()
+		return
+	draw_polygon(PackedVector2Array([Vector2.ZERO, Vector2(size.x * 0.62, 0), Vector2(size.x * 0.62, size.y), Vector2(0, size.y)]), PackedColorArray([Color(INK, 0.88), Color(INK, 0.0), Color(INK, 0.0), Color(INK, 0.88)]))
 	if page != "":
 		veil(0.62)
 		call("_page_" + page, x)
@@ -592,9 +621,11 @@ func _menu() -> void:
 	txt(Vector2(x + 4, size.y * 0.29 + 48), "ดาบเหนือเมฆ", 34, PALE, 0, ft)
 	var sv: Dictionary = main.sv
 	txt(Vector2(x + 4, size.y * 0.29 + 98), "ทายาทรุ่นที่ %d   เลเวล %d   ชนะ %d ครั้ง" % [sv.gen, sv.lvl, sv.wins], 23, Color(PALE, 0.85))
-	button("play", Rect2(x, size.y * 0.54, 360, 86), "จัดทีมเข้าด่าน %d" % sv.foe, true, 30)
-	button("help", Rect2(x, size.y * 0.54 + 104, 174, 60), "วิธีเล่น", false, 25)
-	button("settings", Rect2(x + 186, size.y * 0.54 + 104, 174, 60), "ตั้งค่า", false, 25)
+	button("play", Rect2(x, size.y * 0.52, 360, 86), "จัดทีมเข้าด่าน %d" % sv.foe, true, 30)
+	button("gear", Rect2(x, size.y * 0.52 + 98, 360, 64), "ชุด อาวุธ และสกิล", false, 27)
+	_dot(Vector2(x + 348, size.y * 0.52 + 106), not sv.fresh.is_empty())
+	button("help", Rect2(x, size.y * 0.52 + 174, 174, 58), "วิธีเล่น", false, 25)
+	button("settings", Rect2(x + 186, size.y * 0.52 + 174, 174, 58), "ตั้งค่า", false, 25)
 
 func _card(i: int) -> Rect2:
 	var w := minf(330.0, (S.size.x - 48) / 4.0)
@@ -611,6 +642,8 @@ func _page_team() -> void:
 	txt(Vector2(size.x * 0.5, S.position.y + 38), "จัดทีม ด่าน %d" % sv.foe, 42, GOLD, 1, ft, 10)
 	txt(Vector2(size.x * 0.5, S.position.y + 68), "แตะการ์ดเพื่อเลือกตัวที่เราเล่น   เลเวล %d ใช้ร่วมกันทุกตัว" % sv.lvl, 21, PALE, 1)
 	button("back", Rect2(S.position.x, S.position.y, 130, 54), "กลับ", false, 24)
+	button("gear", Rect2(S.end.x - 250, S.position.y, 250, 54), "ชุด อาวุธ และสกิล", false, 23)
+	_dot(Vector2(S.end.x - 10, S.position.y + 8), not sv.fresh.is_empty())
 	for i in 4:
 		var id: String = R.ORDER[i]
 		var k: Dictionary = R.CLASS[id]
@@ -651,6 +684,139 @@ func _page_team() -> void:
 	var gx := x + 146 + 5 * 70 + 14 + 230 + 18
 	button("go", Rect2(maxf(gx, e - 360), y - 4, e - maxf(gx, e - 360), 70), "เริ่มสู้", true, 30)
 
+func _dot(c: Vector2, on: bool) -> void:
+	if on:
+		draw_circle(c, 9, Color(0.90, 0.22, 0.16), true, -1, true)
+		draw_arc(c, 9, 0, TAU, 24, PALE, 2, true)
+
+func pic(id: String) -> Texture2D:
+	if not pics.has(id):
+		pics[id] = load("res://assets/icons/%s.png" % id)
+	return pics[id]
+
+## One square with a picture: rarity on the rim, how strong it has grown, whether it is worn.
+func slot_box(id: String, r: Rect2, lvl: int, worn: bool, on: bool) -> void:
+	var c: Color = Gear.TIER[Gear.tier(id)][1]
+	var own := lvl >= 0
+	draw_rect(r, Color(INK, 0.90))
+	draw_polygon(PackedVector2Array([r.position, Vector2(r.end.x, r.position.y), r.end, Vector2(r.position.x, r.end.y)]), PackedColorArray([Color(c, 0.04), Color(c, 0.04), Color(c, 0.30 if own else 0.08), Color(c, 0.30 if own else 0.08)]))
+	var z := minf(r.size.x, r.size.y) - 14.0
+	draw_texture_rect(pic(id), Rect2(r.get_center() - Vector2(z, z) * 0.5, Vector2(z, z)), false, Color.WHITE if own else Color(0.28, 0.28, 0.34, 0.9))
+	draw_rect(r.grow(-1), c if on else Color(c, 0.55 if own else 0.25), false, 4.0 if on else 2.0)
+	if own and lvl > 0:
+		txt(Vector2(r.end.x - 9, r.position.y + 25), "+%d" % lvl, 21, GOLD, 2, ft, 6)
+	if not own:
+		txt(Vector2(r.get_center().x, r.end.y - 11), "ยังไม่มี", 17, Color(PALE, 0.8), 1)
+	if worn:
+		var q := Rect2(r.position.x + 5, r.position.y + 5, 46, 24)
+		draw_rect(q, Color(0.16, 0.40, 0.22, 0.95))
+		txt(q.position + Vector2(23, 18), "ใส่อยู่", 15, PALE, 1, fb, 0)
+
+func _page_gear() -> void:
+	var sv: Dictionary = main.sv
+	var X := size.x * 0.475
+	var W := S.end.x - X
+	draw_polygon(PackedVector2Array([Vector2(X - 90, 0), Vector2(X + 40, 0), Vector2(X + 40, size.y), Vector2(X - 90, size.y)]), PackedColorArray([Color(INK, 0), Color(INK, 0.86), Color(INK, 0.86), Color(INK, 0)]))
+	draw_rect(Rect2(X + 40, 0, size.x - X - 40, size.y), Color(INK, 0.86))
+	button("back", Rect2(S.position.x, S.position.y, 130, 54), "กลับ", false, 24)
+	# whose things
+	for i in 4:
+		var c: String = R.ORDER[i]
+		var k: Dictionary = R.CLASS[c]
+		var r := Rect2(S.position.x, S.position.y + 76 + i * 66, 130, 56)
+		btn["gc_" + c] = r
+		var me := c == g_cls
+		draw_rect(r, Color(k.col.darkened(0.55), 0.95) if me else Color(INK, 0.80))
+		draw_rect(r.grow(-1), Color(k.col, 1.0 if me else 0.4), false, 3.0 if me else 2.0)
+		txt(Vector2(r.get_center().x, r.position.y + 36), k.name, 21, PALE if me else Color(PALE, 0.75), 1, fb, 0)
+		_dot(Vector2(r.end.x - 6, r.position.y + 6), sv.fresh.any(func(id): return Gear.ITEM[id][1] == c))
+	draw_polygon(PackedVector2Array([Vector2(0, size.y - 250), Vector2(330, size.y - 250), Vector2(330, size.y), Vector2(0, size.y)]), PackedColorArray([Color(INK, 0), Color(INK, 0), Color(INK, 0), Color(INK, 0.95)]))
+	# what it adds up to
+	var worn: Dictionary = sv.worn[g_cls]
+	var tot: Dictionary = Gear.total(worn, sv.own)
+	var sum := []
+	for st in ["atk", "hp", "def", "crit", "cd", "walk"]:
+		if tot[st] > 0.0:
+			sum.append(Gear.STAT[st] % Gear.num(tot[st]))
+	for i in sum.size():
+		txt(Vector2(S.position.x + 4, S.end.y - 14 - (sum.size() - 1 - i) * 27), sum[i], 20, PALE)
+	txt(Vector2(S.position.x + 4, S.end.y - 18 - sum.size() * 27), "รวมที่ใส่อยู่", 20, GOLD)
+	# the kinds
+	var tabs: Array = Gear.slots(g_cls) + ["skill"]
+	var tw := (W - (tabs.size() - 1) * 8.0) / tabs.size()
+	for i in tabs.size():
+		var t: String = tabs[i]
+		var r := Rect2(X + i * (tw + 8), S.position.y, tw, 54)
+		button("gs_" + t, r, "สกิล" if t == "skill" else Gear.SLOTS[t], t == g_slot, 24)
+		_dot(Vector2(r.end.x - 6, r.position.y + 6), t != "skill" and sv.fresh.any(func(id): return Gear.ITEM[id][0] == t and Gear.ITEM[id][1] in ["", g_cls]))
+	if g_slot == "skill":
+		_skills(X, W)
+		return
+	var L: Array = Gear.of(g_cls, g_slot)
+	var have := Gear.worn_list(worn)
+	var cols := 3 if L.size() <= 6 else 4
+	var g := 12.0
+	var h := {3: 190.0, 6: 160.0, 8: 150.0}[L.size()] as float
+	var y := S.position.y + 74
+	for i in L.size():
+		var id: String = L[i]
+		var bw := (W - (cols - 1) * g) / cols
+		var r := Rect2(X + (i % cols) * (bw + g), y + (i / cols) * (h + g), bw, h)
+		btn["gi_" + id] = r
+		slot_box(id, r, sv.own.get(id, -1), id in have, id == main.trial)
+		_dot(Vector2(r.end.x - 8, r.end.y - 8), id in sv.fresh)
+	y += ceili(L.size() / float(cols)) * (h + g) + 8
+	# the one in hand, or the one worn
+	var id: String = main.trial
+	if id == "":
+		if g_slot == "ring":
+			id = worn.ring[0] if worn.ring[0] != "" else worn.ring[1]
+		else:
+			id = worn.get(g_slot, "")
+	if id == "":
+		txt(Vector2(X + W * 0.5, y + 60), "แตะเพื่อดู%s" % Gear.SLOTS[g_slot] + ("   ใส่ได้ 2 วง" if g_slot == "ring" else ""), 25, PALE, 1)
+		return
+	var it: Array = Gear.ITEM[id]
+	var lvl: int = sv.own.get(id, -1)
+	var tc: Color = Gear.TIER[it[2]][1]
+	txt(Vector2(X, y + 34), it[3], 36, tc, 0, ft)
+	txt(Vector2(S.end.x, y + 32), Gear.TIER[it[2]][0] + ("  +%d" % lvl if lvl > 0 else ""), 23, tc, 2)
+	var ln: Array = Gear.lines(id, maxi(lvl, 0))
+	for i in ln.size():
+		txt(Vector2(X, y + 72 + i * 32), ln[i], 25, PALE if ln[i] != Gear.PERK.get(it[5], "") else GOLD)
+	txt(Vector2(X, S.end.y - 8), "ได้ชิ้นเดิมซ้ำจะแรงขึ้นทีละขั้น สูงสุด +5" if lvl >= 0 else "ลุ้นได้จากหีบหลังชนะแต่ละด่าน", 19, Color(PALE, 0.75))
+	if lvl >= 0:
+		var on: bool = id in have
+		var fixed: bool = on and not g_slot in ["ring", "neck"]
+		if main.trial != "" and not fixed:
+			button("wear", Rect2(S.end.x - 220, S.end.y - 100, 220, 68), "ถอด" if on else "สวมใส่", not on, 28)
+		elif on:
+			txt(Vector2(S.end.x, S.end.y - 50), "ใส่อยู่", 25, Color(0.6, 0.95, 0.65), 2)
+
+func _skills(X: float, W: float) -> void:
+	var k: Dictionary = R.CLASS[g_cls]
+	var kit: Array = main.sv.kit[g_cls]
+	txt(Vector2(X, S.position.y + 98), "พกได้ 4 สกิล  (%d/4)" % kit.size(), 25, GOLD)
+	txt(Vector2(S.end.x, S.position.y + 98), "+ ไม้ตาย", 22, PALE, 2)
+	var h := 74.0
+	for i in 6:
+		var id: String = k.skills[i]
+		var s: Dictionary = R.SKILL[id]
+		var on := id in kit
+		var r := Rect2(X, S.position.y + 114 + i * (h + 7), W, h)
+		btn["sk_" + id] = r
+		draw_rect(r, Color(k.col.darkened(0.62), 0.92) if on else Color(PALE, 0.05))
+		draw_rect(r.grow(-1), Color(k.col, 0.95 if on else 0.28), false, 3.0 if on else 2.0)
+		var c := Vector2(r.position.x + 42, r.get_center().y)
+		ic(id, c, 27, k.col.lightened(0.35) if on else Color(PALE, 0.5))
+		txt(Vector2(r.position.x + 84, r.position.y + 32), s.name, 25, PALE if on else Color(PALE, 0.7), 0, fb, 0)
+		txt(Vector2(r.position.x + 84, r.position.y + 60), s.txt, 19, Color(PALE, 0.85 if on else 0.55), 0, fb, 0)
+		txt(Vector2(r.end.x - 14, r.position.y + 32), "พกอยู่" if on else "แตะเพื่อพก", 19, Color(0.6, 0.95, 0.65) if on else Color(PALE, 0.6), 2, fb, 0)
+		txt(Vector2(r.end.x - 14, r.position.y + 60), "คูลดาวน์ %d วิ" % int(s.cd), 18, Color(PALE, 0.7), 2, fb, 0)
+	var y := S.position.y + 114 + 6 * (h + 7) + 24
+	if y < S.end.y:
+		txt(Vector2(X, y), "ปุ่มใหญ่ %s: %s" % [k.hold, k.hold_txt], 20, PALE)
+
 func _page_settings(x: float) -> void:
 	txt(Vector2(x, S.position.y + 66), "ตั้งค่า", 52, GOLD, 0, ft)
 	var i := 0
@@ -663,8 +829,8 @@ func _page_settings(x: float) -> void:
 func _page_help(x: float) -> void:
 	txt(Vector2(x, S.position.y + 66), "วิธีเล่น", 52, GOLD, 0, ft)
 	var i := 0
-	for q in [["เดิน", "ลากนิ้วซ้ายเป็นจอย เข้าใกล้ศัตรูแล้วสู้ได้เลย"], ["ปัดป้อง", "ปัดจอสวนทางดาบ ยิ่งใกล้โดนตัวยิ่งได้ผลมาก (นักเวททำไม่ได้)"], ["หลบ", "เดินให้พ้นวงบนพื้น หรือกดปุ่มหลบไปตามทิศจอย ใช้กับท่าแดง"], ["ยกโล่", "แทงค์กดค้างปุ่มใหญ่ กันได้ทุกท่าจนกว่าแรงโล่หมด"], ["โจมตี", "ปัดฟันตอนศัตรูเปิดช่องหรือจากด้านหลัง นักเวทยิงได้ตลอด"], ["สกิล", "สายละ 6 สกิล กดได้เมื่อปุ่มสว่าง ส่วนไม้ตายต้องสะสมพลัง"], ["เพื่อนร่วมทีม", "สู้เองอัตโนมัติ แตะรูปใต้แถบเลือดเพื่อสลับไปเล่นตัวนั้น"]]:
-		var y := S.position.y + 124 + i * 62
+	for q in [["เดิน", "ลากนิ้วซ้ายเป็นจอย เข้าใกล้ศัตรูแล้วสู้ได้เลย"], ["ปัดป้อง", "ลาก 1 นิ้วสวนทางดาบ ยิ่งใกล้โดนตัวยิ่งได้ผลมาก (นักเวททำไม่ได้)"], ["พุ่งหลบ", "ลาก 2 นิ้วกลางจอ ตัวละครพุ่งไปทางนั้น ใช้หลบท่าแดง"], ["ปุ่มใหญ่", "กดค้าง: แทงค์ยกโล่ โจมตีเร็วตั้งท่าสวน นักเวทชาร์จเวท ดาบใหญ่ง้างดาบ"], ["โจมตี", "ลาก 1 นิ้วกลางจอ ฟันตอนศัตรูเปิดช่องหรือจากด้านหลัง"], ["สกิล", "พกได้ 4 จาก 6 เลือกที่หน้าชุดและอาวุธ ส่วนไม้ตายต้องสะสมพลัง"], ["ของสวมใส่", "ชนะแล้วได้ของ 1 ชิ้น ได้ชิ้นเดิมซ้ำจะแรงขึ้น"], ["เพื่อนร่วมทีม", "สู้เองอัตโนมัติ แตะรูปใต้แถบเลือดเพื่อสลับไปเล่นตัวนั้น"]]:
+		var y := S.position.y + 120 + i * 56
 		txt(Vector2(x, y), q[0], 28, GOLD)
 		txt(Vector2(x + 176, y), q[1], 25, PALE)
 		i += 1
@@ -672,7 +838,7 @@ func _page_help(x: float) -> void:
 func _page_credits(x: float) -> void:
 	txt(Vector2(x, S.position.y + 66), "เครดิต", 52, GOLD, 0, ft)
 	var i := 0
-	for s in ["ตัวละคร ฉาก ภาพ และเสียง สร้างขึ้นใหม่สำหรับเกมนี้", "ท่าทาง: Universal Animation Library 1 และ 2 โดย Quaternius (CC0)", "สร้างด้วย Godot Engine (สัญญาอนุญาต MIT)", "Copyright (c) 2014-present Godot Engine contributors", "Copyright (c) 2007-2014 Juan Linietsky, Ariel Manzur", "ฟอนต์ Chonburi และ Trirong โดย Cadson Demak (OFL 1.1)"]:
+	for s in ["ตัวละคร ฉาก ภาพ และเสียง สร้างขึ้นใหม่สำหรับเกมนี้", "ท่าทาง: Universal Animation Library 1 และ 2 โดย Quaternius (CC0)", "โครงร่างกายพื้นฐาน: MakeHuman (CC0)", "สร้างด้วย Godot Engine (สัญญาอนุญาต MIT)", "Copyright (c) 2014-present Godot Engine contributors", "Copyright (c) 2007-2014 Juan Linietsky, Ariel Manzur", "ฟอนต์ Chonburi และ Trirong โดย Cadson Demak (OFL 1.1)"]:
 		txt(Vector2(x, S.position.y + 130 + i * 48), s, 25)
 		i += 1
 
@@ -684,7 +850,7 @@ func _result(a: float) -> void:
 	if a < 0.5:
 		return
 	var c := size.x * 0.5
-	var y := size.y * 0.20
+	var y := size.y * 0.155
 	txt(Vector2(c, y), "ชัยชนะ" if r.won else "ดาบหลุดมือ", 76, GOLD if r.won else Color(0.95, 0.42, 0.32), 1, ft, 10)
 	txt(Vector2(c, y + 48), "ลานวิหารเงียบลง แต่ศัตรูด่านต่อไปแข็งแกร่งกว่าเดิม" if r.won else "ทายาทรุ่นที่ %d รับดาบเล่มนี้พร้อมประสบการณ์ทั้งหมด" % main.sv.gen, 26, PALE, 1)
 	var st: Dictionary = r.stat
@@ -695,11 +861,29 @@ func _result(a: float) -> void:
 		txt(Vector2(x, y + 176), q[0], 22, GOLD, 1)
 		i += 1
 	var k: float = float(main.sv.xp) / main.need()
-	txt(Vector2(c - 250, y + 238), "เลเวล %d" % main.sv.lvl, 26)
-	txt(Vector2(c + 250, y + 238), "+%d ประสบการณ์" % r.xp, 24, GOLD, 2)
-	bar(Rect2(c - 250, y + 252, 500, 14), k, k, Color(0.45, 0.70, 1.0))
+	var f: String = r.get("find", "")
+	var bx := c - 250 if f == "" else c - 390
+	txt(Vector2(bx, y + 246), "เลเวล %d" % main.sv.lvl, 26)
+	var bw := 500.0 if f == "" else 370.0
+	txt(Vector2(bx + bw, y + 246), "+%d ประสบการณ์" % r.xp, 23, GOLD, 2)
+	bar(Rect2(bx, y + 262, bw, 14), k, k, Color(0.45, 0.70, 1.0))
 	if r.up > 0:
-		txt(Vector2(c, y + 304), "เลเวลเพิ่ม พลังชีวิตและพลังโจมตีสูงขึ้น", 26, Color(0.65, 0.85, 1.0), 1)
-	button("again", Rect2(c - 390, y + 334, 340, 76), "เริ่มด่าน %d" % main.sv.foe if r.won else "สู้อีกครั้ง", true, 28)
-	button("team", Rect2(c - 36, y + 334, 210, 76), "จัดทีม", false, 26)
-	button("menu", Rect2(c + 188, y + 334, 210, 76), "หน้าแรก", false, 26)
+		txt(Vector2(bx + bw * 0.5, y + 314), "เลเวลเพิ่ม เลือดและพลังโจมตีสูงขึ้น", 23, Color(0.65, 0.85, 1.0), 1)
+	if f != "":
+		var it: Array = Gear.ITEM[f]
+		var tc: Color = Gear.TIER[it[2]][1]
+		var u := clampf((main.mt - 2.3) * 2.6, 0.0, 1.0)
+		if u > 0.0:
+			var m := 1.0 + 0.5 * pow(1.0 - u, 3.0)
+			var q := Rect2(Vector2(c + 85, y + 289) - Vector2(76, 76) * m, Vector2(152, 152) * m)
+			draw_circle(q.get_center(), 150.0 * u, Color(tc, 0.10 * u), true, -1, true)
+			btn["found"] = Rect2(q.position, Vector2(c + 400 - q.position.x, q.size.y))
+			slot_box(f, q, r.find_up, false, true)
+			txt(Vector2(c + 180, y + 242), "ได้ของใหม่" if r.find_up == 0 else "แข็งแกร่งขึ้นเป็น +%d" % r.find_up, 21, PALE)
+			txt(Vector2(c + 180, y + 278), it[3], 31, tc, 0, ft)
+			var ln: Array = Gear.lines(f, r.find_up)
+			txt(Vector2(c + 180, y + 312), ln[0], 21, PALE)
+			txt(Vector2(c + 180, y + 344), "แตะเพื่อดูและสวมใส่", 19, GOLD)
+	button("again", Rect2(c - 390, y + 404, 340, 76), "เริ่มด่าน %d" % main.sv.foe if r.won else "สู้อีกครั้ง", true, 28)
+	button("team", Rect2(c - 36, y + 404, 210, 76), "จัดทีม", false, 26)
+	button("menu", Rect2(c + 188, y + 404, 210, 76), "หน้าแรก", false, 26)

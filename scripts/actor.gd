@@ -8,6 +8,7 @@ const REST := {"tank": "Idle_Shield_Loop", "swift": "Sword_Idle", "mage": "Idle_
 ## the same clips as seen by the one who swings: x is mirrored
 const CUTS := ["rise", "rtl", "ltr", "cross", "down"]
 var rig: Rig
+var rest := "" # what it does when nothing else goes on
 var kind := ""
 var lock := 0.0
 var soft := 0.0 # when this much of the action is left, walking may cancel it
@@ -24,6 +25,7 @@ var dead := false
 func _init(r: Rig, k: String) -> void:
 	rig = r
 	kind = k
+	rest = REST[k]
 	reset()
 
 func reset() -> void:
@@ -41,7 +43,8 @@ func reset() -> void:
 	spin = 0.0
 	spin_v = 0.0
 	hop_t = -1.0
-	rig.play_clip(REST[kind], true)
+	rig.carry(Figs.WALK.get(kind, []), true)
+	rig.play_clip(rest, true)
 	rig.ct = randf() * 2.0
 
 func act(clip: String, secs: float, speed := 1.0, start := 0.0, flow := 15.0, cancel := 0.0) -> void:
@@ -82,6 +85,12 @@ func shield(on: bool) -> void:
 	guard = on
 	rig.overlay("Idle_Shield_Loop", ARM_L, on)
 
+const Figs = preload("res://scripts/figs.gd")
+## Counter stance, gathering magic, or the great blade drawn back over the shoulder.
+func brace(on: bool) -> void:
+	guard = on
+	rig.carry(Figs.BRACE.get(kind, []) if on else Figs.WALK.get(kind, []))
+
 func twirl(turns: float, secs: float) -> void:
 	spin = TAU * turns
 	spin_v = spin / secs
@@ -112,7 +121,7 @@ func tick(dt: float, v: Vector2, yaw: float) -> void:
 		elif lock <= 0.0 or (lock < soft and v.length() > 1.2):
 			lock = 0.0
 			next = []
-			rig.loco(v, REST[kind], dt)
+			rig.loco(v, rest, dt)
 		else:
 			rig.heading = lerpf(rig.heading, 0.0, 1.0 - exp(-dt * 14.0))
 	if spin > 0.0:

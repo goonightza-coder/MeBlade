@@ -47,6 +47,8 @@ jobs:
             echo "export/android/debug_keystore = \"$HOME/debug.keystore\""; echo 'export/android/debug_keystore_user = "androiddebugkey"'; echo 'export/android/debug_keystore_pass = "android"'
           } > ~/.config/godot/editor_settings-4.4.tres
           ls "$ANDROID_HOME/build-tools"
+      - name: Sharper texture format for phones
+        run: sed -i "s/high_quality=false/high_quality=true/" assets/tex/sheets.png.import assets/tex/strands.png.import assets/tex/head_a.png.import assets/tex/head_n.png.import
       - name: Import
         run: ~/godot/godot --headless --import 2>&1 | tee import.log; if grep -E "SCRIPT ERROR|Parse Error" import.log; then exit 1; fi
       - name: Rules test and one full duel through touch input
@@ -54,12 +56,13 @@ jobs:
           set -euo pipefail
           ~/godot/godot --headless --script res://tools/sim.gd 2>&1 | tee sim.log
           play() { n=$1; shift; timeout 400 ~/godot/godot --headless --fixed-fps 30 res://tools/play.tscn -- "$@" 2>&1 | tee play-$n.log; }
-          play fresh --fresh
+          ~/godot/godot --headless --fixed-fps 30 res://tools/touch.tscn 2>&1 | tee play-touch.log
+          play fresh --fresh --gear
           play lose --lose --crowd=1
           play swift --cls=swift --mates=tank --crowd=3
-          play great --cls=great --stage=3 --crowd=1
-          play party --cls=mage --mates=tank,swift,great --crowd=5 --swap
-          ! grep -E "SCRIPT ERROR|: false|GLYPH FAILED|NO BUTTON|TEAM WRONG" sim.log play-*.log
+          play great --cls=great --stage=3 --crowd=1 --rich=l
+          play party --cls=mage --mates=tank,swift,great --crowd=5 --swap --rich=r
+          ! grep -E "SCRIPT ERROR|: false|GLYPH FAILED|NO BUTTON|TEAM WRONG|GEAR WRONG" sim.log play-*.log
           grep -q "END mode=4" play-fresh.log && grep -q "END mode=5" play-lose.log && grep -q "END mode=4" play-party.log
           for n in swift great; do grep -qE "END mode=[45]" play-$n.log; done
       - name: Signing key

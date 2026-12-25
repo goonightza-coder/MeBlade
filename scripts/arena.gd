@@ -76,7 +76,7 @@ func _ready() -> void:
 	# the disc sits at azimuth -20, but a steeper light keeps the floor readable
 	sun.look_at_from_position(Vector3(-3.6, 4.6, -9.0), Vector3.ZERO)
 	fill.light_color = Color(0.62, 0.72, 1.0)
-	fill.light_energy = 1.25
+	fill.light_energy = 1.7
 	fill.light_specular = 0.7
 	add_child(fill)
 	fill.look_at_from_position(Vector3(4.5, 4.0, 7.0), Vector3(0, 1, 0))

@@ -6,6 +6,7 @@ const F := Vector3(0, 0, -1)
 const LIMB := [["ua_r", "fa_r", "hd_r", "th_r", "sn_r", "ft_r"], ["ua_l", "fa_l", "hd_l", "th_l", "sn_l", "ft_l"]]
 var b := {}
 var sh_w := 0.21
+var fa_len := 0.28
 var two_handed := false
 var pose := {}
 var _from := {}
@@ -41,6 +42,12 @@ var pin := false # the game moves the figure, the clip only poses it
 var heading := 0.0 # hips and legs turned toward the walk while the chest keeps facing the foe
 var skel: Skeleton3D
 var _names := []
+var hold := [[], []] # [place from the chest, way the handle points] for the right and the left hand
+var hold_w := 1.0 # how much the hands obey it; the rest comes from the clip
+var _hold_to := [[], []]
+var _hold_goal := 1.0
+var wr_len := 0.0 # elbow to wrist; 0 = the old blocky hands
+var wr_at := [Vector3.ZERO, Vector3.ZERO] # the wrist seen from the middle of the handle
 var staff := 0.0 # 1 = the right hand keeps its weapon upright
 var post := Callable() # last touch on {"v","q"} before solving
 var melt := 13.0
@@ -289,23 +296,46 @@ func _solve_clip(o: Dictionary) -> void:
 		var hb: Basis = B[N[2]]
 		var s: Vector3 = chest * (Vector3((sh_w - 0.19) * sg, 0.40, -0.07) + (o.v[1 + k] as Vector3))
 		var el := s - ua.y * 0.30
-		var h := el - fa.y * 0.28
-		if k == 0:
-			if staff > 0.0:
-				hb = hb.slerp(along(Vector3.ZERO, Vector3(0.14, 1, -0.06), cb.x).basis, staff).orthonormalized()
-			X.weapon = Transform3D(hb, h)
-		elif two_handed:
+		var h := el - fa.y * fa_len
+		var hd: Array = hold[k]
+		if not hd.is_empty(): # the arm goes to a place in front of the chest and the wrist stays straight
+			var up: Vector3 = (cb * (hd[1] as Vector3)).normalized()
+			h = chest * (hd[0] as Vector3)
+			for pass_ in 3:
+				var ln := h - el
+				hb = _grip(up, ln, k)
+				var r := ik(s, h + hb * wr_at[k], 0.30, wr_len, cb * Vector3(0.45 * sg, -1.0, 0.55))
+				el = r[0]
+				ua = along(Vector3.ZERO, s - el, (el - r[1])).basis
+				fa = along(Vector3.ZERO, el - r[1], (el - r[1]).cross(ua.x) if false else -(hb.y)).basis
+				h = r[1] - hb * wr_at[k]
+			if hold_w < 0.999: # on the way there or back
+				ua = (B[N[0]] as Basis).slerp(ua.orthonormalized(), hold_w).orthonormalized()
+				fa = (B[N[1]] as Basis).slerp(fa.orthonormalized(), hold_w).orthonormalized()
+				hb = _wrist(B[N[1]], B[N[2]]).slerp(hb.orthonormalized(), hold_w).orthonormalized()
+				el = s - ua.y * 0.30
+				h = el - fa.y * wr_len - hb * wr_at[k]
+			fa = _untwist(fa, ua, hb)
+		elif k == 1 and two_handed:
 			var w: Transform3D = X.weapon
-			var pl := ua * Vector3(0, 0, -1)
 			var hilt := w * Vector3(0, -0.2, 0)
-			var r := ik(s, hilt, 0.30, 0.28, pl)
-			# lets go when the hilt is out of reach
-			var u := smoothstep(0.72, 0.57, s.distance_to(hilt))
-			ua = ua.slerp(along(s, s - r[0], pl).basis, u).orthonormalized()
-			el = s - ua.y * 0.30
-			fa = fa.slerp(along(r[0], r[0] - r[1], pl).basis, u).orthonormalized()
-			h = el - fa.y * 0.28
-			hb = hb.slerp(w.basis.orthonormalized(), u).orthonormalized()
+			var u := smoothstep(0.74, 0.60, s.distance_to(hilt)) # lets go when the hilt is out of reach
+			if u > 0.01:
+				var gb := _grip(w.basis.y, hilt - el, k)
+				var r := ik(s, hilt + gb * wr_at[k], 0.30, wr_len if wr_len > 0.0 else fa_len, ua * Vector3(0, 0, -1))
+				ua = ua.slerp(along(s, s - r[0], r[0] - r[1]).basis, u).orthonormalized()
+				el = s - ua.y * 0.30
+				fa = fa.slerp(along(r[0], r[0] - r[1], -gb.y).basis, u).orthonormalized()
+				gb = _grip(w.basis.y, -fa.y, k)
+				hb = hb.slerp(gb, u).orthonormalized()
+			fa = _untwist(fa, ua, hb)
+			h = el - fa.y * wr_len - hb * wr_at[k] if wr_len > 0.0 else el - fa.y * fa_len
+		elif wr_len > 0.0:
+			hb = _wrist(fa, hb)
+			fa = _untwist(fa, ua, hb)
+			h = el - fa.y * wr_len - hb * wr_at[k]
+		if k == 0:
+			X.weapon = Transform3D(hb, h)
 		X[N[0]] = Transform3D(ua, s)
 		X[N[1]] = Transform3D(fa, el)
 		X[N[2]] = Transform3D(hb, h)
@@ -360,8 +390,40 @@ func _cloth(dt: float) -> void:
 			m.material_override.set_shader_parameter("drag", back * _drag)
 			m.material_override.set_shader_parameter("hang", back * Vector3.DOWN)
 
+## The hands glide to a new way of holding the weapon; an empty list gives them back to the clip.
+func carry(to: Array, now := false) -> void:
+	var free: bool = to.is_empty() or (to[0].is_empty() and to[1].is_empty())
+	_hold_goal = 0.0 if free else 1.0
+	if not free:
+		if hold[0].is_empty() and hold[1].is_empty():
+			hold = to.duplicate(true)
+			hold_w = 0.0
+		_hold_to = to
+	if now:
+		hold = [[], []] if free else to.duplicate(true)
+		hold_w = 1.0
+
+func _carry(dt: float) -> void:
+	if hold[0].is_empty() and hold[1].is_empty():
+		return
+	var u := 1.0 - exp(-dt * 13.0)
+	hold_w = lerpf(hold_w, _hold_goal, u)
+	if _hold_goal == 0.0:
+		if hold_w < 0.02:
+			hold = [[], []]
+			hold_w = 1.0
+		return
+	for k in 2:
+		if _hold_to[k].is_empty():
+			continue
+		if hold[k].is_empty():
+			hold[k] = _hold_to[k].duplicate()
+		hold[k][0] = (hold[k][0] as Vector3).lerp(_hold_to[k][0], u)
+		hold[k][1] = (hold[k][1] as Vector3).normalized().lerp((_hold_to[k][1] as Vector3).normalized(), u)
+
 func advance(dt: float) -> void:
 	clock += dt
+	_carry(dt)
 	_t += dt
 	_cloth(dt)
 	if clip != "":
@@ -462,6 +524,33 @@ func _walk(p: Dictionary, dt: float) -> void:
 	var loose: float = (1.0 - p.tight) * k
 	p.g += Vector3(0.0, 0.02 * bob, 0.11 * swing_x * fw * (0.5 + run)) * loose
 	p.l += Vector3(0.0, 0.02 * bob, -0.09 * swing_x * fw * (0.5 + run)) * loose
+
+## The hand round a handle that runs along y, reaching the way the forearm points.
+static func _grip(y: Vector3, fore: Vector3, _k: int) -> Basis:
+	var x := fore - y * fore.dot(y)
+	x = x.normalized() if x.length() > 0.01 else y.cross(Vector3.UP).normalized()
+	return Basis(x, y, x.cross(y))
+
+## Half of the turn of the hand happens in the forearm, as in a real arm.
+static func _untwist(fa: Basis, ua: Basis, hb: Basis) -> Basis:
+	var ax := fa.y
+	var t := hb.y - ax * hb.y.dot(ax)
+	var c := ua.y - ax * ua.y.dot(ax) # the inner side of the elbow
+	if t.length() < 0.05: return fa
+	t = t.normalized()
+	if c.length() < 0.12: c = fa.z
+	c = c.normalized()
+	var a := c.signed_angle_to(t, ax)
+	var z := c.rotated(ax, a * 0.55)
+	return Basis(ax.cross(z), ax, z).orthonormalized()
+
+## A wrist only bends so far.
+static func _wrist(fa: Basis, hb: Basis) -> Basis:
+	var out := hb.x * cos(0.30) + hb.y * sin(0.30)
+	var ang := out.angle_to(-fa.y)
+	if ang < 0.85: return hb
+	var ax := out.cross(-fa.y)
+	return hb if ax.length() < 0.01 else hb.rotated(ax.normalized(), ang - 0.85)
 
 static func ik(a: Vector3, t: Vector3, l1: float, l2: float, pole: Vector3) -> Array:
 	var v := t - a

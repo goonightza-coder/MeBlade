@@ -2,14 +2,15 @@ extends SceneTree
 ## Plays whole stages without graphics to check rules and balance. godot --headless --script res://tools/sim.gd
 const Fight = preload("res://scripts/fight.gd")
 const R = preload("res://scripts/roster.gd")
-func play(team: Array, foes: int, skill: float, diff: int, lvl: int, sd: int) -> Dictionary:
+const G = preload("res://scripts/gear.gd")
+func play(team: Array, foes: int, skill: float, diff: int, lvl: int, sd: int, kit := {}, stage := 0) -> Dictionary:
 	var f = Fight.new()
-	f.setup(lvl, lvl, diff, team, foes, sd)
+	f.setup(lvl, stage if stage else lvl, diff, team, foes, sd, kit)
 	var r := RandomNumberGenerator.new(); r.seed = sd * 7 + 1
 	var out := {"r": "", "downs": 0}
 	var plan := {}
 	f.ev.connect(func(n, d):
-		if n == "wind": plan[d.foe] = {"at": r.randf_range(0.05, 0.36), "bad": r.randf() > skill, "how": ["parry", "walk", "dash"][r.randi() % 3]}
+		if n == "wind": plan[d.foe] = {"at": r.randf_range(0.05, 0.36), "bad": r.randf() > skill, "how": ["parry", "walk", "dash", "hold"][r.randi() % 4]}
 		if n == "down": out.downs += 1
 		if n == "win" or n == "lose": out.r = n)
 	f.begin()
@@ -25,18 +26,25 @@ func play(team: Array, foes: int, skill: float, diff: int, lvl: int, sd: int) ->
 				if q.tti() < 9.0 and plan.has(q.id) and not plan[q.id].bad and f.in_blade(q):
 					var p = plan[q.id]; var v: Vector2 = q.pos - h.pos
 					if h.cls == "tank" and p.how != "parry": guard = q.tti() < 0.5
+					elif h.cls == "swift" and p.how == "hold" and h.shield > 26.0: guard = q.tti() < 0.3
 					elif p.how == "walk" and not q.heavy(): h.move = -v.normalized()
 					elif q.heavy() or p.how == "dash" or h.cls == "mage":
 						if q.tti() < p.at * 0.6 + 0.04: h.move = Vector2(-v.y, v.x).normalized(); f.dash()
 					elif q.tti() < p.at: f.slash(-q.a.dir)
-			if guard != h.blocking: f.block(guard)
+			if h.cls in ["mage", "great"]: # gathers strength while the foe is open or far, lets go when full or in danger
+				var hot: bool = f.foes.any(func(q): return q.tti() < 0.45 and f.in_blade(q))
+				if h.blocking:
+					guard = not hot and h.charge < 0.98
+					if hot or h.charge >= 0.98: f.block(false)
+				elif not hot and tm > next and r.randf() < 0.03 * skill and (h.cls == "mage" or (to.length() < 4.0 and g.tti() > 1.2)): f.block(true); guard = h.blocking
+			elif guard != h.blocking: f.block(guard)
 			if not guard and tm > next and (h.cls == "mage" or (g.st in [Fight.S.OPEN, Fight.S.BROKEN] and to.length() < 3.6)):
 				side = -side
 				if f.slash(Vector2(side, 0.3)): next = tm + h.k.cut + 0.05 + (1.0 - skill) * 0.3
 			if not guard and to.length() < 6.0:
 				if h.super_m >= 100.0 and to.length() < 3.5: f.use_super()
 				elif r.randf() < 0.02:
-					for s in h.k.skills:
+					for s in h.skills:
 						if R.SKILL[s].get("buff", "") == "heal" and h.hp > h.hp_max * 0.6: continue
 						if R.SKILL[s].what == "around" and to.length() > R.SKILL[s].r: continue
 						if f.ready_skill(s): f.skill(s); break
@@ -81,11 +89,28 @@ func _init() -> void:
 	q = lab("mage"); q[0].me.move = Vector2(0, 1); q[0].dash(); check("mage blinks", q[0].me.pos.y > 5.0)
 	for c in R.ORDER:
 		for s in R.CLASS[c].skills:
-			q = lab(c, "", 2.2); var f = q[0]; f.me.hp *= 0.5; var h0 = f.me.hp; var ok: bool = f.skill(s); var again: bool = f.skill(s); run(f, 130)
+			q = lab(c, "", 2.2); var f = q[0]; f.me.cd[s] = 0.0; f.me.hp *= 0.5; var h0 = f.me.hp; var ok: bool = f.skill(s); var again: bool = f.skill(s); run(f, 130)
 			var kind: String = R.SKILL[s].get("buff", "")
 			var did: bool = "ehit" in q[2] if kind == "" else (f.me.hp > h0 if kind == "heal" else true)
 			if not (ok and not again and did): check("skill %s %s" % [c, s], false)
 	check("all 24 skills work", true)
+	q = lab("swift", "thrust"); until(q[0], q[1], 0.25); q[0].block(true); run(q[0], 45); check("stance answers the red blow", "riposte" in q[2] and not "hurt" in q[2])
+	q = lab("mage", "", 5.0); q[0].block(true); run(q[0], 110); q[0].block(false); run(q[0], 80); check("charged spell hits", "release" in q[2] and "ehit" in q[2])
+	q = lab("great", "", 2.2); q[0].block(true); run(q[0], 90); q[0].block(false); run(q[0], 40); check("wound-up blade breaks the guard", "ehit" in q[2] and not "clink" in q[2])
+	q = lab("great", "rtl"); until(q[0], q[1], 0.6); q[0].block(true); run(q[0], 65); check("light blow does not stop the wind-up", "hurt" in q[2] and q[0].me.blocking)
+	var bag := G.start(); var rg := RandomNumberGenerator.new(); rg.seed = 5; var worn := {}
+	for i in 400:
+		var id := G.roll(rg, bag, ["tank"], 1 + i / 4, 1, 2)
+		if id != "": G.take(bag, id)
+	check("every item can be found", bag.size() == G.ITEM.size())
+	for c in R.ORDER:
+		var w := G.start_worn(c)
+		for sl in ["weapon", "outfit", "shield"]:
+			if w[sl] != "": w[sl] = w[sl].trim_suffix("c") + "l"
+		w.ring = ["ring7", "ring8"]; w.neck = "neck6"; worn[c] = {"gear": G.total(w, bag)}
+	for c in R.ORDER: play([c, "tank"], 3, 0.6, 1, 3, 4, worn)
+	check("legend perks run", true)
+	var fx = Fight.new(); fx.setup(1, 1, 1, ["tank"], 1, 3, worn); fx.begin(); fx._hurt(fx.me, fx.foes[0], 9999); check("cloud heart lifts the fallen once", fx.me.alive() and not fx.over); fx._hurt(fx.me, fx.foes[0], 9999); check("only once", fx.over)
 	var f = Fight.new(); f.setup(1, 1, 1, ["mage", "tank"], 2, 3); f.begin(); check("switch hero", f.take(1) and f.me.cls == "tank" and f.heroes[0].ai)
 	f._hurt(f.me, f.foes[0], 9999); check("fallen hero hands over", f.me.cls == "mage" and not f.over); run(f, 1230); check("fallen hero gets up", f.heroes[1].alive() or f.over)
 	quit()
