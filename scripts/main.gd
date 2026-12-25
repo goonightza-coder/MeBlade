@@ -988,7 +988,7 @@ func _camera(_dt: float, real: float) -> void:
 	elif fight == null:
 		var a := 0.42 + sin(mt * 0.13) * 0.30
 		p = Vector3(sin(a) * 4.6, 1.15 + 0.25 * sin(mt * 0.17), -0.6 + cos(a) * 4.6)
-		l = Vector3(-1.0, 1.75, -1.4)
+		l = Vector3(-1.75, 1.75, -1.4)
 		sp = 3.0 if mt > 0.1 else 1000.0
 	else:
 		# one distance all the time; it only turns so that the foe stays ahead
@@ -1864,7 +1864,7 @@ func _trail(_dt: float) -> void:
 		for p in pts:
 			var k: float = clampf(1.0 - (now - p[2]) / 0.13, 0.0, 1.0) * p[3]
 			var col: Color = q.col
-			im.surface_set_color(Color(col.r, col.g, col.b, 0.42 * k * k))
+			im.surface_set_color(Color(col.r, col.g, col.b, (0.42 if r.scale.x < 1.02 else 0.20) * k * k))
 			im.surface_add_vertex(p[0])
 			im.surface_set_color(Color(col.r, col.g, col.b, 0.0))
 			im.surface_add_vertex(p[0].lerp(p[1], 0.62))

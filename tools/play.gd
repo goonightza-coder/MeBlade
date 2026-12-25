@@ -23,8 +23,10 @@ func _ready() -> void:
 		for k in ["move", "parry", "red", "open", "super", "skill", "block", "take"]: g.sv.seen[k] = true
 	g.sv.foe = int(arg.get("stage", "1")); g.sv.lvl = g.sv.foe
 	add_child(g)
+	if arg.has("left"): g.sv.left = true; g.sv.bsize = 2
+	if arg.has("plus"): for i in G.ITEM: g.sv.own[i] = int(arg.plus)
 	if arg.has("rich"): # everything found, legends on
-		for i in G.ITEM: g.sv.own[i] = 2
+		for i in G.ITEM: g.sv.own[i] = int(arg.get("plus", "2"))
 		for c in R.ORDER:
 			for sl in ["weapon", "outfit", "shield"]:
 				if g.sv.worn[c][sl] != "": g.sv.worn[c][sl] = g.sv.worn[c][sl].trim_suffix("c") + arg.rich
@@ -65,7 +67,7 @@ func walk(w: Vector2) -> void: ## walk on the floor in a world direction, throug
 func frames(k: int) -> void:
 	for i in k: await get_tree().process_frame
 func run() -> void:
-	await frames(12); await shot("menu")
+	await frames(12 if not arg.has("shots") else 60); await shot("menu")
 	for pg in (["help", "settings"] if not arg.has("quick") else []):
 		tap(pg); await frames(3); await shot(pg)
 		if pg == "settings": tap("credits"); await frames(3); tap("back"); await frames(2)
@@ -111,7 +113,8 @@ func run() -> void:
 		if cls == "swift": f._start_combo(f.foes[0], ["down"]); f.foes[0].tgt = f.me
 		await frames(27); await shot("held"); touch(spot("block"), false, 4)
 		await frames(5); await shot("let_go"); await frames(4); await shot("after"); get_tree().quit(); return
-	if arg.has("weak") or arg.has("revive"): for q in f.foes: q.hp = 20.0
+	if arg.has("weak"): for q in f.foes: q.hp = 20.0
+	if arg.has("frail"): f.me.hp = 3.0
 	var fr := 0
 	var held := false
 	var cost := 0.0

@@ -701,7 +701,7 @@ func _page_team() -> void:
 	draw_polygon(PackedVector2Array([Vector2.ZERO, Vector2(size.x, 0), Vector2(size.x, 120), Vector2(0, 120)]), PackedColorArray([Color(INK, 0.75), Color(INK, 0.75), Color(INK, 0), Color(INK, 0)]))
 	txt(Vector2(size.x * 0.5, S.position.y + 38), ("ด่าน %d" % sv.stage) + ("  บอส" if R.boss(sv.stage) else ""), 42, Color(1.0, 0.45, 0.30) if R.boss(sv.stage) else GOLD, 1, ft, 10)
 	var sx := size.x * 0.5
-	for q in [["stage_dn5", -236, "-5"], ["stage_dn", -168, "-"], ["stage_up", 116, "+"], ["stage_up5", 184, "+5"]]:
+	for q in [["stage_dn5", -314, "-5"], ["stage_dn", -246, "-"], ["stage_up", 192, "+"], ["stage_up5", 260, "+5"]]:
 		if (sv.stage > 1) if q[1] < 0 else (sv.stage < sv.foe):
 			button(q[0], Rect2(sx + q[1], S.position.y - 2, 54, 50), q[2], false, 26)
 	txt(Vector2(size.x * 0.5, S.position.y + 68), "%s   เปิดถึงด่าน %d   เลเวล %d" % [main.arena.THEME[R.place(sv.stage)].name, sv.foe, sv.lvl], 21, PALE, 1)
@@ -933,7 +933,7 @@ func _result(a: float) -> void:
 	var c := size.x * 0.5
 	var y := size.y * 0.155
 	txt(Vector2(c, y), "ชัยชนะ" if r.won else "ดาบหลุดมือ", 76, GOLD if r.won else Color(0.95, 0.42, 0.32), 1, ft, 10)
-	txt(Vector2(c, y + 48), "ลานวิหารเงียบลง แต่ศัตรูด่านต่อไปแข็งแกร่งกว่าเดิม" if r.won else "ทายาทรุ่นที่ %d รับดาบเล่มนี้พร้อมประสบการณ์ทั้งหมด" % main.sv.gen, 26, PALE, 1)
+	txt(Vector2(c, y + 48), "สนามเงียบลงแล้ว แต่ศัตรูด่านต่อไปแข็งแกร่งกว่าเดิม" if r.won else "ทายาทรุ่นที่ %d รับดาบเล่มนี้พร้อมประสบการณ์ทั้งหมด" % main.sv.gen, 26, PALE, 1)
 	var st: Dictionary = r.stat
 	var i := 0
 	for q in [["ปัดป้อง", str(st.parry)], ["สมบูรณ์แบบ", str(st.perfect)], ["หลบ", str(st.dodge)], ["ฟันต่อเนื่อง", str(st.best)], ["เวลา", "%d:%02d" % [int(st.time) / 60, int(st.time) % 60]]]:
