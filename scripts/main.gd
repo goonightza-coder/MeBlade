@@ -5,6 +5,7 @@ const Kit = preload("res://scripts/kit.gd")
 const Armor = preload("res://scripts/armor.gd")
 const Figs = preload("res://scripts/figs.gd")
 const Gear = preload("res://scripts/gear.gd")
+const Fx = preload("res://scripts/fx.gd")
 const Actor = preload("res://scripts/actor.gd")
 const Arena = preload("res://scripts/arena.gd")
 const Hud = preload("res://scripts/hud.gd")
@@ -21,7 +22,7 @@ var foes: Array = [] # Actors of the foes, same order as fight.foes
 var shade: Rig # the decoy of the shadow swordsman
 var show := {} # Actors on the title and team screens
 var marks: Array[MeshInstance3D] = []
-var domes: Array[MeshInstance3D] = []
+var fx := Fx.new()
 var gather: MeshInstance3D # light that grows on the weapon while strength is gathered
 var key := OmniLight3D.new() # lights the line-up and the equipment page from the front
 var turn := 0.0 # how the player turned the figure on the equipment page
@@ -61,10 +62,6 @@ var flash := OmniLight3D.new()
 var star: MeshInstance3D
 var ring: MeshInstance3D
 var bolt: MeshInstance3D
-var crescent: ArrayMesh
-var disc_mesh: ArrayMesh
-var ice_mesh: ArrayMesh
-var knife_mesh: ArrayMesh
 var flying := {} # shot number -> node
 var music := AudioStreamPlayer.new()
 var wind := AudioStreamPlayer.new()
@@ -81,6 +78,8 @@ func _ready() -> void:
 	cam.fov = 52.0
 	add_child(cam)
 	cam.current = true
+	fx.main = self
+	add_child(fx)
 	_make_fx()
 	_make_audio()
 	for i in 5:
@@ -95,8 +94,6 @@ func _ready() -> void:
 		m.visible = false
 		add_child(m)
 		marks.append(m)
-	for i in 4:
-		domes.append(_dome())
 	for k in R.ORDER:
 		show[k] = Actor.new(_figure(k, 0), k)
 		show[k].rest = "Idle_Loop"
@@ -207,11 +204,11 @@ func _clear() -> void:
 			Figs.near(r, false)
 	if shade:
 		shade.visible = false
+	fx.clear()
+	fx.tick(0.0)
 	for m in marks:
 		m.visible = false
 		m.material_override.set_shader_parameter("a", 0.0)
-	for d in domes:
-		d.visible = false
 	for n in flying:
 		flying[n].queue_free()
 	flying.clear()
@@ -444,6 +441,7 @@ func _process(dt: float) -> void:
 		_stage_menu(dt)
 	_trail(dt)
 	_camera(dt, real)
+	fx.tick(dt)
 	flash.light_energy = maxf(0.0, flash.light_energy - dt * 34.0)
 	for q in [star, ring]:
 		if q.visible:
@@ -521,10 +519,7 @@ func _sync(dt: float) -> void:
 		Figs.near(a.rig, a.rig.position.distance_to(cam_p) < 4.2 and h != fight.me)
 		if h.blocking != a.guard and h.cls != "tank": # let go, struck or out of breath
 			a.brace(h.blocking)
-		domes[i].visible = h.has("aegis") and not over
-		if domes[i].visible:
-			domes[i].position = a.rig.position + Vector3(0, 1.0, 0)
-			domes[i].material_override.set_shader_parameter("a", clampf(h.buff.aegis * 2.0, 0.0, 1.0) * (1.0 if h == fight.me else 0.35))
+		fx.keep(h, a.rig)
 		if h == fight.me and v.length() > 1.5 and a.lock <= 0.0:
 			foot += v.length() * dt
 			if foot > 1.35:
@@ -575,42 +570,20 @@ func _shots(dt: float) -> void:
 	for w in fight.shots:
 		seen[w.n] = true
 		if not flying.has(w.n):
-			var m := MeshInstance3D.new()
-			m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			match w.id:
-				"wave", "sunwave":
-					m.mesh = crescent
-					m.material_override = _glow_mat()
-				"disk":
-					m.mesh = disc_mesh
-				"knives":
-					m.mesh = knife_mesh
-				_:
-					var q := QuadMesh.new()
-					q.size = Vector2.ONE * {"fire": 1.5, "nova": 0.9 + 1.3 * w.k, "shard": 0.45}.get(w.id, 0.85)
-					q.material = Arena.sprite_mat("glow", Color(1.0, 0.55, 0.18) if w.id == "fire" else Color(0.45, 0.8, 1.0))
-					m.mesh = q
-					var c := MeshInstance3D.new()
-					var q2 := QuadMesh.new()
-					q2.size = q.size * 0.45
-					q2.material = Arena.sprite_mat("glow", Color.WHITE)
-					c.mesh = q2
-					m.add_child(c)
-			add_child(m)
-			flying[w.n] = m
-		var n: MeshInstance3D = flying[w.n]
+			flying[w.n] = fx.shot(w.id, w.k)
+			flying[w.n].set_meta("last", 0.0)
+		var n: Node3D = flying[w.n]
 		n.position = Vector3(w.pos.x, 0.0 if w.id in ["wave", "sunwave"] else 1.25, w.pos.y)
 		n.rotation.y = Fight.yaw_to(w.dir)
-		match w.id:
-			"disk": n.rotation.y = mt * 22.0
-			"knives": n.rotation.x = -PI / 2
-			"wave", "sunwave":
-				n.scale = Vector3.ONE * (0.8 + w.t * 0.8)
-				n.material_override.albedo_color.a = clampf((0.95 - w.t) * 4.0, 0.0, 1.0)
-			"fire":
-				if fmod(w.t, 0.05) < dt:
-					embers.global_position = n.position
-					embers.restart()
+		for c in n.get_children():
+			if c.has_meta("spin"):
+				c.rotate_y(c.get_meta("spin") * dt)
+		if w.id in ["wave", "sunwave"]:
+			n.scale = Vector3.ONE * (0.75 + w.t * 0.7)
+		if w.t - n.get_meta("last") > (0.05 if w.id != "wave" else 0.075):
+			n.set_meta("last", w.t)
+			fx.trace(w.id, n.position, n.get_meta("was", n.position))
+			n.set_meta("was", n.position)
 	for k in flying.keys():
 		if not seen.has(k):
 			flying[k].queue_free()
@@ -944,6 +917,7 @@ func _on_ev(n: String, d: Dictionary) -> void:
 				play("fire", -14.0 if mine else -22.0, 1.9)
 			else:
 				a.swipe(d.dir, maxf(d.time, 0.06), 0.30 if h.cls != "great" else 0.42)
+				fx.later(maxf(d.time - 0.09, 0.0), func(): fx.cut(a.rig, h.yaw, d.dir, h.cls, d.parry))
 				play("swing%d" % randi_range(1, 2) if h.cls != "great" else "swing_big", -5.0 if mine else -13.0, randf_range(0.92, 1.12))
 		"dash":
 			if h.cls == "mage":
@@ -978,6 +952,8 @@ func _on_ev(n: String, d: Dictionary) -> void:
 		"riposte":
 			_poof(a.rig.position, h.k.col)
 			a.rig.rotation.y = h.yaw
+			fx.ghost(a.rig, Fx.VIOLET, 0.6)
+			fx.hit("riposte", a.rig, h.yaw, b.rig.position, 1.5)
 			a.cut("rtl", 0.06, 0.4, 24.0)
 			play("swing2", -2.0 if mine else -10.0, 1.2)
 			if mine:
@@ -991,6 +967,9 @@ func _on_ev(n: String, d: Dictionary) -> void:
 		"parry":
 			var c := _clash(a, b)
 			burst(c, 1.6 if d.perfect else 1.0, Color(1.0, 0.72, 0.42))
+			fx.clash(c, Fx.GOLD, 1.7 if d.perfect else 1.1)
+			if d.perfect and mine:
+				fx.dim(0.5, 0.25)
 			play("parry" if d.perfect else "clang%d" % randi_range(1, 3), 0.0 if mine else -8.0, randf_range(0.95, 1.05))
 			b.act("Hit_Chest", 0.42, 0.9, 0.0, 24.0)
 			b.rig.jolt(Vector3(7.0, 9.0 * signf(d.dir.x + 0.01), 0))
@@ -1010,6 +989,10 @@ func _on_ev(n: String, d: Dictionary) -> void:
 		"blocked":
 			var c: Vector3 = a.rig.b.shield.global_position if h.cls == "tank" and not d.has("aegis") else a.rig.position.lerp(b.rig.position, 0.35) + Vector3(0, 1.35, 0)
 			burst(c, 1.0, Color(1.0, 0.85, 0.55))
+			fx.clash(c, Fx.BLUE if h.cls == "tank" else Fx.ICE, 1.6)
+			fx.shock(a.rig.position, 2.4, Fx.BLUE if h.cls == "tank" else Fx.ICE, 0.5)
+			if h.cls == "tank":
+				fx.put("ball", "dome", Transform3D(Basis.from_scale(Vector3(1.25, 1.35, 1.25)), a.rig.position + Vector3(0, 1.05, 0)), Fx.BLUE, 0.5, Vector4(0.95, 0.9, 0, 0))
 			play("block", 0.0 if mine else -8.0, randf_range(0.92, 1.05))
 			a.rig.jolt(Vector3(5.0, 0, 0))
 			if h.vel.length() < 0.6 and h.cls == "tank":
@@ -1056,7 +1039,8 @@ func _on_ev(n: String, d: Dictionary) -> void:
 			if mine:
 				slow(0.35, 0.25)
 				shake = maxf(shake, 0.7)
-				_pop(ring, b.rig.position + Vector3(0, 1.35 * b.rig.scale.x, 0), 0.3, 3.6, 0.45, Color(1.0, 0.6, 0.3))
+				fx.shock(b.rig.position, 2.6, Fx.GOLD, 0.5)
+				fx.clash(b.rig.position + Vector3(0, 1.35 * b.rig.scale.x, 0), Fx.GOLD, 1.8)
 				buzz(60)
 				teach("open")
 		"ehit":
@@ -1076,14 +1060,15 @@ func _on_ev(n: String, d: Dictionary) -> void:
 				a.cut("down", 0.12, 0.5, 20.0)
 			play("charge", 0.0 if mine else -8.0, 1.4)
 			play("crit", 0.0 if mine else -8.0)
-			_pop(ring, a.rig.position + Vector3(0, 1.0, 0), 0.4, 9.0, 0.5, h.k.col)
-			create_tween().tween_property(arena.rune, "emission_energy_multiplier", 0.0, 2.6).from(6.0)
+			fx.finale(h.cls, a.rig, h.yaw, fight.alive().map(func(q): return Vector3(q.pos.x, 0, q.pos.y)))
 			if mine:
 				shake = 1.0
 		"skill":
 			_skill(d.id, h, a, Vector3(d.at.x, 0, d.at.y), mine)
+			fx.cast(d.id, a.rig, h.yaw, Vector3(d.at.x, 0, d.at.y))
 		"area":
 			_area(d.id, h, a, Vector3(d.at.x, 0, d.at.y), d.r, mine)
+			fx.hit(d.id, a.rig, h.yaw, Vector3(d.at.x, 0, d.at.y), d.r)
 		"healed":
 			motes.global_position = a.rig.position + Vector3(0, 0.9, 0)
 			motes.restart()
@@ -1148,6 +1133,8 @@ func _foe_hit(h: Fight.Hero, a: Actor, f: Fight.Foe, b: Actor, d: Dictionary) ->
 		col = h.k.col
 	play("crit" if crit else "hit%d" % randi_range(1, 2), -1.0 if mine else -10.0, randf_range(0.92, 1.1))
 	burst(at, 1.2 if crit else 0.75, col)
+	if crit and h:
+		fx.clash(at, {"tank": Fx.GOLD, "swift": Fx.VIOLET, "mage": Fx.ICE}.get(h.cls, Fx.FIRE), (1.7 if d.kind in ["disk", "knives", "wave"] else 1.0) * (1.0 if mine else 0.6))
 	var side := signf(d.dir.x + 0.01)
 	b.rig.jolt(Vector3(3.0, -5.0 * side, 2.5 * side) * (1.7 if crit else 1.0))
 	if mine:
@@ -1195,7 +1182,6 @@ func _skill(id: String, h: Fight.Hero, a: Actor, at: Vector3, mine: bool) -> voi
 		"meteor":
 			a.act("Spell_Simple_Enter", 0.95, 0.9, 0.0, 12.0, 0.4)
 			play("charge", db, 0.8)
-			_fall(at)
 		"shout":
 			a.act("Chest_Open", 0.85, 1.7, 0.0, 14.0, 0.2)
 			play("roar", db, 1.35)
@@ -1212,7 +1198,6 @@ func _skill(id: String, h: Fight.Hero, a: Actor, at: Vector3, mine: bool) -> voi
 		"rage":
 			a.act("Chest_Open", 0.6, 2.2, 0.0, 14.0, 0.3)
 			_light(a.rig.position + Vector3(0, 1.4, 0), Color(1.0, 0.3, 0.1), 10.0)
-			_pop(ring, a.rig.position + Vector3(0, 1.0, 0), 0.3, 3.0, 0.4, Color(1.0, 0.35, 0.12))
 			play("roar", db, 1.2)
 		"wall", "barrier":
 			a.cast(0.5, 1.2) if h.cls == "mage" else a.act("Shield_OneShot", 0.45, 1.3, 0.0, 18.0, 0.3)
@@ -1221,18 +1206,6 @@ func _skill(id: String, h: Fight.Hero, a: Actor, at: Vector3, mine: bool) -> voi
 		"heal":
 			a.cast(0.6, 0.9)
 			play("heal", db)
-
-func _fall(at: Vector3) -> void:
-	var m := MeshInstance3D.new()
-	var q := QuadMesh.new()
-	q.size = Vector2.ONE * 2.6
-	q.material = Arena.sprite_mat("glow", Color(1.0, 0.5, 0.15))
-	m.mesh = q
-	add_child(m)
-	m.position = at + Vector3(4.0, 13.0, -5.0)
-	var tw := create_tween()
-	tw.tween_property(m, "position", at + Vector3(0, 0.6, 0), 0.95).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_QUAD)
-	tw.tween_callback(m.queue_free)
 
 func _area(id: String, h: Fight.Hero, a: Actor, at: Vector3, r: float, mine: bool) -> void:
 	var db := 0.0 if mine else -10.0
@@ -1247,35 +1220,20 @@ func _area(id: String, h: Fight.Hero, a: Actor, at: Vector3, r: float, mine: boo
 			play("thunder", db - 6.0, 0.8)
 			play("block", db, 0.6)
 			_dust(at)
-			_pop(ring, at + Vector3(0, 0.5, 0), 0.4, r * 2.2, 0.4, Color(1.0, 0.7, 0.4))
 			_light(at + Vector3(0, 0.8, 0), Color(1.0, 0.6, 0.3), 8.0)
-		"shout":
-			_pop(ring, at + Vector3(0, 1.2, 0), 0.4, r * 2.0, 0.5, col)
 		"fire":
 			_boom(at, 0.9, mine)
 		"meteor":
 			_boom(at, 1.5, mine)
-			_pop(ring, at + Vector3(0, 0.6, 0), 0.5, 7.5, 0.5, Color(1.0, 0.5, 0.2))
 			play("break", db, 0.6)
 			shake = maxf(shake, 1.1 if mine else 0.5)
 		"bolt":
 			play("thunder", db)
-			_strike_bolt(at)
 			if mine:
 				shake = 0.9
 				buzz(110)
 		"ice":
 			play("break", db - 3.0, 1.6)
-			var m := MeshInstance3D.new()
-			m.mesh = ice_mesh
-			add_child(m)
-			m.position = at
-			m.scale = Vector3(1.25, 0.05, 1.25)
-			var tw := create_tween()
-			tw.tween_property(m, "scale", Vector3.ONE * 1.25, 0.12).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_BACK)
-			tw.tween_interval(2.2)
-			tw.tween_property(m, "scale", Vector3(1.25, 0.02, 1.25), 0.25)
-			tw.tween_callback(m.queue_free)
 			_light(at + Vector3(0, 1.3, 0), Color(0.5, 0.85, 1.0), 9.0)
 	if id == "cleave":
 		play("block", db - 5.0, 0.6)
@@ -1289,8 +1247,6 @@ func _area(id: String, h: Fight.Hero, a: Actor, at: Vector3, r: float, mine: boo
 func _boom(at: Vector3, s: float, mine: bool) -> void:
 	play("fire", 0.0 if mine else -9.0)
 	play("thunder", -10.0 if mine else -18.0, 1.6)
-	blaze.global_position = at + Vector3(0, 0.7, 0)
-	blaze.restart()
 	_light(at + Vector3(0, 1.4, 0), Color(1.0, 0.45, 0.12), 12.0 * s)
 	if mine:
 		shake = maxf(shake, 0.7 * s)
@@ -1417,56 +1373,12 @@ func _make_fx() -> void:
 	bolt = MeshInstance3D.new()
 	bolt.visible = false
 	add_child(bolt)
-	crescent = _crescent()
-	disc_mesh = _disc()
-	ice_mesh = _ice()
-	knife_mesh = _knife()
-
-func _dome() -> MeshInstance3D:
-	var dome := MeshInstance3D.new()
-	var sm := SphereMesh.new()
-	sm.radius = 1.05
-	sm.height = 2.1
-	dome.mesh = sm
-	var dm := ShaderMaterial.new()
-	dm.shader = load("res://shaders/dome.gdshader")
-	dome.material_override = dm
-	dome.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	dome.visible = false
-	add_child(dome)
-	return dome
 
 func _keep_mesh(k) -> ArrayMesh:
 	var n := Node3D.new()
 	var m: ArrayMesh = k.commit(n).mesh
 	n.free()
 	return m
-
-func _disc() -> ArrayMesh:
-	var k := Kit.new()
-	k.lathe(Armor.metal(Color(0.3, 0.45, 0.8), 0.7), Kit.T(), [Vector2(0.001, 0.06), Vector2(0.2, 0.04), Vector2(0.42, 0.0), Vector2(0.2, -0.03), Vector2(0.001, -0.04)], 24)
-	k.lathe(Armor.glow(Color(1.0, 0.8, 0.35), 3.0), Kit.T(), [Vector2(0.42, -0.02), Vector2(0.45, 0.0), Vector2(0.42, 0.02)], 24)
-	return _keep_mesh(k)
-
-func _ice() -> ArrayMesh:
-	var k := Kit.new()
-	var m := StandardMaterial3D.new()
-	m.albedo_color = Color(0.55, 0.85, 1.0, 0.72)
-	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	m.roughness = 0.08
-	m.metallic = 0.3
-	m.emission_enabled = true
-	m.emission = Color(0.12, 0.35, 0.6)
-	for i in 9:
-		var a := TAU * i / 9.0
-		var h := 0.7 + 0.55 * fmod(i * 0.618, 1.0)
-		k.lathe(m, Transform3D(Basis(Vector3(cos(a), 0, -sin(a)).normalized(), 0.35), Vector3(sin(a) * 0.62, -0.05, cos(a) * 0.62)), [Vector2(0.17, 0.0), Vector2(0.14, h * 0.6), Vector2(0.001, h)], 6)
-	return _keep_mesh(k)
-
-func _knife() -> ArrayMesh:
-	var k := Kit.new()
-	k.blade(Armor.glow(Color(0.85, 0.5, 1.0), 2.5), 0.0, 0.42, 0.07, 0.02, 0.2)
-	return _keep_mesh(k)
 
 func _glow_mat() -> StandardMaterial3D:
 	var m := Arena.sprite_mat("glow", Color.WHITE)
@@ -1483,25 +1395,6 @@ func _add_trail(r: Rig, col: Color) -> void:
 	mi.material_override = _glow_mat()
 	add_child(mi)
 	trails.append({"rig": r, "col": col, "node": mi, "pts": []})
-
-func _crescent() -> ArrayMesh:
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for lay in 3:
-		var prev := []
-		for i in 33:
-			var u := i / 32.0
-			var a := lerpf(-1.35, 1.35, u)
-			var w := sin(u * PI)
-			var d := Vector3(sin(a), 0.42 * sin(a), -cos(a))
-			var c := Vector3(0, 1.15, 0.75 + lay * 0.05)
-			var cur := [[c + d * (1.25 - lay * 0.03), Color(0.85, 1, 1, [1.0, 0.7, 0.35][lay] * w)], [c + d * (1.25 - [0.10, 0.34, 0.75][lay] * w) + Vector3(0, 0.35 * w * lay * 0.5, 0), Color(0.2, 0.8, 1, 0)]]
-			if i > 0:
-				for q in [prev[0], cur[0], cur[1], prev[0], cur[1], prev[1]]:
-					st.set_color(q[1])
-					st.add_vertex(q[0])
-			prev = cur
-	return st.commit()
 
 func _sprite(tex: String) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
@@ -1538,29 +1431,6 @@ func burst(at: Vector3, s: float, col: Color) -> void:
 	g.restart()
 	_light(at + Vector3(0, 0.1, 0.35), col, 4.5 * s)
 	_pop(star, at, 0.5 * s, 1.7 * s, 0.13, col)
-
-func _strike_bolt(at: Vector3) -> void:
-	var k := Kit.new()
-	var m := Armor.glow(Color(0.55, 0.75, 1.0), 14.0)
-	var end := at + Vector3(0, 1.9, 0)
-	var pts := []
-	for i in 15:
-		var u := i / 14.0
-		pts.append(end + Vector3(0, 11.0 * (1.0 - u), 0) + Vector3(randf_range(-1, 1), 0, randf_range(-1, 1)) * 0.55 * (1.0 - u) * float(i > 0) + Vector3(randf_range(-0.12, 0.12), 0, 0))
-	k.tube(m, pts, [0.05], 5)
-	for j in 4:
-		var s: Vector3 = pts[3 + j * 3]
-		var b := [s]
-		for i in 4:
-			b.append(b[-1] + Vector3(randf_range(-0.7, 0.7), -0.5, randf_range(-0.4, 0.4)))
-		k.tube(m, b, [0.022, 0.018, 0.012, 0.008, 0.002], 4)
-	var tmp := k.commit(bolt, false)
-	bolt.mesh = tmp.mesh
-	tmp.queue_free()
-	bolt.set_meta("t", 0.42)
-	bolt.visible = true
-	_light(end + Vector3(0, 0.6, 1.0), Color(0.6, 0.75, 1.0), 16.0)
-	burst(end, 1.8, Color(0.6, 0.8, 1.0))
 
 func _trail(_dt: float) -> void:
 	for q in trails:
