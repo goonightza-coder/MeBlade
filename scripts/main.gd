@@ -23,6 +23,7 @@ func _ready() -> void:
 	hud.main = self
 	ui.add_child(hud)
 	place.arrived.connect(_arrived)
+	me.burnt.connect(func(): eye.behind(me))
 	place.go("metro")
 
 func _arrived(at: Transform3D) -> void:

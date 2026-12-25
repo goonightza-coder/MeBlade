@@ -1,5 +1,7 @@
 extends Node3D
 ## Somebody on foot. A plain test figure for now; the people of MeBlade come in step 2.
+signal burnt
+const Place = preload("res://scripts/core/place.gd")
 const RUN := 6.0
 const WALK := 2.4
 const FALL := 22.0
@@ -55,6 +57,12 @@ func move(stick: Vector2, cam: float, dt: float, world: Node3D) -> void:
 		p.y = y
 		vel.y = 0.0
 	position = p
+	if on_floor and world.hurts(p): # lava: start again at the beginning of this floor
+		var t: Transform3D = Place.as_place(world.spawn_at(world.floor_of(p.y)))
+		world.focus(t.origin, Vector3.ZERO)
+		put(t.origin, t.basis.get_euler().y)
+		burnt.emit()
+		return
 	if k > 0.0:
 		yaw = lerp_angle(yaw, atan2(-want.x, -want.z), 1.0 - exp(-dt * 12.0))
 	body.rotation.y = yaw

@@ -57,6 +57,12 @@ jobs:
           timeout 600 ~/godot/godot --headless --fixed-fps 30 res://tools/walk.tscn 2>&1 | tee walk.log
           ! grep -E "SCRIPT ERROR|: false" walk.log
           grep -q "WALK bad=0" walk.log
+      - name: Travel through every map of the world
+        run: |
+          set -euo pipefail
+          timeout 600 ~/godot/godot --headless --fixed-fps 30 res://scripts/world/test/tour.tscn 2>&1 | tee tour.log
+          ! grep -E "SCRIPT ERROR|FAILED" tour.log
+          grep -q "TOUR GOOD" tour.log
       - name: Signing key
         env:
           KS: ${{ secrets.KEYSTORE_BASE64 }}

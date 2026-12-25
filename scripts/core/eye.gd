@@ -11,7 +11,7 @@ var _room := 1.0
 func _ready() -> void:
 	fov = 60.0
 	near = 0.08
-	far = 600.0
+	far = 1100.0 # the far city, the mountains and the northern lights stand that far away
 	current = true
 
 func behind(who: Node3D) -> void:

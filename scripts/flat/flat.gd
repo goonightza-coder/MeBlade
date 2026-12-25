@@ -1,9 +1,9 @@
 extends Node3D
 ## A flat test ground that answers to the same calls as the world of chat B (WORLD.md), so the game can be built and tested
 ## before the scenes are in. It has no class name on purpose: World belongs to scripts/world.
-signal map_ready
+signal map_ready(map_name: String)
 signal roots_cleared
-signal chest_opened(i: int, kind: int)
+signal chest_opened(map_name: String, i: int, kind: int)
 const DUNGEONS := ["station", "tale", "forest", "ice", "desert", "sea", "castle"]
 const NAMES := {"metro": "เมืองหลัก", "station": "สถานีร้าง", "tale": "เมืองเทพนิยาย", "forest": "ป่า", "ice": "ดินแดนน้ำแข็ง", "desert": "ทะเลทราย", "sea": "ใต้ทะเล", "castle": "ปราสาทจอมมาร", "throne": "บัลลังก์จอมมาร", "guild": "กิลด์", "forge": "โรงตีดาบ", "dojo": "สำนักดาบ", "vault": "ห้องลับ"}
 const HALF := 60.0 # the ground goes this far from the middle
@@ -82,7 +82,7 @@ func load_map(n: String) -> void:
 		_block(q[0], q[1], Color.from_hsv(hue, 0.12, 0.82))
 	for s in [-1.0, 1.0]:
 		_block(GATE + Vector3(3.2 * s, 0, 0), Vector3(1.2, 6, 1.2), Color(0.34, 0.30, 0.86))
-	map_ready.emit.call_deferred()
+	map_ready.emit.call_deferred(n)
 
 func _mesh(m: Mesh, at: Vector3) -> void:
 	var n := MeshInstance3D.new()
@@ -192,7 +192,7 @@ func open_chest(i: int) -> int:
 	var k := "%s:%d" % [map_name, i]
 	if _chests.has(k): return -1
 	_chests[k] = true
-	chest_opened.emit(i, 0)
+	chest_opened.emit(map_name, i, 0)
 	return 0
 func warps() -> Array: return [{"pos": Vector3(6, 0, 20), "on": _warps.has(map_name)}]
 func near_warp(p: Vector3) -> int: return 0 if p.distance_to(Vector3(6, 0, 20)) < 2.0 else -1
