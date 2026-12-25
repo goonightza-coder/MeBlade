@@ -9,6 +9,171 @@ var rune: StandardMaterial3D
 var tall := [] # [node, place, radius]: turned to shadow only when they block the camera
 var fill := DirectionalLight3D.new()
 var _t := 0.0
+var amb := 0.62
+var place := -1
+var skies := {}
+var tints := [] # [material, colour in the temple]
+var deco := {} # place -> what stands there and nowhere else
+var flames := [] # [particles, coals]
+var dust: GPUParticles3D
+var wisp_c := []
+## sky, sun, fill, fog, stone and fire of the temple, the hall of ice and the forge
+const THEME := [
+	{"name": "วิหารเหนือเมฆ", "sun": [Color(1.0, 0.72, 0.45), 2.6], "fill": [Color(0.62, 0.72, 1.0), 1.7], "fog": [Color(0.95, 0.58, 0.42), 0.0035], "amb": 0.62, "stone": Color.WHITE, "floor": Color.WHITE, "rune": [Color(0.25, 0.6, 1.0), 0.0], "fire": Color(1.0, 0.45, 0.12), "wisp": Color(1.0, 0.72, 0.58, 0.20), "dust": Color(1.0, 0.7, 0.4, 0.55)},
+	{"name": "โถงน้ำแข็งนิรันดร์", "sun": [Color(0.72, 0.86, 1.0), 2.3], "fill": [Color(0.86, 0.93, 1.0), 2.3], "fog": [Color(0.20, 0.38, 0.55), 0.008], "amb": 1.15, "stone": Color(0.62, 0.80, 1.0), "floor": Color(0.66, 0.84, 1.08), "rune": [Color(0.25, 0.75, 1.0), 1.1], "fire": Color(0.25, 0.65, 1.0), "wisp": Color(0.70, 0.88, 1.0, 0.22), "dust": Color(0.85, 0.95, 1.0, 0.7)},
+	{"name": "เตาหลอมลาวา", "sun": [Color(1.0, 0.60, 0.34), 3.0], "fill": [Color(1.0, 0.88, 0.80), 2.9], "fog": [Color(0.34, 0.12, 0.06), 0.009], "amb": 0.85, "stone": Color(0.42, 0.37, 0.37), "floor": Color(0.56, 0.49, 0.47), "rune": [Color(1.0, 0.30, 0.05), 2.2], "fire": Color(1.0, 0.36, 0.06), "wisp": Color(0.16, 0.07, 0.06, 0.34), "dust": Color(1.0, 0.38, 0.10, 0.9)},
+]
+
+## The same round floor in another part of the world.
+func theme(n: int) -> void:
+	if place == n:
+		return
+	place = n
+	var t: Dictionary = THEME[n]
+	if not skies.has(n):
+		var m := ShaderMaterial.new()
+		m.shader = load("res://shaders/sky_grade.gdshader")
+		m.set_shader_parameter("pan", load("res://assets/tex/sky.hdr"))
+		for q in ([["deep", Color(0.020, 0.075, 0.19)], ["cloud", Color(0.16, 0.30, 0.48)], ["sun", Color(0.55, 0.80, 1.0)], ["low", Color(0.28, 0.48, 0.70)], ["veil", Color(0.13, 0.33, 0.46)], ["aurora", 1.7]] if n == 1 else [["deep", Color(0.075, 0.030, 0.034)], ["cloud", Color(0.33, 0.145, 0.095)], ["sun", Color(1.0, 0.42, 0.14)], ["low", Color(1.0, 0.20, 0.020)], ["veil", Color(0.62, 0.23, 0.085)], ["lava", 1.0]]):
+			m.set_shader_parameter(q[0], q[1])
+		skies[n] = m
+	env.sky.sky_material = skies[n]
+	sun.light_color = t.sun[0]
+	sun.light_energy = t.sun[1]
+	fill.light_color = t.fill[0]
+	fill.light_energy = t.fill[1]
+	env.fog_light_color = t.fog[0]
+	env.fog_density = t.fog[1]
+	amb = t.amb
+	env.ambient_light_energy = amb
+	for q in tints:
+		q[0].albedo_color = q[1] * t.stone
+	rune.albedo_color = t.floor
+	rune.emission = t.rune[0]
+	rune.emission_energy_multiplier = t.rune[1]
+	for q in flames:
+		q[0].process_material.color = Color(t.fire, 0.8)
+		q[1].emission = t.fire
+	for l in fires:
+		l.light_color = t.fire.lightened(0.12)
+	dust.process_material.color = t.dust
+	for w in get_tree().get_nodes_in_group("wisp"):
+		w.mesh.material.albedo_color = t.wisp
+	if n > 0 and not deco.has(n):
+		deco[n] = _ice() if n == 1 else _forge()
+	for k in deco:
+		for d in deco[k]:
+			d.set_meta("off", k != n)
+			d.set_meta("hid", false)
+			d.visible = k == n
+
+## Crystals or basalt: six flat sides and a point.
+func _shard(st: SurfaceTool, xf: Transform3D, r: float, h: float) -> void:
+	var a := []
+	var b := []
+	var o := randf()
+	for i in 6:
+		var u := Vector3(cos(TAU * i / 6 + o), 0, sin(TAU * i / 6 + o))
+		a.append(xf * (u * r))
+		b.append(xf * (u * r * 0.82 + Vector3(0, h * (0.66 + 0.10 * sin(i * 2.4 + o * 9.0)), 0)))
+	var top := xf * Vector3(r * 0.2, h, 0)
+	var mid := xf * Vector3(0, h * 0.4, 0)
+	for i in 6:
+		var j := (i + 1) % 6
+		for q in [[a[i], a[j], b[j]], [a[i], b[j], b[i]], [b[i], b[j], top]]:
+			var nn: Vector3 = (q[2] - q[0]).cross(q[1] - q[0]).normalized()
+			if nn.dot((q[0] + q[1] + q[2]) / 3.0 - mid) < 0.0:
+				q = [q[0], q[2], q[1]]
+				nn = -nn
+			for v in q:
+				st.set_normal(nn)
+				st.set_uv(Vector2(v.x + v.z, v.y) * 0.4)
+				st.add_vertex(v)
+
+func _clump(m: Material, at: Vector3, n: int, r: float, h: float, wide: float) -> MeshInstance3D:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	st.set_material(m)
+	for i in n:
+		var a := i * 2.4 + randf()
+		var u := sqrt(float(i) / n)
+		var d := Vector3(cos(a), 0, sin(a)) * wide * u
+		var b := Basis(Vector3(sin(a), 0, -cos(a)).normalized(), -0.55 * u)
+		_shard(st, Transform3D(b, d), r * randf_range(0.7, 1.2) * (1.15 - 0.6 * u), h * randf_range(0.75, 1.15) * (1.15 - 0.75 * u))
+	var mi := MeshInstance3D.new()
+	mi.mesh = st.commit()
+	mi.position = at
+	add_child(mi)
+	return mi
+
+func _ring(m: Material, out: Array) -> void:
+	seed(5)
+	for i in 11: # beyond the edge, tall behind and low where the camera walks
+		var a := deg_to_rad(-150.0 + 30.0 * i + randf_range(-7, 7))
+		if absf(a) < 0.35:
+			continue
+		var r := randf_range(12.4, 15.0)
+		var c := _clump(m, Vector3(sin(a) * r, -3.2, -cos(a) * r), 7, 0.62, randf_range(5.5, 9.5), 1.7)
+		out.append(c)
+		tall.append([c, Vector2(c.position.x, c.position.z), 1.9])
+	for q in [[-42, 7.9], [42, 7.9], [-68, 8.0], [70, 8.0], [-97, 7.9], [97, 7.9], [-128, 8.0], [128, 8.0]]:
+		var a := deg_to_rad(q[0])
+		var c := _clump(m, Vector3(sin(a) * q[1], -0.1, -cos(a) * q[1]), 9, 0.17, randf_range(0.9, 1.7), 0.55)
+		out.append(c)
+		tall.append([c, Vector2(c.position.x, c.position.z), 0.7])
+
+func _fall(n: int, life: float, tex: String, size: float, col: Color, box: Vector3, at: Vector3, g: Vector3, add: bool) -> GPUParticles3D:
+	var f := particles(n, life, tex, col, size, false, add)
+	var pm: ParticleProcessMaterial = f.process_material
+	pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
+	pm.emission_box_extents = box
+	pm.gravity = g
+	pm.initial_velocity_min = 0.1
+	pm.initial_velocity_max = 0.7
+	pm.spread = 180.0
+	f.preprocess = life
+	f.position = at
+	f.visibility_aabb = AABB(Vector3(-12, -12, -12), Vector3(24, 24, 24))
+	add_child(f)
+	return f
+
+func _ice() -> Array:
+	var m := StandardMaterial3D.new()
+	m.albedo_color = Color(0.40, 0.66, 0.92)
+	m.metallic = 0.25
+	m.roughness = 0.12
+	m.emission_enabled = true
+	m.emission = Color(0.05, 0.22, 0.48)
+	m.emission_energy_multiplier = 0.55
+	m.rim_enabled = true
+	m.rim = 0.7
+	m.rim_tint = 0.2
+	var o := []
+	_ring(m, o)
+	o.append(_fall(170, 6.0, "glow", 0.055, Color(0.92, 0.97, 1.0, 0.9), Vector3(8, 1.0, 8), Vector3(0, 5.2, -1), Vector3(0.10, -0.32, 0.05), false))
+	return o
+
+func _forge() -> Array:
+	var m := stone(Color(0.115, 0.090, 0.088), 0.7)
+	m.roughness = 0.75
+	m.emission_enabled = true
+	m.emission = Color(0.55, 0.07, 0.01)
+	m.emission_energy_multiplier = 0.10
+	var o := []
+	_ring(m, o)
+	var p := MeshInstance3D.new()
+	var pm := PlaneMesh.new()
+	pm.size = Vector2(110, 110)
+	p.mesh = pm
+	var sm := ShaderMaterial.new()
+	sm.shader = load("res://shaders/lava.gdshader")
+	sm.set_shader_parameter("noise", load("res://assets/tex/fx_noise.png"))
+	p.material_override = sm
+	p.position.y = -3.4
+	add_child(p)
+	o.append(p)
+	o.append(_fall(90, 4.5, "glow", 0.06, Color(1.0, 0.36, 0.08, 1.0), Vector3(9, 0.4, 9), Vector3(0, 0.0, -1), Vector3(0.12, 0.42, 0.0), true))
+	return o
 
 static func stone(tint := Color.WHITE, uv := 0.5) -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
@@ -42,6 +207,7 @@ func _ready() -> void:
 	var pm := PanoramaSkyMaterial.new()
 	pm.panorama = load("res://assets/tex/sky.hdr")
 	sky.sky_material = pm
+	skies[0] = pm
 	sky.radiance_size = Sky.RADIANCE_SIZE_256
 	env = Environment.new()
 	env.background_mode = Environment.BG_SKY
@@ -116,6 +282,7 @@ func _floor() -> void:
 	add_child(mi)
 	var k := Kit.new()
 	var S := stone(Color(0.95, 0.9, 0.85), 0.45)
+	tints.append([S, S.albedo_color])
 	k.lathe(S, Transform3D.IDENTITY, [Vector2(9.0, 0.0), Vector2(9.08, -0.06), Vector2(9.1, -0.4), Vector2(9.9, -0.42), Vector2(9.95, -0.9), Vector2(10.8, -0.92), Vector2(10.9, -1.6), Vector2(10.2, -4.0), Vector2(8.0, -8.0)], 64)
 	# low broken wall round the edge
 	for i in 40:
@@ -136,6 +303,7 @@ func _floor() -> void:
 
 func _columns() -> void:
 	var S := stone(Color(1.0, 0.95, 0.88), 0.6)
+	tints.append([S, S.albedo_color])
 	var P := StandardMaterial3D.new()
 	P.albedo_color = Color(0.50, 0.46, 0.41)
 	P.roughness = 0.9
@@ -144,6 +312,7 @@ func _columns() -> void:
 	P.normal_scale = 0.7
 	P.uv1_scale = Vector3.ONE * 0.8
 	P.cull_mode = BaseMaterial3D.CULL_DISABLED
+	tints.append([P, P.albedo_color])
 	var k := Kit.new()
 	var hs := {-30: 6.4, 30: 3.1, -55: 2.0, 55: 6.4, -82: 6.4, 82: 6.4, -112: 1.2, 112: 4.4, -145: 6.4, 145: 6.4}
 	for deg in hs:
@@ -165,6 +334,7 @@ func _columns() -> void:
 
 func _gate() -> void:
 	var S := stone(Color(0.95, 0.88, 0.82), 0.42)
+	tints.append([S, S.albedo_color])
 	var k := Kit.new()
 	var z := -10.6
 	for i in 5:
@@ -188,6 +358,7 @@ func _gate() -> void:
 	St.albedo_color = Color(0.40, 0.37, 0.34)
 	St.roughness = 0.95
 	St.cull_mode = BaseMaterial3D.CULL_DISABLED
+	tints.append([St, St.albedo_color])
 	for s in [-1.0, 1.0]:
 		var r = Armor.hero()
 		Armor.statue(r, St)
@@ -217,7 +388,8 @@ func _brazier(p: Vector3) -> void:
 		var a := TAU * i / 3
 		k.tube(I, [Vector3(cos(a) * 0.36, 0, sin(a) * 0.36), Vector3(cos(a) * 0.10, 0.55, sin(a) * 0.10), Vector3(cos(a) * 0.27, 1.12, sin(a) * 0.27)], [0.025], 6)
 	k.lathe(I, Kit.T(0, 1.05, 0), [Vector2(0.05, 0.0), Vector2(0.27, 0.10), Vector2(0.36, 0.27), Vector2(0.39, 0.28)], 20)
-	k.lathe(Armor.glow(Color(1.0, 0.35, 0.06), 3.5), Kit.T(0, 1.25, 0), [Vector2(0.33, 0.0), Vector2(0.15, 0.05), Vector2(0.001, 0.07)], 12)
+	var coal = Armor.glow(Color(1.0, 0.35, 0.06), 3.5)
+	k.lathe(coal, Kit.T(0, 1.25, 0), [Vector2(0.33, 0.0), Vector2(0.15, 0.05), Vector2(0.001, 0.07)], 12)
 	var m := k.commit(self)
 	m.position = p
 	var f := particles(26, 0.8, "puff", Color(1.0, 0.45, 0.12, 0.8), 0.55)
@@ -231,6 +403,7 @@ func _brazier(p: Vector3) -> void:
 	pm.gravity = Vector3(0, 0.8, 0)
 	f.position = p + Vector3(0, 1.35, 0)
 	add_child(f)
+	flames.append([f, coal])
 	var l := OmniLight3D.new()
 	l.light_color = Color(1.0, 0.5, 0.2)
 	l.omni_range = 6.5
@@ -281,6 +454,7 @@ func _dust() -> void:
 	pm.spread = 180.0
 	f.preprocess = 8.0
 	f.position = Vector3(0, 2, -1.5)
+	dust = f
 	f.visibility_aabb = AABB(Vector3(-8, -4, -8), Vector3(16, 9, 16))
 	add_child(f)
 	# drifting cloud wisps past the edge
@@ -305,7 +479,7 @@ func clear_view(eye: Vector3, who: Vector3) -> void:
 		var hide: bool = c.distance_to(q[1]) < q[2] or a.distance_to(q[1]) < q[2] + 1.3
 		if q[0].get_meta("hid", false) != hide:
 			q[0].set_meta("hid", hide)
-			q[0].visible = not hide
+			q[0].visible = not hide and not q[0].get_meta("off", false)
 	fill.look_at_from_position(Vector3(eye.x, eye.y + 2.0, eye.z), who)
 
 func _process(dt: float) -> void:

@@ -14,6 +14,7 @@ func _ready() -> void:
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(g.save_path))
 	for k in ["move", "parry", "red", "open", "super", "skill", "block", "take"]: g.sv.seen[k] = true
 	add_child(g)
+	if arg.has("foe"): await foe(); get_tree().quit(); return
 	for c in arg.get("cls", "tank,swift,mage,great").split(","):
 		for sl in ["weapon", "outfit", "shield"]:
 			if g.sv.worn[c][sl] != "": g.sv.worn[c][sl] = g.sv.worn[c][sl].trim_suffix("c") + "r"
@@ -55,3 +56,20 @@ func _ready() -> void:
 				await RenderingServer.frame_post_draw
 				get_viewport().get_texture().get_image().save_jpg("%s_%s_%s_%02d.jpg" % [arg.shots, c, id, n], 0.93)
 	get_tree().quit()
+
+## --foe=king --atk=slam,rtl --stage=5 --at=10,20,30: one foe does its things in its own scene
+func foe() -> void:
+	g.sv.cls = arg.get("cls", "tank"); g.sv.lvl = 10; g.sv.foe = 99; g.sv.stage = int(arg.get("stage", "1"))
+	g.drill = {"foe": arg.foe, "n": int(arg.get("n", "1")), "calm": true, "free": true}
+	for a in arg.get("atk", "slam").split(","):
+		g.start_stage()
+		var f: Fight = g.fight; f.me.pos = Vector2(0, 2.6); f.foes[0].pos = Vector2(0.3, -0.2) if a != "cast" and a != "fan" else Vector2(0.3, -2.6); f.foes[0].yaw = PI; g.hud.visible = arg.has("hud"); g.cam_p = Vector3(0, 3.2, 6.2)
+		await frames(16)
+		if a == "roar": f._roar(f.foes[0])
+		elif a == "fall": f.rule.dummy = false; f._damage(f.me, f.foes[0], 1e9, "super")
+		else: f._start_combo(f.foes[0], [a])
+		var n := 0
+		for t in arg.get("at", "14,34,38").split(","):
+			await frames(int(t) - n); n = int(t)
+			await RenderingServer.frame_post_draw
+			get_viewport().get_texture().get_image().save_jpg("%s_%s_%s_%02d.jpg" % [arg.shots, arg.foe, a, n], 0.93)

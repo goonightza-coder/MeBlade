@@ -68,8 +68,9 @@ func run() -> void:
 	await frames(12); await shot("menu")
 	for pg in (["help", "settings"] if not arg.has("quick") else []):
 		tap(pg); await frames(3); await shot(pg)
-		if pg == "settings": tap("credits"); await frames(3)
+		if pg == "settings": tap("credits"); await frames(3); tap("back"); await frames(2)
 		tap("back"); await frames(2)
+	if arg.has("pages"): await pages()
 	if arg.has("gear"):
 		tap("gear"); await frames(30)
 		for c in (R.ORDER if arg.gear == "1" else [arg.gear]):
@@ -110,7 +111,7 @@ func run() -> void:
 		if cls == "swift": f._start_combo(f.foes[0], ["down"]); f.foes[0].tgt = f.me
 		await frames(27); await shot("held"); touch(spot("block"), false, 4)
 		await frames(5); await shot("let_go"); await frames(4); await shot("after"); get_tree().quit(); return
-	if arg.has("weak"): for q in f.foes: q.hp = 20.0
+	if arg.has("weak") or arg.has("revive"): for q in f.foes: q.hp = 20.0
 	var fr := 0
 	var held := false
 	var cost := 0.0
@@ -129,7 +130,7 @@ func run() -> void:
 		var t = f.target(); var me: Fight.Hero = f.me
 		if t == null: continue
 		var to: Vector2 = t.pos - me.pos
-		if arg.has("lose") and fr > 60: walk(to if to.length() > 1.8 else Vector2.ZERO); continue
+		if (arg.has("lose") or (arg.has("revive") and g.lives == 0)) and fr > 60: walk(to if to.length() > 1.8 else Vector2.ZERO); continue
 		var far := 5.0 if me.cls == "mage" else 1.9
 		var hot: Fight.Foe = null
 		for q in f.foes:
@@ -163,11 +164,67 @@ func run() -> void:
 			else:
 				for s in me.skills:
 					if f.ready_skill(s) and (R.SKILL[s].what != "around" or to.length() < 2.6): tap(s); break
-	print("END mode=", g.mode, " cls=", f.me.cls, " frames=", fr, " t=", int(f.stat.time), " hp=", int(f.me.hp), " foes left=", f.alive().size(), " stat=", f.stat, "\nFOUND ", g.result.get("find", "-"), "\nCPU ms per frame ", snappedf(1000.0 * cost / maxi(fr, 1), 0.01), " worst ", snappedf(1000.0 * worst, 0.1), "\nEVENTS ", log)
+	if arg.has("revive") and g.mode == g.M.LOSE:
+		await frames(90); await shot("lost"); var had: int = g.sv.gold; tap("revive"); await frames(3)
+		must("revive", g.mode == g.M.FIGHT and g.sv.gold < had and f.me.alive()); await shot("revived")
+		for q in f.alive(): q.hp = 1.0
+		while g.mode == g.M.FIGHT and fr < 9000:
+			fr += 1; f.me.super_m = 100.0; tap("super"); await frames(4)
+	print("END mode=", g.mode, " gold=", g.sv.gold, " cls=", f.me.cls, " frames=", fr, " t=", int(f.stat.time), " hp=", int(f.me.hp), " foes left=", f.alive().size(), " stat=", f.stat, "\nFOUND ", g.result.get("find", "-"), "\nCPU ms per frame ", snappedf(1000.0 * cost / maxi(fr, 1), 0.01), " worst ", snappedf(1000.0 * worst, 0.1), "\nEVENTS ", log)
 	await frames(14); await shot("end1"); await frames(60); await shot("result"); await frames(50); await shot("result2")
 	if arg.has("fresh"):
 		tap("team"); await frames(10); print("BACK TO TEAM ", g.hud.page == "team" and g.mode == g.M.MENU)
 		tap("go"); await frames(20); print("SECOND ", g.mode == g.M.INTRO, " foes=", g.foes.size())
 	get_tree().quit()
+func must(s: String, ok: bool) -> void:
+	if not ok: print("PAGE WRONG ", s)
+func pages() -> void: ## everything that gold can do, the training ground, the admin page and the save code
+	var sv: Dictionary = g.sv
+	must("start gold", sv.gold == G.START_GOLD)
+	tap("shop"); await frames(6); await shot("shop")
+	for t in ["swift", "mage", "great", "all", "tank"]:
+		tap("sh_" + t); await frames(3)
+		var id: String = g.hud.more.goods()[-1]; var had: int = sv.gold
+		tap("si_" + id); await frames(3); await shot("shop_" + t); tap("buy"); await frames(3)
+		must("buy " + id, sv.own.has(id) and sv.gold == had - G.price(id))
+	tap("wear_shop"); await frames(3); must("wear from shop", "tank_o_l" in G.worn_list(sv.worn.tank))
+	var lv: int = sv.lvl; tap("buy_lvl"); await frames(2); must("buy level", sv.lvl == lv + 1)
+	tap("buy_all"); await frames(3); must("buy all", sv.own.size() == G.ITEM.size()); await shot("shop_full")
+	var tab := "tank"
+	tap("back"); await frames(3); tap("forge"); await frames(4)
+	tap("sh_" + tab); await frames(2); tap("si_tank_w_l"); await frames(3); await shot("forge")
+	for i in 3:
+		var had: int = sv.gold; tap("forge_go"); await frames(6); await shot("forge_blow%d" % i); await frames(60)
+		must("forge pays", sv.gold < had)
+	must("forge rises", sv.own.tank_w_l == 3)
+	tap("forge_safe"); await frames(2); tap("forge_run"); var n0 := 0
+	while sv.own.tank_w_l < 10 and n0 < 6000: await frames(1); n0 += 1
+	await frames(16); await shot("forge_top"); await frames(40); must("forge to the top %d" % sv.own.tank_w_l, sv.own.tank_w_l == 10 and not g.forge_on)
+	print("TO +10 with ", sv.tally.forge, " blows, gold left ", sv.gold)
+	tap("back"); await frames(3); tap("goals"); await frames(4); await shot("goals")
+	var had: int = sv.gold; tap("goal_d_forge"); await frames(2); must("claim", sv.gold == had + 20000 and not g.hud.btn.has("goal_d_forge"))
+	tap("goal_l_best"); await frames(2); tap("back"); await frames(2)
+	tap("settings"); await frames(2); var c: String = g.code(); var lv2: int = sv.lvl
+	sv.lvl = 1; sv.own.erase("neck6"); must("save code", g.take_code(c + "\n") and sv.lvl == lv2 and sv.own.has("neck6")); must("bad code", not g.take_code(c.left(-9) + "00-abcdef") and not g.take_code("hello")); print("CODE LENGTH ", c.length())
+	tap("admin"); await frames(3); await shot("admin")
+	for k in ["gold2", "lv+10", "st+5", "max", "god", "one", "cd", "sup", "foe_hp", "foe_dmg", "speed", "luck", "drop"]: tap("ad_" + k); await frames(2)
+	must("admin", sv.foe >= 6 and sv.own.ring1 == 10 and g.cheat("god") and g.cheat("luck") == 30); await shot("admin_on")
+	tap("ad_plain"); await frames(2); must("plain", sv.own.ring1 == 0); tap("ad_max"); await frames(2)
+	tap("ad_off"); await frames(2); must("off", not g.cheat("god")); tap("ad_st-1"); await frames(2)
+	tap("back"); await frames(2); must("back to settings", g.hud.page == "settings"); tap("back"); await frames(2)
+	tap("gear"); await frames(40); tap("gi_tank_w_r"); await frames(8); await shot("compare"); tap("gi_tank_w_l"); await frames(20); await shot("shine"); tap("forge"); await frames(3); must("gear to forge", g.hud.page == "forge" and g.hud.s_item == "tank_w_l")
+	tap("back"); await frames(2); must("forge back to gear", g.hud.page == "gear"); tap("back"); await frames(2)
+	tap("drill"); await frames(10); must("drill", g.mode == g.M.FIGHT and not g.drill.is_empty())
+	for k in R.FOE.size() - 1:
+		await frames(12); await shot("drill_" + g.drill.foe); tap("dr_foe"); await frames(3)
+	tap("dr_n"); await frames(3); must("three dummies", g.foes.size() == 3); tap("dr_calm"); await frames(3)
+	for i in 5:
+		for s in g.fight.me.skills: tap(s); await frames(20)
+		tap("super"); await frames(30)
+	await shot("drill"); var f: Fight = g.fight; must("dummies stand", f.alive().size() == 3 and f.me.hp == f.me.hp_max)
+	g.pause(); await frames(2); tap("menu"); await frames(3); must("drill over", g.drill.is_empty() and g.mode == g.M.MENU)
+	tap("play"); await frames(3); tap("stage_dn"); await frames(2); var st: int = sv.stage; must("stage down", st == sv.foe - 1); tap("stage_up"); await frames(2); must("stage up", sv.stage == sv.foe)
+	if arg.has("stage"): sv.stage = int(arg.stage)
+	tap("back"); await frames(3)
 func later(a: String) -> void:
 	await frames({"wind": 20, "wind_red": 24, "strike": 5, "slash": 4, "parry": 3, "hurt": 3, "dash": 5, "missed": 2, "ehit": 1, "roar": 22, "broken": 16, "open": 9, "super": 5, "blocked": 2, "down": 30, "up": 16, "kill": 22, "take": 6, "release": 6, "riposte": 4, "guard": 14}.get(a, 5)); await shot(a)

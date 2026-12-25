@@ -113,4 +113,36 @@ func _init() -> void:
 	var fx = Fight.new(); fx.setup(1, 1, 1, ["tank"], 1, 3, worn); fx.begin(); fx._hurt(fx.me, fx.foes[0], 9999); check("cloud heart lifts the fallen once", fx.me.alive() and not fx.over); fx._hurt(fx.me, fx.foes[0], 9999); check("only once", fx.over)
 	var f = Fight.new(); f.setup(1, 1, 1, ["mage", "tank"], 2, 3); f.begin(); check("switch hero", f.take(1) and f.me.cls == "tank" and f.heroes[0].ai)
 	f._hurt(f.me, f.foes[0], 9999); check("fallen hero hands over", f.me.cls == "mage" and not f.over); run(f, 1230); check("fallen hero gets up", f.heroes[1].alive() or f.over)
+	# foes that came with 0.5, gold and the hammer
+	var kinds := {}
+	for st in range(1, 40):
+		for n in range(1, 6):
+			var sq := R.squad(st, n)
+			for k in sq: kinds[k] = true
+			if sq.size() != n or (R.boss(st) != R.FOE[sq[0]].has("boss")): check("squad %d %d" % [st, n], false)
+	check("every kind of foe turns up", kinds.size() == R.FOE.size())
+	for st in [5, 8, 10, 13, 15, 23]:
+		var o := play(["tank", "swift", "mage"], 4, 0.8, 1, st, st, worn, st); check("stage %d comes to an end" % st, o.r != "")
+	q = lab("swift", "slam", 2.0); until(q[0], q[1], 0.15); q[0].me.move = Vector2(0, 1); q[0].dash(); run(q[0], 40); check("dash out of the slam", "slam" in q[2] and not "hurt" in q[2])
+	q = lab("great", "cast", 5.0); run(q[0], 260); check("a spell hits who stands still", "hurt" in q[2])
+	q = lab("tank", "cast", 5.0); q[0].block(true); run(q[0], 260); check("the shield stops a spell", "blocked" in q[2] and not "hurt" in q[2])
+	q = lab("great", "cast", 5.0); while q[0].bolts.is_empty(): q[0].step(0.01)
+	while not q[0].bolts.is_empty() and q[0].bolts[0].pos.distance_to(q[0].me.pos) > 1.1: q[0].step(0.01)
+	q[0].slash(Vector2(1, 0)); run(q[0], 60); check("a blade turns a spell away", "deflect" in q[2] and not "hurt" in q[2])
+	f = Fight.new(); f.rule = {"god": true, "one": true, "sup": true, "cd": true}; f.setup(1, 20, 2, ["tank"], 5, 4); f.begin(); f._hurt(f.me, f.foes[0], 9999); check("god mode", f.me.hp == f.me.hp_max); f._damage(f.me, f.foes[0], 1.0, "slash"); check("one blow is enough", not f.foes[0].alive())
+	f = Fight.new(); f.rule = {"dummy": true, "calm": true, "squad": ["king"]}; f.setup(1, 5, 1, ["tank"], 1, 4); f.begin(); f._damage(f.me, f.foes[0], 1e9, "slash"); run(f, 200); check("the dummy never falls", f.foes[0].alive() and not f.over and f.me.hp == f.me.hp_max)
+	f = Fight.new(); f.setup(1, 1, 1, ["tank", "mage"], 1, 4); f.begin()
+	for h in f.heroes.duplicate(): f._hurt(h, f.foes[0], 9999)
+	var lost: bool = f.over; f.revive(); run(f, 30); check("gold lifts the whole team", lost and not f.over and f.standing().size() == 2)
+	var tries := 0; var tops := 0
+	for i in 300:
+		var one := {"ring1": 0}; var fails := 0
+		while one.ring1 < G.MAX_UP:
+			tries += 1
+			if G.forge(rg, one, "ring1", true, 0, fails * 10): fails = 0
+			else: fails += 1
+		tops += 1
+	check("the hammer reaches +10 in %.1f blows" % (tries / 300.0), tops == 300 and tries / 300.0 < 25.0)
+	var low := {"ring1": 6}; while low.ring1 == 6: G.forge(rg, low, "ring1", false, -100, 0)
+	check("a miss at +6 costs one", low.ring1 == 5)
 	quit()

@@ -5,6 +5,7 @@ const Kit = preload("res://scripts/kit.gd")
 const Armor = preload("res://scripts/armor.gd")
 const Figs = preload("res://scripts/figs.gd")
 const Gear = preload("res://scripts/gear.gd")
+const Goals = preload("res://scripts/goals.gd")
 const Fx = preload("res://scripts/fx.gd")
 const Actor = preload("res://scripts/actor.gd")
 const Arena = preload("res://scripts/arena.gd")
@@ -25,13 +26,21 @@ var marks: Array[MeshInstance3D] = []
 var fx := Fx.new()
 var gather: MeshInstance3D # light that grows on the weapon while strength is gathered
 var key := OmniLight3D.new() # lights the line-up and the equipment page from the front
+var fresh_save := {}
 var turn := 0.0 # how the player turned the figure on the equipment page
 var trial := "" # item tried on but not yet worn
 var ghost: StandardMaterial3D
 var odd := false
 var hud: Hud
 var cam := Camera3D.new()
-var sv := {"lvl": 1, "xp": 0, "foe": 1, "gen": 1, "wins": 0, "diff": 1, "cls": "tank", "mates": [], "crowd": 2, "arrow": true, "sound": true, "music": true, "vib": true, "hq": true, "seen": {}, "own": {}, "worn": {}, "kit": {}, "fresh": []}
+var sv := {"lvl": 1, "xp": 0, "foe": 1, "gen": 1, "wins": 0, "diff": 1, "cls": "tank", "mates": [], "crowd": 2, "arrow": true, "sound": true, "music": true, "vib": true, "hq": true, "seen": {}, "own": {}, "worn": {}, "kit": {}, "fresh": [],
+	"gold": Gear.START_GOLD, "stage": 0, "bad": {}, "safe": false, "tally": {}, "day": {}, "prize": {}, "left": false, "bsize": 1, "fxl": true, "cheat": {}}
+## the admin page: values that are not in here are ordinary
+const CHEAT := {"god": [false, true], "one": [false, true], "cd": [false, true], "sup": [false, true], "speed": [1.0, 1.5, 2.0, 0.5], "foe_hp": [1.0, 2.0, 4.0, 0.25, 0.5], "foe_dmg": [1.0, 2.0, 0.0, 0.5], "luck": [0, 30, 100], "drop": [0, 1, 2]}
+var drill := {} # the training ground: {foe, n, calm, free}; empty in a real fight
+var lives := 0 # times stood up again in this stage
+var forging := {} # the blow that is on its way: {t, ok, was, now, id}
+var forge_on := false # hammers on until told to stop
 var save_path := "user://save.cfg"
 var mt := 0.0 # real seconds in this mode
 var shake := 0.0
@@ -66,10 +75,12 @@ var flying := {} # shot number -> node
 var music := AudioStreamPlayer.new()
 var wind := AudioStreamPlayer.new()
 var snd := {}
+var songs := {}
 var voices: Array[AudioStreamPlayer] = []
 var vi := 0
 
 func _ready() -> void:
+	fresh_save = sv.duplicate(true)
 	load_save()
 	arena = Arena.new()
 	add_child(arena)
@@ -115,6 +126,17 @@ func _ready() -> void:
 	hud.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	apply_settings()
 	to_menu()
+	_prepare()
+
+## Draws one of everything behind a dark screen, so the phone has it ready before the first fight.
+func _prepare() -> void:
+	hud.wait_t = 1.0
+	await get_tree().process_frame
+	await get_tree().process_frame
+	fx.warm()
+	if fight == null:
+		for k in R.ORDER:
+			show[k].rig.visible = true
 
 func _figure(kind: String, n: int) -> Rig:
 	if not pool.has(kind):
@@ -123,7 +145,7 @@ func _figure(kind: String, n: int) -> Rig:
 		var r: Rig = Figs.make(kind, look(kind))
 		add_child(r)
 		pool[kind].append(r)
-		_add_trail(r, {"guard": Color(1.0, 0.45, 0.16), "frost": Color(0.35, 0.65, 1.0), "tank": Color(1.0, 0.8, 0.45)}.get(kind, R.CLASS.get(kind, {"col": Color.WHITE}).col))
+		_add_trail(r, Color(1.0, 0.8, 0.45) if kind == "tank" else (R.CLASS.get(kind, R.FOE.get(kind))).col.lightened(0.12))
 	return pool[kind][n]
 
 # ---------------------------------------------------------------- save and settings
@@ -132,7 +154,12 @@ func load_save() -> void:
 	if c.load(save_path) == OK:
 		for k in sv:
 			sv[k] = c.get_value("s", k, sv[k])
-	# a new player, or one coming from an older version
+	_mend()
+
+## Fills in what a new player, or a save from an older version, does not have yet.
+func _mend() -> void:
+	if sv.stage < 1 or sv.stage > sv.foe:
+		sv.stage = sv.foe
 	for id in Gear.start():
 		if not sv.own.has(id):
 			sv.own[id] = 0
@@ -151,6 +178,12 @@ func dress(kind: String) -> void:
 	if trial != "" and hud and hud.page == "gear" and hud.g_cls == kind and Gear.ITEM[trial][0] in ["weapon", "outfit", "shield"]:
 		o[Gear.ITEM[trial][0]] = Gear.tier(trial)
 	Figs.dress(pool[kind][0], o)
+	for q in [["weapon", "held"], ["shield", "guard"]]:
+		var id: String = sv.worn[kind].get(q[0], "")
+		if trial != "" and hud and hud.page == "gear" and hud.g_cls == kind and Gear.ITEM[trial][0] == q[0]:
+			id = trial
+		var s: Array = Gear.shine(sv.own.get(id, 0))
+		Figs.shine(pool[kind][0], q[1], s[0], s[1] * (1.0 if q[1] == "held" else 0.30))
 
 func wear(kind: String, id: String) -> void:
 	var w: Dictionary = sv.worn[kind]
@@ -173,12 +206,63 @@ func store() -> void:
 		c.set_value("s", k, sv[k])
 	c.save(save_path)
 
+func cheat(k: String):
+	return sv.cheat.get(k, CHEAT[k][0])
+
+func pay(n: int) -> bool:
+	if sv.gold < n:
+		hud.toast("เงินไม่พอ ขาดอีก %s" % Gear.money(n - sv.gold))
+		play("forge_bad", -8.0, 1.4)
+		return false
+	sv.gold -= n
+	return true
+
+func count(k: String, n := 1) -> void:
+	if drill.is_empty():
+		Goals.add(sv, k, n)
+
+## The whole save as text, to keep somewhere or to move to another phone.
+func code() -> String:
+	var b := var_to_bytes(sv)
+	var z := b.compress(FileAccess.COMPRESSION_DEFLATE)
+	return "MEBLADE1-%d-%s-%s" % [b.size(), Marshalls.raw_to_base64(z), str(b.size() * 31 + hash(z)).md5_text().left(6)]
+
+func take_code(s: String) -> bool:
+	var q := s.strip_edges().replace("\n", "").replace(" ", "").split("-")
+	if q.size() != 4 or q[0] != "MEBLADE1" or not q[1].is_valid_int() or int(q[1]) < 16 or int(q[1]) > 1000000:
+		return false
+	var z := Marshalls.base64_to_raw(q[2])
+	if z.is_empty() or str(int(q[1]) * 31 + hash(z)).md5_text().left(6) != q[3]:
+		return false
+	var v = bytes_to_var(z.decompress(int(q[1]), FileAccess.COMPRESSION_DEFLATE))
+	if not v is Dictionary:
+		return false
+	for k in sv:
+		if v.has(k) and typeof(v[k]) == typeof(sv[k]):
+			sv[k] = v[k]
+	for id in sv.own.keys():
+		if not Gear.ITEM.has(id):
+			sv.own.erase(id)
+		else:
+			sv.own[id] = clampi(sv.own[id], 0, Gear.MAX_UP)
+	sv.lvl = clampi(sv.lvl, 1, 999)
+	sv.foe = clampi(sv.foe, 1, 9999)
+	for k in R.ORDER:
+		if not Gear.worn_list(sv.worn.get(k, {})).all(func(i): return sv.own.has(i)):
+			sv.worn.erase(k)
+	sv.mates = sv.mates.filter(func(c): return c in R.ORDER)
+	if not sv.cls in R.ORDER:
+		sv.cls = "tank"
+	_mend()
+	return true
+
 func apply_settings() -> void:
 	AudioServer.set_bus_mute(0, false)
 	music.volume_db = -11.0 if sv.music else -80.0
 	wind.volume_db = -20.0 if sv.sound else -80.0
 	get_viewport().scaling_3d_scale = 0.9 if sv.hq else 0.62
 	get_viewport().mesh_lod_threshold = (1.0 if fight == null else (1.6 if men.size() + foes.size() < 5 else 2.4)) if sv.hq else 4.0
+	fx.lite = not sv.fxl
 	arena.sun.shadow_enabled = true
 	arena.env.glow_enabled = true
 
@@ -214,8 +298,7 @@ func _clear() -> void:
 	flying.clear()
 	men.clear()
 	foes.clear()
-	arena.rune.emission_energy_multiplier = 0.0
-	arena.env.ambient_light_energy = 0.62
+	arena.env.ambient_light_energy = arena.amb
 	lesson = ""
 	stop_t = 0.0
 	slow_t = 0.0
@@ -223,7 +306,11 @@ func _clear() -> void:
 func to_menu() -> void:
 	_clear()
 	fight = null
+	drill = {}
 	trial = ""
+	arena.theme(0)
+	fx.base = []
+	tune("menu")
 	for k in show:
 		show[k].reset()
 		if k in R.ORDER:
@@ -244,8 +331,20 @@ func start_stage() -> void:
 	for c in team:
 		kit[c] = {"skills": sv.kit[c], "gear": Gear.total(sv.worn[c], sv.own)}
 		dress(c)
-	fight.setup(sv.lvl, sv.foe, sv.diff, team, sv.crowd, 0, kit)
+	if drill.is_empty():
+		for k in ["god", "one", "cd", "sup", "foe_hp", "foe_dmg"]:
+			fight.rule[k] = cheat(k)
+	else:
+		var squad := []
+		for i in drill.n:
+			squad.append(drill.foe)
+		fight.rule = {"god": true, "dummy": true, "calm": drill.calm, "cd": drill.free, "sup": drill.free, "squad": squad, "foe_hp": 6.0}
+	lives = 0
+	fight.setup(sv.lvl, sv.stage, sv.diff, team, sv.crowd, 0, kit)
 	fight.rng.randomize()
+	arena.theme(R.place(sv.stage))
+	fx.base = []
+	tune("boss" if R.boss(sv.stage) and drill.is_empty() else "music")
 	fight.ev.connect(_on_ev)
 	result = {}
 	walked = 0.0
@@ -265,8 +364,34 @@ func start_stage() -> void:
 	apply_settings()
 	cam_yaw = 0.0
 	hud.fresh()
+	if not drill.is_empty():
+		set_mode(M.FIGHT)
+		fight.begin()
+		return
 	set_mode(M.INTRO)
-	play("roar", -4.0, 0.9)
+	play("roar", -4.0, 0.9 if not R.boss(sv.stage) else 0.65)
+
+## Gets the player and the companions back on their feet for gold.
+func revive() -> void:
+	var n := revive_cost()
+	if mode != M.LOSE or not pay(n):
+		return
+	lives += 1
+	sv.gen = maxi(1, sv.gen - 1)
+	result = {}
+	fight.revive()
+	for i in men.size():
+		if men[i].dead:
+			men[i].rise()
+		_poof(men[i].rig.position, Color(1.0, 0.8, 0.4))
+		fx.beam(men[i].rig.position, 0.9, 5.0, Fx.GOLD, 0.9)
+	play("heal", 0.0)
+	play("win", -8.0, 1.3)
+	set_mode(M.FIGHT)
+	hud.fresh()
+
+func revive_cost() -> int:
+	return (3000 + 1000 * (fight.stage if fight else 1)) * int(pow(2, lives))
 
 func pause() -> void:
 	if mode == M.FIGHT:
@@ -285,6 +410,7 @@ func _notification(w: int) -> void:
 			resume()
 		elif mode == M.MENU:
 			if hud.page == "":
+				store()
 				get_tree().quit()
 			press("back")
 		elif mode != M.INTRO:
@@ -335,6 +461,8 @@ func press(id: String) -> void:
 			k.append(i)
 		else:
 			hud.toast("พกได้ 4 สกิล แตะสกิลที่พกอยู่เพื่อเอาออกก่อน")
+	if _press_more(id):
+		return
 	match id:
 		"play", "team":
 			if mode != M.MENU:
@@ -373,6 +501,7 @@ func press(id: String) -> void:
 		"settings", "help", "credits":
 			hud.page = id
 		"back":
+			forge_on = false
 			_try("")
 			if hud.page == "gear":
 				for c in R.ORDER: # never leaves with fewer than four
@@ -380,17 +509,231 @@ func press(id: String) -> void:
 						if sv.kit[c].size() < 4 and not i in sv.kit[c]:
 							sv.kit[c].append(i)
 				hud.page = hud.g_back
+			elif hud.page in ["admin", "credits"]:
+				hud.page = "settings"
+			elif hud.page in ["shop", "forge"] and hud.p_back != "":
+				hud.page = hud.p_back
+				hud.p_back = ""
+				_try(trial)
 			else:
 				hud.page = ""
 		"diff":
 			sv.diff = (sv.diff + 1) % 3
-		"arrow", "sound", "music", "vib", "hq":
+		"arrow", "sound", "music", "vib", "hq", "left", "fxl":
 			sv[id] = not sv[id]
 		"replay":
 			sv.seen = {}
 			hud.toast("เปิดบทสอนใหม่แล้ว")
 	apply_settings()
 	store()
+
+## The pages that deal in gold, the training ground, the admin page. True when the tap was theirs.
+func _press_more(id: String) -> bool:
+	if id.begins_with("sh_"):
+		forge_on = false
+		hud.s_tab = id.trim_prefix("sh_")
+		hud.s_item = ""
+	elif id.begins_with("si_"):
+		forge_on = false
+		hud.s_item = id.trim_prefix("si_")
+		sv.fresh.erase(hud.s_item)
+	elif id.begins_with("goal_"):
+		var n := Goals.claim(sv, id[5], id.substr(7))
+		if n > 0:
+			sv.gold += n
+			hud.toast("ได้เงิน %s" % Gear.money(n))
+			play("coin", 0.0)
+	elif id.begins_with("dr_"):
+		match id:
+			"dr_foe": drill.foe = R.FOE.keys()[(R.FOE.keys().find(drill.foe) + 1) % R.FOE.size()]
+			"dr_n": drill.n = {1: 3, 3: 5, 5: 1}[drill.n]
+			"dr_calm": drill.calm = not drill.calm
+			"dr_free": drill.free = not drill.free
+		start_stage()
+	elif id.begins_with("ad_"):
+		_admin(id.trim_prefix("ad_"))
+	else:
+		match id:
+			"shop", "forge":
+				if mode != M.MENU:
+					to_menu()
+				hud.p_back = hud.page if hud.page in ["gear", "team"] else ""
+				hud.page = id
+				if hud.p_back == "gear": # brings along what was being looked at
+					hud.s_tab = hud.g_cls
+					var i: String = trial if trial != "" else str(sv.worn[hud.g_cls].get(hud.g_slot, "")) if hud.g_slot in ["weapon", "outfit", "shield", "neck"] else ""
+					hud.s_item = i
+					if i != "" and Gear.ITEM[i][1] == "":
+						hud.s_tab = "all"
+			"to_forge", "to_shop":
+				hud.page = id.trim_prefix("to_")
+			"goals", "admin":
+				hud.page = id
+			"buy", "buy_here":
+				var i: String = hud.s_item if id == "buy" else trial
+				if i != "" and not sv.own.has(i) and pay(Gear.price(i)):
+					sv.own[i] = 0
+					sv.fresh.erase(i)
+					play("coin", 0.0)
+					hud.toast("ซื้อ %s แล้ว" % Gear.ITEM[i][3])
+			"buy_all":
+				var L: Array = hud.missing()
+				var sum := 0
+				for i in L:
+					sum += Gear.price(i)
+				if not L.is_empty() and pay(sum):
+					for i in L:
+						sv.own[i] = 0
+					play("coin", 0.0, 0.9)
+					hud.toast("ซื้อครบ %d ชิ้นแล้ว" % L.size())
+			"buy_lvl":
+				if pay(Gear.level_cost(sv.lvl)):
+					sv.lvl += 1
+					play("forge_ok", -4.0, 1.2)
+					hud.toast("เลเวล %d แล้ว เลือดและพลังโจมตีสูงขึ้น" % sv.lvl)
+			"wear_shop":
+				var i: String = hud.s_item
+				var c: String = Gear.ITEM[i][1] if Gear.ITEM[i][1] != "" else sv.cls
+				if sv.own.has(i):
+					wear(c, i)
+					dress(c)
+					play("clang2", -9.0, 1.3)
+			"forge_go":
+				forge_on = false
+				_hammer()
+			"forge_run":
+				forge_on = not forge_on
+				if forge_on:
+					_hammer()
+			"forge_safe":
+				sv.safe = not sv.safe
+			"stage_dn": sv.stage = maxi(1, sv.stage - 1)
+			"stage_up": sv.stage = mini(sv.foe, sv.stage + 1)
+			"stage_dn5": sv.stage = maxi(1, sv.stage - 5)
+			"stage_up5": sv.stage = mini(sv.foe, sv.stage + 5)
+			"revive": revive()
+			"drill":
+				if mode != M.MENU:
+					to_menu()
+				hud.page = ""
+				drill = {"foe": "frost", "n": 1, "calm": true, "free": true}
+				start_stage()
+			"bsize": sv.bsize = (sv.bsize + 1) % 3
+			"copy":
+				DisplayServer.clipboard_set(code())
+				hud.toast("คัดลอกรหัสเซฟแล้ว นำไปวางเก็บไว้ที่อื่นได้เลย")
+			"paste":
+				var was := code()
+				if take_code(DisplayServer.clipboard_get()):
+					undo = was
+					for c in R.ORDER:
+						dress(c)
+					hud.toast("นำเซฟเข้าแล้ว")
+					play("win", -6.0, 1.3)
+				else:
+					hud.toast("ไม่พบรหัสเซฟในคลิปบอร์ด คัดลอกรหัสมาก่อน")
+			"unpaste":
+				if undo != "" and take_code(undo):
+					undo = ""
+					for c in R.ORDER:
+						dress(c)
+					hud.toast("กลับไปใช้เซฟเดิมแล้ว")
+			_:
+				return false
+	apply_settings()
+	store()
+	return true
+
+var undo := "" # the save as it was before another one was brought in
+var sure := 0.0 # wiping everything takes two taps
+
+func _admin(id: String) -> void:
+	match id:
+		"gold1": sv.gold += 1000000
+		"gold2": sv.gold += 100000000
+		"gold0": sv.gold = 0
+		"lv-1", "lv+1", "lv+10": sv.lvl = clampi(sv.lvl + int(id.trim_prefix("lv")), 1, 999)
+		"st-1", "st+1", "st+5":
+			sv.foe = clampi(sv.foe + int(id.trim_prefix("st")), 1, 9999)
+			sv.stage = sv.foe
+		"all":
+			for i in Gear.ITEM:
+				if not sv.own.has(i):
+					sv.own[i] = 0
+		"max":
+			for i in Gear.ITEM:
+				sv.own[i] = Gear.MAX_UP
+		"plain":
+			for i in sv.own:
+				sv.own[i] = 0
+			sv.bad = {}
+		"goals":
+			sv.day = {}
+			sv.prize = {}
+			sv.tally = {}
+		"off":
+			sv.cheat = {}
+		"wipe":
+			if Time.get_ticks_msec() - sure > 4000.0:
+				sure = Time.get_ticks_msec()
+				hud.toast("แตะอีกครั้งเพื่อล้างเซฟทั้งหมด")
+				return
+			sure = -9999.0
+			undo = code()
+			for k in fresh_save:
+				sv[k] = fresh_save[k].duplicate(true) if fresh_save[k] is Dictionary or fresh_save[k] is Array else fresh_save[k]
+			_mend()
+			hud.toast("ล้างเซฟแล้ว เริ่มใหม่ทั้งหมด")
+		_:
+			if CHEAT.has(id):
+				var L: Array = CHEAT[id]
+				sv.cheat[id] = L[(L.find(cheat(id)) + 1) % L.size()]
+				return
+	for c in R.ORDER:
+		dress(c)
+
+func _hammer() -> void:
+	var id: String = hud.s_item
+	if not forging.is_empty():
+		return
+	if id == "" or not sv.own.has(id) or sv.own[id] >= Gear.MAX_UP:
+		forge_on = false
+		return
+	var up: int = sv.own[id]
+	var safe: bool = sv.safe and up >= Gear.FALL
+	if not pay(Gear.forge_cost(id, up, safe)):
+		forge_on = false
+		return
+	var rng := RandomNumberGenerator.new()
+	rng.randomize()
+	var ok := Gear.forge(rng, sv.own, id, safe, cheat("luck"), sv.bad.get(id, 0) * 10)
+	if ok:
+		sv.bad.erase(id)
+	else:
+		sv.bad[id] = sv.bad.get(id, 0) + 1
+	forging = {"t": 0.0, "ok": ok, "was": up, "now": sv.own[id], "id": id, "rung": false}
+	count("forge")
+	sv.tally["best"] = maxi(sv.tally.get("best", 0), sv.own[id])
+	play("forge", 0.0, randf_range(0.95, 1.05))
+	store()
+
+## The blow falls, then the result shows.
+func _forge_tick(real: float) -> void:
+	if forging.is_empty():
+		return
+	forging.t += real
+	if forging.t > 0.5 and not forging.rung:
+		forging.rung = true
+		play("forge_ok" if forging.ok else "forge_bad", 0.0, 1.0 + 0.04 * forging.now)
+		buzz(60 if forging.ok else 25)
+		for c in R.ORDER:
+			dress(c)
+	if forging.t > (0.85 if forge_on else 1.25):
+		var on: bool = forge_on and sv.own[forging.id] < Gear.MAX_UP and hud.page == "forge"
+		forging = {}
+		forge_on = on
+		if on:
+			_hammer()
 
 func _try(id: String) -> void:
 	trial = id
@@ -434,7 +777,8 @@ func _process(dt: float) -> void:
 		set_mode(M.FIGHT)
 		fight.begin()
 		teach("move")
-	Engine.time_scale = ts
+	Engine.time_scale = ts * (cheat("speed") if mode == M.FIGHT else 1.0)
+	_forge_tick(real)
 	if fight:
 		_sync(dt)
 	else:
@@ -584,6 +928,13 @@ func _shots(dt: float) -> void:
 			n.set_meta("last", w.t)
 			fx.trace(w.id, n.position, n.get_meta("was", n.position))
 			n.set_meta("was", n.position)
+	for w in fight.bolts:
+		seen[w.n] = true
+		if not flying.has(w.n):
+			flying[w.n] = fx.shot("foe", 1.0, Fx.of(w.by.kind))
+		var n: Node3D = flying[w.n]
+		n.position = Vector3(w.pos.x, 1.2, w.pos.y)
+		n.rotation.y = Fight.yaw_to(w.dir)
 	for k in flying.keys():
 		if not seen.has(k):
 			flying[k].queue_free()
@@ -741,13 +1092,16 @@ func _down(i: int, p: Vector2) -> void:
 		fight.block(true)
 		learned("block")
 		return
+	if id.begins_with("dr_"):
+		press(id)
+		return
 	if id.begins_with("take_"):
 		if fight.take(int(id.trim_prefix("take_"))):
 			learned("take")
 		return
 	if id == "" and _pair(i, p):
 		return
-	if id == "" and p.x < hud.size.x * 0.40 and p.y > hud.size.y * 0.30 and not joy_on:
+	if id == "" and (p.x if not sv.left else hud.size.x - p.x) < hud.size.x * 0.40 and p.y > hud.size.y * 0.30 and not joy_on:
 		joy_on = true
 		joy_at = hud.joy_clamp(p)
 		touches[i] = {"role": "joy", "p0": p, "t0": Time.get_ticks_msec()}
@@ -900,15 +1254,42 @@ func _on_ev(n: String, d: Dictionary) -> void:
 	var f: Fight.Foe = fight.foes[d.foe] if d.foe >= 0 else null
 	var a: Actor = men[d.hero] if h else null
 	var b: Actor = foes[d.foe] if f else null
+	fx.quiet = h != null and h != fight.me
 	var mine := h == fight.me # shaking and slow motion only for the player's own moves
 	match n:
 		"wind":
 			b.cut(d.name, d.time + Fight.STRIKE_T, 0.55, 11.0)
 			if d.heavy:
-				play("roar", -9.0 if mine else -16.0, 1.5 if f.kind == "guard" else 1.9)
+				play("charge" if f.a.has("shot") else "roar", -9.0 if mine else -16.0, 1.5 if f.k.has("big") else 1.9)
+				fx.warn(b.rig, f.a, Fx.of(f.kind), d.time)
 			_teach_attack(d)
 		"strike":
-			play("swing_big", -2.0 if mine else -9.0, randf_range(0.9, 1.05) * (1.0 if f.kind == "guard" else 1.2))
+			play("swing_big", -2.0 if mine else -9.0, randf_range(0.9, 1.05) * (1.0 if f.k.has("big") else 1.2))
+			if f.a.has("shot"):
+				play("fire", -6.0, 1.6)
+			else:
+				fx.foe_cut(b.rig, f.yaw, d.name, d.dir, Fx.of(f.kind), fight.reach(f))
+		"slam":
+			fx.slam(b.rig.position, d.r, Fx.of(f.kind), f.k.has("big"))
+			play("slam", 0.0, 0.9 if f.k.has("big") else 1.15)
+			shake = maxf(shake, 0.9 if f.k.has("big") else 0.5)
+			buzz(70)
+		"blink":
+			var at := Vector3(d.from.x, 0, d.from.y)
+			fx.ghost(b.rig, Fx.of(f.kind), 0.7, 1.3)
+			fx.smoke(at + Vector3(0, 0.9, 0), "ball", 8, 0.9, 1.1, Color(0.16, 0.02, 0.03), 0.8)
+			b.rig.position = Vector3(f.pos.x, 0, f.pos.y)
+			fx.smoke(b.rig.position + Vector3(0, 0.9, 0), "ball", 8, 0.9, 1.1, Color(0.16, 0.02, 0.03), 0.8)
+			fx.streak(at + Vector3(0, 1.1, 0), b.rig.position + Vector3(0, 1.1, 0), 0.7, Fx.of(f.kind), 0.5)
+			play("shadow", -3.0, 1.2)
+		"deflect":
+			var c := Vector3(d.at.x, 1.25, d.at.y)
+			burst(c, 1.0, h.k.col)
+			fx.clash(c, Fx.GOLD, 1.3)
+			play("clang%d" % randi_range(1, 3), 0.0 if mine else -9.0, 1.3)
+			if mine:
+				shake = maxf(shake, 0.3)
+				buzz(20)
 		"idle":
 			b.lock = minf(b.lock, 0.12)
 		"slash":
@@ -923,7 +1304,7 @@ func _on_ev(n: String, d: Dictionary) -> void:
 			if h.cls == "mage":
 				_poof(Vector3(d.from.x, 0, d.from.y), Color(0.4, 0.8, 1.0))
 				_poof(Vector3(h.pos.x, 0, h.pos.y), Color(0.4, 0.8, 1.0))
-				play("heal", -9.0, 1.7)
+				play("warp", -3.0 if mine else -14.0)
 			else:
 				a.act("Roll", 0.46, 2.5, 0.12, 20.0, 0.10)
 				play("swing1", -5.0 if mine else -14.0, 0.65)
@@ -1033,7 +1414,7 @@ func _on_ev(n: String, d: Dictionary) -> void:
 			b.act("Crouch_Idle_Loop", d.time, 1.0, 0.0, 9.0)
 			b.rig.c_loop = true
 			b.rig.jolt(Vector3(9.0, 4.0, 0))
-			play("break", -2.0 if mine else -9.0, 1.0 if f.kind == "guard" else 1.2)
+			play("break", -2.0 if mine else -9.0, 1.0 if f.k.has("big") else 1.2)
 			burst(b.rig.position + Vector3(0, 1.45 * b.rig.scale.x, 0), 1.5, Color(1.0, 0.6, 0.25))
 			set_heat(0.25 if f.phase == 1 else 1.0, b.rig)
 			if mine:
@@ -1051,15 +1432,17 @@ func _on_ev(n: String, d: Dictionary) -> void:
 			play("roar", 3.0, 0.8)
 			shake = 1.1
 			buzz(300)
-			_pop(ring, b.rig.position + Vector3(0, 1.6, 0), 0.5, 9.0, 0.9, Color(1.0, 0.35, 0.12))
-			create_tween().tween_property(arena.env, "ambient_light_energy", 0.45, 1.2)
+			_pop(ring, b.rig.position + Vector3(0, 1.6, 0), 0.5, 9.0, 0.9, f.k.col)
+			fx.rage(b.rig, Fx.of(f.kind))
+			create_tween().tween_property(arena.env, "ambient_light_energy", arena.amb * 0.72, 1.2)
 		"super":
 			if h.cls == "mage":
 				a.act("Spell_Simple_Enter", 0.7, 1.4, 0.0, 16.0)
 			else:
 				a.cut("down", 0.12, 0.5, 20.0)
 			play("charge", 0.0 if mine else -8.0, 1.4)
-			play("crit", 0.0 if mine else -8.0)
+			play({"tank": "light", "swift": "storm", "mage": "meteor", "great": "rage"}[h.cls], 0.0 if mine else -8.0, 1.0 if h.cls != "mage" else 1.4)
+			fx.later(R.SUPER_T[h.cls], func(): play("slam", 1.0 if mine else -8.0, 0.85))
 			fx.finale(h.cls, a.rig, h.yaw, fight.alive().map(func(q): return Vector3(q.pos.x, 0, q.pos.y)))
 			if mine:
 				shake = 1.0
@@ -1090,11 +1473,17 @@ func _on_ev(n: String, d: Dictionary) -> void:
 				slow(0.3, 0.45)
 			shake = maxf(shake, 0.7)
 			buzz(100)
+			count("kill")
+			fx.fall(b.rig, Fx.of(f.kind))
 			_die(b)
 		"win":
+			fx.fall(b.rig, Fx.of(f.kind), true)
 			_win(b)
 		"lose":
 			_lose(a)
+	fx.quiet = false
+	if mine and n in ["parry", "skill"]:
+		count(n)
 
 func _to(from: Actor, at: Actor) -> Vector3:
 	if from == null or at == null:
@@ -1152,24 +1541,25 @@ func _skill(id: String, h: Fight.Hero, a: Actor, at: Vector3, mine: bool) -> voi
 		"charge":
 			a.act("Shield_Dash_RM", 0.55, 1.0, 0.03, 18.0, 0.1)
 			play("swing_big", db, 0.9)
-		"disk", "knives": a.cut("down", w, 0.35, 16.0)
+		"disk", "knives":
+			a.cut("down", w, 0.35, 16.0)
+			play("blades" if id == "knives" else "wave", db, 1.0 if id == "knives" else 1.3)
 		"quake": a.cut("down", w, 0.5, 12.0)
 		"split": a.cut("ltr", w, 0.5, 11.0)
 		"pierce":
 			a.cut("charge", 0.22, 0.45, 18.0)
-			play("swing2", db, 0.8)
+			play("shadow", db, 1.25)
 		"storm":
 			a.cut("rtl", 0.12, 0.7, 18.0)
 			a.twirl(2.0, 0.72)
-			play("swing2", db)
+			play("storm", db)
 		"sweep":
 			a.cut("rtl", w, 0.55, 14.0)
 			a.twirl(1.0, 0.42)
-			play("swing_big", db, 0.8)
+			play("storm", db, 0.72)
 		"wave":
 			a.cut("rtl", w, 0.45, 16.0)
-			play("swing_big", db, 1.1)
-			play("charge", db - 8.0, 2.0)
+			play("wave", db)
 		"leap":
 			a.act("NinjaJump_Start", 0.55, 1.5, 0.28, 16.0)
 			a.hop(0.5)
@@ -1181,27 +1571,27 @@ func _skill(id: String, h: Fight.Hero, a: Actor, at: Vector3, mine: bool) -> voi
 		"bolt", "ice": a.cast(0.55, 1.1)
 		"meteor":
 			a.act("Spell_Simple_Enter", 0.95, 0.9, 0.0, 12.0, 0.4)
-			play("charge", db, 0.8)
+			play("meteor", db)
 		"shout":
 			a.act("Chest_Open", 0.85, 1.7, 0.0, 14.0, 0.2)
 			play("roar", db, 1.35)
 		"vanish":
 			_poof(a.rig.position, Color(0.6, 0.25, 0.9))
-			play("swing1", db, 0.5)
+			play("shadow", db, 0.9)
 		"clone":
 			_poof(a.rig.position, Color(0.6, 0.25, 0.9))
-			play("charge", db - 4.0, 1.8)
+			play("shadow", db, 1.1)
 		"poison":
 			a.act("Sword_Block", 0.4, 2.0, 0.1, 18.0, 0.3)
 			_light(a.rig.position + Vector3(0, 1.4, 0), Color(0.5, 1.0, 0.3), 6.0)
-			play("heal", db - 6.0, 0.7)
+			play("poison", db)
 		"rage":
 			a.act("Chest_Open", 0.6, 2.2, 0.0, 14.0, 0.3)
 			_light(a.rig.position + Vector3(0, 1.4, 0), Color(1.0, 0.3, 0.1), 10.0)
-			play("roar", db, 1.2)
+			play("rage", db)
 		"wall", "barrier":
 			a.cast(0.5, 1.2) if h.cls == "mage" else a.act("Shield_OneShot", 0.45, 1.3, 0.0, 18.0, 0.3)
-			play("charge", db - 3.0, 1.7)
+			play("light", db)
 			_light(a.rig.position + Vector3(0, 1.5, 0), Color(1.0, 0.85, 0.5), 6.0)
 		"heal":
 			a.cast(0.6, 0.9)
@@ -1212,28 +1602,26 @@ func _area(id: String, h: Fight.Hero, a: Actor, at: Vector3, r: float, mine: boo
 	var col: Color = h.k.col
 	match id:
 		"bash", "charge":
-			play("block", db, 0.8)
+			play("bash", db)
 			burst(a.rig.position - a.rig.basis.z.normalized() * 1.1 + Vector3(0, 1.2, 0), 1.4, Color(1.0, 0.8, 0.45))
 		"quake", "split", "leap":
 			if id == "leap":
 				a.cut("ltr", 0.05, 0.45, 22.0)
-			play("thunder", db - 6.0, 0.8)
-			play("block", db, 0.6)
+			play("slam", db)
 			_dust(at)
 			_light(at + Vector3(0, 0.8, 0), Color(1.0, 0.6, 0.3), 8.0)
 		"fire":
 			_boom(at, 0.9, mine)
 		"meteor":
 			_boom(at, 1.5, mine)
-			play("break", db, 0.6)
 			shake = maxf(shake, 1.1 if mine else 0.5)
 		"bolt":
-			play("thunder", db)
+			play("zap", db)
 			if mine:
 				shake = 0.9
 				buzz(110)
 		"ice":
-			play("break", db - 3.0, 1.6)
+			play("ice", db)
 			_light(at + Vector3(0, 1.3, 0), Color(0.5, 0.85, 1.0), 9.0)
 	if id == "cleave":
 		play("block", db - 5.0, 0.6)
@@ -1245,8 +1633,7 @@ func _area(id: String, h: Fight.Hero, a: Actor, at: Vector3, r: float, mine: boo
 		buzz(60)
 
 func _boom(at: Vector3, s: float, mine: bool) -> void:
-	play("fire", 0.0 if mine else -9.0)
-	play("thunder", -10.0 if mine else -18.0, 1.6)
+	play("burn", 0.0 if mine else -9.0, 1.15 - 0.2 * s)
 	_light(at + Vector3(0, 1.4, 0), Color(1.0, 0.45, 0.12), 12.0 * s)
 	if mine:
 		shake = maxf(shake, 0.7 * s)
@@ -1272,7 +1659,7 @@ func _win(b: Actor) -> void:
 				if mode == M.WIN:
 					a.act({"tank": "Idle_Shield_Loop", "mage": "Idle_Loop"}.get(a.kind, "Idle_FoldArms_Loop"), 99.0, 1.0, 0.0, 6.0)
 					a.rig.c_loop = true)
-	arena.env.ambient_light_energy = 0.62
+	arena.env.ambient_light_energy = arena.amb
 	get_tree().create_timer(0.55).timeout.connect(func(): play("win"))
 	buzz(200)
 	var st: Dictionary = fight.stat
@@ -1284,7 +1671,7 @@ func _lose(a: Actor) -> void:
 	slow(0.3, 0.9)
 	a.shield(false)
 	a.die()
-	arena.env.ambient_light_energy = 0.62
+	arena.env.ambient_light_energy = arena.amb
 	get_tree().create_timer(0.4).timeout.connect(func(): play("lose"))
 	var left := 0.0
 	var all := 0.0
@@ -1302,18 +1689,31 @@ func _xp(gain: int, won: bool) -> void:
 	var find := ""
 	var up := 0
 	if won:
-		sv.foe += 1
 		sv.wins += 1
+		count("win")
+		count("kill")
+		if R.boss(fight.stage):
+			count("boss")
+		if fight.stage >= sv.foe:
+			sv.foe = fight.stage + 1
+		sv.stage = mini(fight.stage + 1, sv.foe)
 		var rng := RandomNumberGenerator.new()
 		rng.randomize()
-		find = Gear.roll(rng, sv.own, [sv.cls] + sv.mates, fight.stage, sv.diff, fight.foes.size())
+		find = Gear.roll(rng, sv.own, [sv.cls] + sv.mates, fight.stage, sv.diff + 3 * cheat("drop"), fight.foes.size())
+		if cheat("drop") == 2:
+			var L := Gear.ITEM.keys().filter(func(i): return Gear.tier(i) == "l")
+			L.sort_custom(func(p, q): return int(sv.own.has(p)) < int(sv.own.has(q)))
+			find = L[rng.randi() % maxi(1, L.filter(func(i): return not sv.own.has(i)).size())]
 		if find != "":
 			up = Gear.take(sv.own, find)
+			sv.gold += up
 			if up == 0:
 				sv.fresh.append(find)
 	else:
 		sv.gen += 1
-	result = {"won": won, "xp": gain, "up": sv.lvl - l0, "stat": fight.stat, "foe": fight.stage, "find": find, "find_up": up}
+	var gold := Gear.reward(fight.stage, fight.foes.size(), sv.diff, won)
+	sv.gold += gold
+	result = {"won": won, "xp": gain, "up": sv.lvl - l0, "stat": fight.stat, "foe": fight.stage, "find": find, "spare": up, "gold": gold}
 	store()
 
 func need() -> int:
@@ -1472,18 +1872,27 @@ func _trail(_dt: float) -> void:
 
 # ---------------------------------------------------------------- audio
 func _make_audio() -> void:
-	for n in ["swing1", "swing2", "swing_big", "clang1", "clang2", "clang3", "parry", "block", "hit1", "hit2", "crit", "hurt", "step", "roar", "break", "thunder", "fire", "heal", "charge", "tap", "win", "lose"]:
+	for n in ["swing1", "swing2", "swing_big", "clang1", "clang2", "clang3", "parry", "block", "hit1", "hit2", "crit", "hurt", "step", "roar", "break", "thunder", "fire", "heal", "charge", "tap", "win", "lose", "coin", "forge", "forge_ok", "forge_bad", "slam", "shadow", "ice", "meteor", "blades", "poison", "rage", "light", "wave", "bash", "storm", "zap", "burn", "warp"]:
 		snd[n] = load("res://assets/sfx/%s.wav" % n)
 	for i in 14:
 		var v := AudioStreamPlayer.new()
 		add_child(v)
 		voices.append(v)
-	for q in [[music, "music"], [wind, "wind"]]:
-		var s: AudioStreamOggVorbis = load("res://assets/sfx/%s.ogg" % q[1])
+	for n in ["music", "menu", "boss", "wind"]:
+		var s: AudioStreamOggVorbis = load("res://assets/sfx/%s.ogg" % n)
 		s.loop = true
-		q[0].stream = s
-		add_child(q[0])
-		q[0].play()
+		songs[n] = s
+	add_child(music)
+	add_child(wind)
+	wind.stream = songs.wind
+	wind.play()
+
+## Changes the tune: menu, music (a fight) or boss.
+func tune(n: String) -> void:
+	if music.stream == songs[n]:
+		return
+	music.stream = songs[n]
+	music.play()
 
 func play(n: String, db := 0.0, pitch := 1.0) -> void:
 	if not sv.sound:

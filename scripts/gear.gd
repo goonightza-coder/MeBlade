@@ -11,7 +11,7 @@ const PRICE := {"c": 5000, "r": 40000, "l": 250000}
 const FORGE := {"c": 800, "r": 2500, "l": 7000}
 const CHANCE := [100, 100, 100, 90, 80, 70, 55, 45, 35, 25]
 const FALL := 6 # from here on a failure costs a level, unless it is protected
-const START_GOLD := 10000000 # a trial version: money is not the point yet
+const START_GOLD := 100000000 # a trial version: money is not the point yet
 ## id -> [slot, class or "", tier, name, stats in per cent, perk]
 const ITEM := {
 	"tank_w_c": ["weapon", "tank", "c", "ดาบทหารยาม", {"atk": 4}, ""], "tank_w_r": ["weapon", "tank", "r", "ดาบอรุณ", {"atk": 7}, ""], "tank_w_l": ["weapon", "tank", "l", "ดาบปีกตะวัน", {"atk": 10}, "sunwave"],
@@ -119,6 +119,49 @@ static func forge_cost(id: String, up: int, safe: bool) -> int:
 
 static func forge_chance(up: int, luck: int, bonus := 0) -> int:
 	return clampi(CHANCE[clampi(up, 0, 9)] + luck + bonus, 0, 100)
+
+## One blow of the hammer. The caller has already paid.
+static func forge(rng: RandomNumberGenerator, own: Dictionary, id: String, safe: bool, luck: int, bonus: int) -> bool:
+	var up: int = own[id]
+	if rng.randi_range(1, 100) <= forge_chance(up, luck, bonus):
+		own[id] = mini(up + 1, MAX_UP)
+		return true
+	if up >= FALL and not safe:
+		own[id] = up - 1
+	return false
+
+static func level_cost(lvl: int) -> int:
+	return 5000 * lvl
+
+static func reward(stage: int, foes: int, diff: int, won: bool) -> int:
+	var x: float = (2000.0 + 800.0 * stage) * (0.6 + 0.4 * foes) * [0.7, 1.0, 1.4][diff]
+	if stage % 5 == 0:
+		x *= 2.5
+	return int(x * (1.0 if won else 0.2) / 10.0) * 10
+
+## What wearing `id` instead of `old` changes: [[stat, difference], ...]
+static func diff(id: String, up: int, old: String, old_up: int) -> Array:
+	var a := {}
+	for s in ITEM[id][4]:
+		a[s] = value(ITEM[id][4][s], up)
+	if old != "":
+		for s in ITEM[old][4]:
+			a[s] = a.get(s, 0.0) - value(ITEM[old][4][s], old_up)
+	var o := []
+	for s in STAT:
+		if absf(a.get(s, 0.0)) > 0.04:
+			o.append([s, a[s]])
+	return o
+
+## The colour a strengthened weapon shines in, and how strongly.
+static func shine(up: int) -> Array:
+	if up >= 10:
+		return [Color(1.0, 0.62, 0.16), 1.5]
+	if up >= 7:
+		return [Color(0.72, 0.30, 1.0), 0.7 + 0.2 * (up - 7)]
+	if up >= 4:
+		return [Color(0.28, 0.60, 1.0), 0.45 + 0.15 * (up - 4)]
+	return [Color.BLACK, 0.0]
 
 static func money(n: int) -> String:
 	var s := str(absi(n))

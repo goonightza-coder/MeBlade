@@ -188,6 +188,23 @@ func setup(player_level: int, stage_no: int, difficulty: int, team: Array, foe_n
 func begin() -> void:
 	live = true
 
+## Everyone stands up again and the fight goes on where it stopped.
+func revive() -> void:
+	for h in heroes:
+		h.hp = maxf(h.hp, h.hp_max * 0.7)
+		h.safe_t = 2.0
+		h.hurt_t = 0.0
+		h.down_t = 0.0
+		h.dash_t = -1.0
+		h.busy = 0.0
+		h.pull_t = 0.0
+		h.shield = 100.0
+	for f in alive():
+		if f.st != S.ROAR:
+			_idle(f, 1.4)
+	bolts.clear()
+	over = false
+
 func alive() -> Array:
 	return foes.filter(func(f): return f.alive())
 

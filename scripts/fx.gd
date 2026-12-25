@@ -27,7 +27,15 @@ var screen := ColorRect.new()
 var night := MeshInstance3D.new() # a dark sheet behind the arena, so that the bright sky does not swallow the light
 var screen_k := 0.0
 var bound := {} # name -> [entry]: effects that stay until they are let go
-var full := 1.0
+var lite := false # set by the player: fewer pieces, the world stays bright
+var quiet := false # while a companion's or a foe's effect is being put together
+const GHOST := [Color(0.45, 1.0, 0.62), Color(0.02, 0.45, 0.22)]
+const LAVA := [Color(1.0, 0.46, 0.08), Color(0.85, 0.03, 0.01)]
+const FOE_C := {"guard": FIRE, "frost": ICE, "stalker": RED, "brute": FIRE, "witch": GHOST, "king": LAVA, "queen": ICE}
+
+static func of(kind: String) -> Array:
+	return FOE_C.get(kind, FIRE)
+
 var base := []
 
 func _ready() -> void:
@@ -252,7 +260,7 @@ func put(form: String, s: String, xf: Transform3D, c: Array, dur: float, p := Ve
 
 func many(form: String, s: String, way: String, n: int, xf: Transform3D, c: Array, dur: float, p: Vector4, wait := 0.0) -> Dictionary:
 	var m := MultiMeshInstance3D.new()
-	m.multimesh = _flock(form, way, n)
+	m.multimesh = _flock(form, way, maxi(3, int(n * (0.45 if lite else (0.6 if quiet else 1.0)))) if form != "spike" else n)
 	return _add(m, s, xf, c, dur, p, wait)
 
 static func T(at: Vector3, yaw := 0.0, s := 1.0, tilt := Vector3.ZERO) -> Transform3D:
@@ -306,6 +314,8 @@ func in_face(q: Vector3, o: Vector3) -> bool:
 	return Vector2(q.x - c.x, q.z - c.z).length() < Vector2(o.x - c.x, o.z - c.z).length() - 0.4
 
 func dim(k: float, secs: float) -> void:
+	if quiet or lite:
+		return
 	dark_to = maxf(dark_to, k)
 	dark_t = maxf(dark_t, secs)
 
@@ -315,6 +325,8 @@ func light(at: Vector3, c: Color, e: float) -> void:
 	lamp_v = maxf(lamp_v, e)
 
 func rush(c: Color, k: float, at := Vector3.INF) -> void:
+	if quiet or lite:
+		return
 	screen.material.set_shader_parameter("col", c)
 	var z := screen.get_viewport_rect().size
 	screen.material.set_shader_parameter("asp", z.x / z.y)
@@ -322,7 +334,7 @@ func rush(c: Color, k: float, at := Vector3.INF) -> void:
 	screen_k = maxf(screen_k, k)
 
 func later(s: float, f: Callable) -> void:
-	todo.append([s, f])
+	todo.append([s, f, quiet])
 
 ## The body as it stands right now, made of light, fading.
 func ghost(r: Node3D, c: Array, dur := 0.45, k := 1.0) -> void:
@@ -373,7 +385,9 @@ func tick(dt: float) -> void:
 		q[0] -= dt
 		if q[0] <= 0.0:
 			todo.erase(q)
+			quiet = q[2]
 			q[1].call()
+			quiet = false
 	var i := live.size() - 1
 	while i >= 0:
 		var e: Dictionary = live[i]
@@ -425,7 +439,7 @@ func tick(dt: float) -> void:
 	screen.material.set_shader_parameter("k", minf(screen_k, 1.0))
 
 ## What flies: a ball of fire or light, blades, a disc, a wave of the sword.
-func shot(id: String, k: float) -> Node3D:
+func shot(id: String, k: float, col := ICE) -> Node3D:
 	var o := Node3D.new()
 	add_child(o)
 	var part := func(form: String, s: String, xf: Transform3D, c: Array, p: Vector4, t := 0.25) -> MeshInstance3D:
@@ -464,6 +478,9 @@ func shot(id: String, k: float) -> Node3D:
 					m.set_instance_shader_parameter(q[0], q[1])
 				o.add_child(m)
 			tail.call(3.2, 0.75, VIOLET)
+		"foe":
+			part.call("card", "orb", T(Vector3.ZERO, 0, 0.46), col, Vector4(3, 0, 0, 0))
+			tail.call(1.9, 0.6, col)
 		"disk":
 			var a: MeshInstance3D = part.call("strip", "arc", Transform3D(), GOLD, Vector4(0.14, 1.20, 6.2, 0), -1.0)
 			var b: MeshInstance3D = part.call("strip", "arc", Transform3D(Basis(Vector3.UP, PI), Vector3(0, 0.03, 0)), BLUE, Vector4(0.36, 0.92, 5.0, 0), -1.0)
@@ -502,6 +519,90 @@ func cut(r: Node3D, yaw: float, v: Vector2, cls: String, big: bool) -> void:
 	var roll := atan2(-v.y, -v.x) if flip else atan2(v.y, v.x)
 	var R: float = {"tank": 2.0, "swift": 1.8, "great": 2.7}.get(cls, 1.8)
 	arc(r.global_position + Vector3(0, 1.2, 0), yaw, R * (1.1 if big else 1.0), c, 0.34 if cls == "great" else 0.26, 2.9, Vector3(0, 0, roll), 0.34, 0.0, flip)
+
+## A blow by a foe: its colour, red-hot when it cannot be parried.
+func foe_cut(r: Node3D, yaw: float, name_: String, v: Vector2, c: Array, reach: float) -> void:
+	var z: float = r.scale.x
+	var o := r.global_position + Vector3(0, 1.15 * z, 0)
+	if v == Vector2.ZERO:
+		if name_ == "slam":
+			return
+		var f := -r.global_basis.z.normalized()
+		streak(o - f * 0.4, o + f * (reach + 0.4), 1.1 * z, RED, 0.42)
+		flash(o + f * reach * 0.6, 1.1 * z, RED, 0.25)
+		sparks(o + f * 0.6, "cone", 14, 2.6, RED, 0.45, 0.5, yaw)
+		return
+	var flip := v.x < 0.0
+	arc(o, yaw, reach * 0.86, c, 0.32, 2.7, Vector3(0, 0, atan2(-v.y, -v.x) if flip else atan2(v.y, v.x)), 0.34, 0.0, flip)
+
+## Shows that something heavy is coming.
+func warn(r: Node3D, a: Dictionary, c: Array, secs: float) -> void:
+	var z: float = r.scale.x
+	if a.has("around"):
+		sigil(r.global_position, 1.7 * z, RED, secs + 0.2, 3.0)
+	elif a.has("shot"):
+		sigil(r.global_position, 1.15 * z, c, secs + 0.2, 6.0)
+		later(secs * 0.35, func():
+			if is_instance_valid(r) and r.visible:
+				flash(r.tip, 0.9 * z, c, secs * 0.6, 5.0))
+	else:
+		later(secs * 0.4, func():
+			if is_instance_valid(r) and r.visible:
+				flash(r.tip, 0.8 * z, RED, 0.35, 4.0))
+
+func slam(at: Vector3, rad: float, c: Array, big: bool) -> void:
+	crack(at, rad, c, 2.4)
+	shock(at, rad * 1.15, c, 0.6, 0.25)
+	flash(at + Vector3(0, 0.7, 0), rad * 0.7, c, 0.35, 8.0)
+	rocks(at, 26 if big else 14, 6.0 if big else 4.6, 0.19 if big else 0.13, c[0], 1.3, 1.5)
+	smoke(at, "ring", 14, rad * 0.8, 1.5, Color(0.36, 0.28, 0.26) if c != ICE else Color(0.55, 0.68, 0.80), 1.2)
+	if big and c == ICE:
+		many("spike", "spike", "wall", 18, Transform3D(Basis.from_scale(Vector3(rad * 0.72, 1.0, rad * 0.72)), at), c, 1.5, Vector4(1.2, 0, 0, 0))
+	elif big:
+		fire(at, "ring", 18, rad * 0.95, 1.3, 1.0, c, 1.3)
+		for i in 7:
+			var a := TAU * i / 7.0 + 0.3
+			var q := at + Vector3(sin(a), 0, cos(a)) * rad * 0.7
+			if not in_face(q, main.hero.global_position):
+				beam(q, 0.45, 2.8, c, 0.8, 1.0, 0.04 * i)
+	light(at + Vector3(0, 1.6, 0), c[0], 13.0)
+
+## The second half of a lord's life begins.
+func rage(r: Node3D, c: Array) -> void:
+	var o := r.global_position
+	dim(0.75, 1.5)
+	sigil(o, 4.6, c, 2.2, 7.0)
+	for i in 4:
+		shock(o, 5.5, c, 0.9, 0.2, 0.22 * i)
+	beam(o, 1.7, 8.0, c, 1.5, 1.0 if c != ICE else 0.0, 0.1)
+	crack(o, 4.2, c, 3.0)
+	rocks(o, 34, 7.0, 0.2, c[0], 1.4, 1.9)
+	sparks(o + Vector3(0, 1.6, 0), "ball", 40, 5.0, c, 1.1, 0.8, 0.0, 0.1)
+	rush(c[0], 1.0, o + Vector3(0, 1.6, 0))
+	light(o + Vector3(0, 2.4, 0.6), c[0], 18.0)
+
+## What is left when one falls: the light goes out of it.
+func fall(r: Node3D, c: Array, last := false) -> void:
+	var z: float = r.scale.x
+	var o := r.global_position
+	var m := o + Vector3(0, 1.2 * z, 0)
+	ghost(r, c, 0.9, 1.3)
+	flash(m, 3.0 * z, c, 0.4, 8.0)
+	shock(o, 3.0 * z, c, 0.7)
+	sparks(m, "ball", 30, 3.4 * z, c, 1.0, 0.6)
+	sparks(o, "up", 24, 4.0, c, 1.5, 0.5, 0.0, 0.25)
+	if last:
+		beam(o, 1.0 * z, 8.0, GOLD, 1.3, 0.0, 0.15)
+		sigil(o, 2.6 * z, GOLD, 2.0, 8.0, 0.1)
+
+## Puts one of every piece in front of the camera for a moment, so nothing has to be prepared in the middle of a fight.
+func warm() -> void:
+	var t: Transform3D = main.cam.global_transform
+	var at := t.origin - t.basis.z * 3.0
+	for q in [["floor", "shock"], ["floor", "crack"], ["floor", "sigil"], ["tube", "beam"], ["tube", "aura"], ["card", "flash"], ["card", "orb"], ["strip", "arc"], ["line", "bolt"], ["line", "streak"], ["ball", "dome"], ["ball", "soul"]]:
+		put(q[0], q[1], T(at, 0.0, 0.02), GOLD, 0.6, Vector4.ONE * 0.5)
+	for q in [["card", "puff", "ring"], ["line", "spark", "ball"], ["rock", "rock", "dirt"], ["spike", "spike", "crown"]]:
+		many(q[0], q[1], q[2], 6, T(at, 0.0, 0.02), GOLD, 0.6, Vector4.ONE * 0.05)
 
 ## Steel on steel, a blow on the shield.
 func clash(at: Vector3, c: Array, s: float) -> void:

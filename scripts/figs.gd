@@ -144,6 +144,19 @@ static func _hold(r: Rig, slot: String, n: String, bones: Array) -> void:
 		out.append(m)
 	r.set_meta(slot, out)
 
+static var _shine: ShaderMaterial
+## Light on a strengthened weapon or shield: slot "held" or "guard".
+static func shine(r: Rig, slot: String, c: Color, k: float) -> void:
+	if _shine == null:
+		_shine = ShaderMaterial.new()
+		_shine.shader = load("res://shaders/fig_shine.gdshader")
+		_shine.set_shader_parameter("noise", load("res://assets/tex/fx_noise.png"))
+	for m in r.get_meta(slot, []):
+		m.material_overlay = _shine if k > 0.0 else null
+		if k > 0.0:
+			m.set_instance_shader_parameter("c1", c)
+			m.set_instance_shader_parameter("k", k)
+
 static func parts(r: Rig) -> Array:
 	return [r.get_meta("body")] + r.get_meta("held", []) + r.get_meta("guard", [])
 
