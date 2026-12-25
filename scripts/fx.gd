@@ -863,13 +863,13 @@ func hit(id: String, r: Node3D, yaw: float, at: Vector3, rad: float, d := {}) ->
 			sparks(o + up, "star", 12, 2.6, VIOLET, 0.4, 0.5)
 		"split":
 			dim(0.75, 0.9)
-			var d := at - o
-			var L := maxf(d.length() + 1.6, 3.2)
-			var b := Basis(Vector3.UP, atan2(-d.x, -d.z))
-			var e := many("spike", "spike", "row", 20, Transform3D(b * Basis.from_scale(Vector3(1.25, 1.35, L)), o + d.normalized() * 0.7), FIRE, 2.2, Vector4(1.5, 1, 0, 0))
+			var go := at - o
+			var L := maxf(go.length() + 1.6, 3.2)
+			var b := Basis(Vector3.UP, atan2(-go.x, -go.z))
+			var e := many("spike", "spike", "row", 20, Transform3D(b * Basis.from_scale(Vector3(1.25, 1.35, L)), o + go.normalized() * 0.7), FIRE, 2.2, Vector4(1.5, 1, 0, 0))
 			e.dur = 2.2
 			for i in 5:
-				var q := o + d.normalized() * (0.8 + L * i / 4.6)
+				var q := o + go.normalized() * (0.8 + L * i / 4.6)
 				crack(q, 1.15 + 0.16 * i, FIRE, 2.4, 0.03 * i)
 				beam(q, 0.45 + 0.05 * i, 2.2 + 0.4 * i, FIRE, 0.8, 1.0, 0.03 * i)
 			rocks(at, 30, 5.4, 0.17, FIRE[0], 1.6, 1.6, 0.08)

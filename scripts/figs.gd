@@ -94,7 +94,7 @@ static func face(who: String, m := {}) -> MeshInstance3D:
 		var f := FileAccess.open_compressed(D + "p_%s.bin" % who, FileAccess.READ, FileAccess.COMPRESSION_ZSTD)
 		people[who] = f.get_var()
 	var q: Dictionary = people[who]
-	var pos := q.surf.map(func(s): return s[1][Mesh.ARRAY_VERTEX])
+	var pos: Array = q.surf.map(func(s): return s[1][Mesh.ARRAY_VERTEX])
 	for k in m:
 		var v: float = m[k]
 		if absf(v) < 0.02 or not q.move.has(k + "+"):
@@ -217,6 +217,7 @@ static func dress(r: Rig, look := {}) -> void:
 		f.set_instance_shader_parameter("face", want / own)
 		f.set_instance_shader_parameter("hc0", lin(hc[0]))
 		f.set_instance_shader_parameter("hc1", lin(hc[1]))
+		f.set_instance_shader_parameter("crop", 0.0 if look.outfit.ends_with("_c") or look.outfit.ends_with("_r") else 1.0)
 		f.set_instance_shader_parameter("iris", lin(look.get("iris", who[3])))
 		# a cloth crown hides the hair
 		f.set_surface_override_material(g.find("hair"), mat("none") if p.get("crown", "") == "anubis" else mat("hair"))
@@ -268,3 +269,15 @@ static func near(r: Rig, on: bool) -> void:
 			continue
 		for i in s.size():
 			q.set_surface_override_material(i, mat(s[i], on))
+
+## Has the meshes of a look ready before they are needed.
+static var kept := {}
+static func fetch(look: Dictionary) -> void:
+	_ready_info()
+	var L := ["o_%s_%s" % [WHO[look.who][0], look.outfit], look.weapon, look.get("shield", "")]
+	for k in ["crown", "back", "arms", "souls"]:
+		if look.get(k, "") != "":
+			L.append("x_%s_%s" % [k, look[k]])
+	for n in L:
+		if n != "" and not kept.has(n):
+			kept[n] = load(D + n + ".res")

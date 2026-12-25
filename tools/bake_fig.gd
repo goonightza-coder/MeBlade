@@ -5,7 +5,7 @@ func _init() -> void:
 	var info := {"body": {}, "surf": {}, "box": {}, "pal": JSON.parse_string(FileAccess.get_file_as_string(dir + "/pal.json"))}
 	var sum := 0
 	for f in DirAccess.get_files_at(dir):
-		if not f.ends_with(".bin"): continue
+		if not f.ends_with(".bin") or FileAccess.get_file_as_bytes(dir + "/" + f).size() < 100: continue
 		var n := f.get_basename()
 		var b := FileAccess.get_file_as_bytes(dir + "/" + f)
 		var hn := b.decode_u32(0)

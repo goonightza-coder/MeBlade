@@ -279,14 +279,14 @@ func gear() -> void:
 	var sum := Gear.sum(p, s.own, s.book)
 	h.txt(Vector2(S.position.x, y + 16), "ค่าสถานะ", 20, GOLD)
 	if p.pts > 0:
-		h.txt(Vector2(S.position.x + 292, y + 16), "แต้มเหลือ %d" % p.pts, 19, GOOD, 2)
+		h.txt(Vector2(S.position.x + 336, y + 16), "แต้มเหลือ %d" % p.pts, 19, GOOD, 2)
 	var step := minf(41.0, (S.end.y - y - 86) / 5.0)
 	var i := 0
 	for a in Gear.ATTR:
-		var r := Rect2(S.position.x, y + 26 + i * step, 292, step - 4)
+		var r := Rect2(S.position.x, y + 26 + i * step, 336, step - 4)
 		h.draw_rect(r, Color(INK, 0.72))
 		h.txt(r.position + Vector2(8, step * 0.5 + 5), Gear.ATTR[a][0], 19)
-		h.txt(r.position + Vector2(70, step * 0.5 + 4), Gear.ATTR[a][1], 12, Color(PALE, 0.65))
+		h.txt(r.position + Vector2(70, step * 0.5 + 4), Gear.ATTR[a][1], 15, Color(PALE, 0.75))
 		h.txt(Vector2(r.end.x - 46, r.position.y + step * 0.5 + 6), str(p.st[a]), 22, PALE, 2, h.ft)
 		if p.pts > 0:
 			h.button("at_" + a, Rect2(r.end.x - 40, r.position.y + 2, 38, step - 8), "+", true, 22)
@@ -297,7 +297,7 @@ func gear() -> void:
 	h.txt(Vector2(X - 104, S.position.y + 34), "พลังรวม %s" % Gear.money(Gear.power(p, s.own, s.book)), 20, GOLD, 2)
 	# the shape of the god things
 	var rel := Gear.relics(worn)
-	var bx := S.position.x + 312
+	var bx := S.position.x + 352
 	if not rel.is_empty() or (h.main.trial != "" and Gear.RELIC.has(h.main.trial)):
 		h.button("g_shape", Rect2(bx, S.end.y - 58, 208, 56), "ดูร่างปกติ" if h.g_god else "ลองกลายร่าง", not h.g_god, 22)
 	if h.g_god and rel.size() > 0:
@@ -371,7 +371,7 @@ func gear() -> void:
 		h.clip_box(cur, Rect2(X, y, vw, vh), tc)
 		var tx := X + vw + 14
 		h.txt(Vector2(tx, y + 18), "ร่างเทพได้", 15, Color(PALE, 0.7))
-		wrap(Vector2(tx, y + 38), Gear.RELIC[id][3], 16, S.end.x - tx, tc.lightened(0.25))
+		fold(Vector2(tx, y + 38), Gear.RELIC[id][3], 16, S.end.x - tx, tc.lightened(0.25))
 		for j in sk.size():
 			var r := Rect2(tx, y + 70 + j * 50, S.end.x - tx, 46)
 			h.btn["gv_%d" % j] = r
@@ -398,7 +398,7 @@ func gear() -> void:
 			h.txt(Vector2(S.end.x, b + 38), "ใส่อยู่", 23, GOOD, 2)
 
 ## Thai has no spaces to break at: breaks where the line is full.
-func wrap(at: Vector2, s: String, z: int, w: float, c: Color, gap := 1.35) -> float:
+func fold(at: Vector2, s: String, z: int, w: float, c: Color, gap := 1.35) -> float:
 	var line := ""
 	var y := at.y
 	var i := 0
@@ -454,7 +454,7 @@ func skills() -> void:
 		h.btn["kt_" + K[i]] = r
 		h.draw_rect(r, Color(c.darkened(0.6), 0.95) if on else Color(INK, 0.9))
 		h.draw_rect(r.grow(-1), Color(c, 1.0 if on else 0.4), false, 3.0 if on else 1.5)
-		h.txt(r.get_center() + Vector2(0, 6), LINE[K[i]], 15, PALE if on else Color(PALE, 0.75), 1, h.fb, 0)
+		h.txt(r.get_center() + Vector2(0, 6), LINE[K[i]], 17, PALE if on else Color(PALE, 0.75), 1, h.fb, 0)
 	var L := pool_of(p)
 	var LW := 6 * (tw + 5) - 5
 	var leaves := ceili(L.size() / 12.0)
@@ -474,9 +474,9 @@ func skills() -> void:
 		grad(r, c, 0.20 if know else 0.05)
 		h.draw_rect(r.grow(-1), PALE if id == h.k_sel else Color(c, 0.5 if know else 0.2), false, 3.5 if id == h.k_sel else 1.5)
 		orb(id, r.position + Vector2(33, rh * 0.5), 25, know)
-		h.txt(r.position + Vector2(66, rh * 0.5 - 4), R.SKILL[id].name, 17, PALE if know else Color(PALE, 0.55), 0, h.fb, 0)
+		h.txt(r.position + Vector2(66, rh * 0.5 - 4), R.SKILL[id].name, 19, PALE if know else Color(PALE, 0.55), 0, h.fb, 0)
 		if id.begins_with("g_"):
-			h.txt(r.position + Vector2(66, rh * 0.5 + 18), Gear.ITEM[Gear.lender(id)][3], 13, Color(c, 0.9 if know else 0.5), 0, h.fb, 0)
+			h.txt(r.position + Vector2(66, rh * 0.5 + 18), Gear.ITEM[Gear.lender(id)][3], 15, Color(c, 0.9 if know else 0.5), 0, h.fb, 0)
 		else:
 			for j in R.TOP:
 				h.draw_circle(r.position + Vector2(72 + j * 15, rh * 0.5 + 14), 5, GOLD if j < s.book.get(id, 0) else Color(PALE, 0.18), true, -1, true)
@@ -509,7 +509,7 @@ func skills() -> void:
 	var lvl: int = s.book.get(id, 0) if not god else 1 + mini(4, int(s.own.get(Gear.lender(id), 0) * 0.45))
 	h.txt(Vector2(x, y + 40), R.SKILL[id].name, 31, c.lightened(0.35), 0, h.ft)
 	h.txt(Vector2(x + W, y + 36), "จาก" + Gear.ITEM[Gear.lender(id)][3] if god else ("ขั้น %d/%d" % [lvl, R.TOP] if know else "ยังไม่ได้เรียน"), 18, c if god else GOLD, 2)
-	wrap(Vector2(x, y + 68), R.SKILL[id].txt, 19, W, PALE)
+	fold(Vector2(x, y + 68), R.SKILL[id].txt, 19, W, PALE)
 	# numbers now and one step on
 	var now := R.trained(id, maxi(1, lvl))
 	var nx := R.trained(id, lvl + 1)
@@ -561,19 +561,19 @@ func skills() -> void:
 	elif god and not h.k_god:
 		note = "สกิลเทพวางได้ในร่างเทพ"
 	h.txt(Vector2(box.get_center().x, y0 + 82), note, 16, Color(PALE, 0.85), 1)
-	var A := Vector2(box.end.x - 82, box.end.y - 196)
+	var A := Vector2(box.end.x - 80, box.end.y - 224)
 	h.draw_circle(A, 62, Color(INK, 0.9), true, -1, true)
 	h.draw_circle(A, 53, Color(0.44, 0.09, 0.08, 0.6), true, -1, true)
 	h.draw_arc(A, 61, 0, TAU, 60, Color(GOLD, 0.6), 4, true)
 	h.ic("sword", A, 40, Color(PALE, 0.7))
-	var P := [Vector2(-232, 26), Vector2(-216, -88), Vector2(-134, -168), Vector2(-22, -196)]
+	var P := [Vector2(-228, 26), Vector2(-212, -90), Vector2(-130, -172), Vector2(-18, -200)]
 	for i in 4:
 		var q: Vector2 = A + P[i]
 		var sid: String = set_[i]
 		var fit: bool = know and not pas and (h.k_god or not god)
 		if sid != "":
 			orb(sid, q, 42)
-			h.txt(q + Vector2(0, 59), R.SKILL[sid].name, 14, PALE, 1)
+			h.txt(q + Vector2(0, 60), R.SKILL[sid].name, 16, PALE, 1)
 		else:
 			h.draw_circle(q, 42, Color(INK, 0.9), true, -1, true)
 			h.draw_arc(q, 41, 0, TAU, 40, Color(PALE, 0.35), 2, true)
@@ -594,7 +594,7 @@ func skills() -> void:
 		h.draw_rect(r.grow(-1), Color(GOLD if not (pas and know) else PALE, 0.4 if not (pas and know) else 0.9), false, 2.0)
 		if sid != "":
 			orb(sid, r.position + Vector2(36, 39), 26)
-			h.txt(r.position + Vector2(70, 45), R.SKILL[sid].name, 17)
+			h.txt(r.position + Vector2(70, 45), R.SKILL[sid].name, 19)
 		else:
 			h.txt(r.get_center() + Vector2(0, 6), "ว่าง", 17, Color(PALE, 0.5), 1)
 

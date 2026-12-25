@@ -426,7 +426,7 @@ func hit(id: String, r: Node3D, yaw: float, at: Vector3, rad: float, d: Dictiona
 				var p := from + f * (1.0 + (len - 1.0) * k / 5.0)
 				if id == "erupt":
 					for j in [-1, 0, 1]:
-						var q := p + s * j * (0.35 + 0.18 * k)
+						var q: Vector3 = p + s * j * (0.35 + 0.18 * k)
 						fx.beam(q, 0.55, 2.8 + 0.3 * k, c, 0.9, 1.0, w)
 						fx.fire(q, "up", 3, 2.2, 0.9, 0.9, c, 1.3, w)
 				else:

@@ -11,6 +11,7 @@ func _ready() -> void:
 	g.save_path = "user://test_touch.cfg"
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(g.save_path))
 	for k in ["move", "parry", "red", "open", "super", "skill", "block", "take"]: g.sv.seen[k] = true
+	g.sv.heroes.append(load("res://scripts/gear.gd").person("tank", "kael", "K"))
 	add_child(g)
 	run()
 func t(i: int, p: Vector2, on: bool) -> void:
@@ -31,7 +32,7 @@ func drag(w: Array, v: Vector2, n := 6) -> void: ## moves fingers [index, start]
 func rest() -> void: ## calm field: full life, foes far and still, nothing on cooldown
 	var f: Fight = g.fight
 	g.touches.clear(); g.joy_on = false; g.joy = Vector2.ZERO
-	f.me.pos = Vector2.ZERO; f.me.dash_t = -1.0; f.me.dash_n = f.me.k.dashes; f.me.slash_t = 0.0; f.me.busy = 0.0; f.me.hurt_t = 0.0; f.me.hp = f.me.hp_max; f.me.pend.clear(); f.me.vel = Vector2.ZERO; f.me.yaw = 0.0
+	f.me.pos = Vector2.ZERO; f.me.dash_t = -1.0; f.me.dash_n = f.me.dashes; f.me.slash_t = 0.0; f.me.busy = 0.0; f.me.hurt_t = 0.0; f.me.hp = f.me.hp_max; f.me.pend.clear(); f.me.vel = Vector2.ZERO; f.me.yaw = 0.0
 	for k in f.me.cd: f.me.cd[k] = 0.0
 	for q in f.foes: q.pos = Vector2(0, -7.0)
 	got.clear()

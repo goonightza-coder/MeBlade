@@ -40,29 +40,59 @@ func box(r: Rect2, c := GOLD, a := 0.86) -> void:
 func light(c: Vector2, r: float, col: Color) -> void:
 	h.draw_texture_rect(glow, Rect2(c - Vector2(r, r), Vector2(r, r) * 2.0), false, col)
 
+const TABS := [["tank", "แทงค์"], ["swift", "โจมตีเร็ว"], ["mage", "นักเวท"], ["great", "ดาบใหญ่"], ["outfit", "ชุดและโล่"], ["jewel", "แหวน สร้อย"], ["god", "ของเทพ"]]
+var leaf := 0
+
+static func tab_of(id: String) -> String:
+	if Gear.RELIC.has(id):
+		return "god"
+	match Gear.ITEM[id][0]:
+		"weapon": return Gear.ITEM[id][1]
+		"outfit", "shield": return "outfit"
+	return "jewel"
+
 func tabs() -> void:
 	var S: Rect2 = h.S
-	for i in 5:
-		var t: String = R.ORDER[i] if i < 4 else "all"
-		var c: Color = R.CLASS[t].col if i < 4 else GOLD
-		var r := Rect2(S.position.x, S.position.y + 76 + i * 64, 130, 56)
+	var step := minf(64.0, (S.size.y - 76) / 7.0)
+	for i in 7:
+		var t: String = TABS[i][0]
+		var c: Color = R.CLASS[t].col if i < 4 else (Color(1.0, 0.50, 0.32) if t == "god" else GOLD)
+		var r := Rect2(S.position.x, S.position.y + 76 + i * step, 130, step - 8)
 		var on: bool = t == h.s_tab
 		h.btn["sh_" + t] = r
 		h.draw_rect(r, Color(c.darkened(0.55), 0.95) if on else Color(INK, 0.80))
 		h.draw_rect(r.grow(-1), Color(c, 1.0 if on else 0.4), false, 3.0 if on else 2.0)
-		h.txt(Vector2(r.get_center().x, r.position.y + 36), R.CLASS[t].name if i < 4 else "แหวน สร้อย", 21, PALE if on else Color(PALE, 0.75), 1, h.fb, 0)
+		h.txt(Vector2(r.get_center().x, r.get_center().y + 7), TABS[i][1], 20, PALE if on else Color(PALE, 0.75), 1, h.fb, 0)
+		h._dot(Vector2(r.end.x - 6, r.position.y + 6), h.main.sv.fresh.any(func(id): return tab_of(id) == t))
 
 func goods() -> Array:
-	return Gear.ITEM.keys().filter(func(i): return Gear.ITEM[i][1] == (h.s_tab if h.s_tab != "all" else ""))
+	var rank := {"c": 0, "r": 1, "l": 2, "n": 3, "g": 4}
+	var L := Gear.ITEM.keys().filter(func(i): return tab_of(i) == h.s_tab)
+	var K: Array = Gear.ITEM.keys()
+	L.sort_custom(func(a, b): return [Gear.SLOTS.keys().find(Gear.ITEM[a][0]), rank[Gear.tier(a)], K.find(a)] < [Gear.SLOTS.keys().find(Gear.ITEM[b][0]), rank[Gear.tier(b)], K.find(b)])
+	return L
 
 ## Everything on the shelf, prices or strength below each.
+var at := ""
+var full_n := 12
 func shelf(area: Rect2, forge: bool) -> void:
 	var own: Dictionary = h.main.sv.own
 	var L := goods()
 	if h.s_item == "" or not h.s_item in L:
 		h.s_item = L[0]
-	var cols := 3 if L.size() <= 9 else 5
-	var rows := ceili(L.size() / float(cols))
+	var cols := 4 if L.size() > 6 else (3 if L.size() > 4 else 2)
+	var full := cols * 3
+	full_n = full
+	var leaves := ceili(L.size() / float(full))
+	if at != h.s_item:
+		at = h.s_item
+		leaf = L.find(at) / full
+	leaf = clampi(leaf, 0, leaves - 1)
+	if leaves > 1:
+		area.size.y -= 50
+		h.button("s_leaf", Rect2(area.position.x, area.end.y + 8, area.size.x, 42), "หน้า %d/%d  ถัดไป" % [leaf + 1, leaves], false, 20)
+	L = L.slice(leaf * full, (leaf + 1) * full)
+	var rows := 3 if L.size() > cols * 2 or leaves > 1 else ceili(L.size() / float(cols))
 	var g := 12.0
 	var w := (area.size.x - g * (cols - 1)) / cols
 	var hh := minf((area.size.y - g * (rows - 1)) / rows, 214.0)
@@ -82,10 +112,11 @@ func shelf(area: Rect2, forge: bool) -> void:
 			gold(Vector2(r.get_center().x, r.end.y - 10), Gear.price(id), 20, 1)
 		h._dot(Vector2(r.end.x - 9, r.end.y - 9), id in h.main.sv.fresh)
 
+## The name of somebody who wears it.
 func worn_by(id: String) -> String:
-	for c in R.ORDER:
-		if id in Gear.worn_list(h.main.sv.worn[c]):
-			return c
+	for p in h.main.sv.heroes:
+		if id in Gear.worn_list(p.worn):
+			return p.name
 	return ""
 
 func shop() -> void:
@@ -99,17 +130,22 @@ func shop() -> void:
 	box(p)
 	var id: String = h.s_item
 	var it: Array = Gear.ITEM[id]
-	var tc: Color = Gear.TIER[it[2]][1]
+	var tc: Color = h.Folk.item_col(id)
 	var lvl: int = sv.own.get(id, -1)
 	var c := Vector2(p.get_center().x, p.position.y + 92)
 	light(c, 130, Color(tc, 0.30))
 	h.draw_texture_rect(h.pic(id), Rect2(c - Vector2(76, 76), Vector2(152, 152)), false)
-	h.txt(Vector2(c.x, p.position.y + 208), it[3], 31, tc, 1, h.ft)
+	h.txt(Vector2(c.x, p.position.y + 208), it[3], 27, tc, 1, h.ft)
 	h.txt(Vector2(c.x, p.position.y + 236), "%s   %s" % [Gear.SLOTS[it[0]], Gear.TIER[it[2]][0]] + ("   +%d" % lvl if lvl > 0 else ""), 20, PALE, 1)
 	var y := p.position.y + 274
 	for s in Gear.lines(id, maxi(lvl, 0)):
-		h.txt(Vector2(c.x, y), s, 21, GOLD if s == Gear.PERK.get(it[5], "") else PALE, 1)
-		y += 28
+		if s == Gear.PERK.get(it[5], ""):
+			y = h.folk.fold(Vector2(p.position.x + 20, y), s, 17, D - 36, GOLD)
+		else:
+			h.txt(Vector2(c.x, y), s, 20, PALE, 1)
+		y += 26
+	if Gear.RELIC.has(id):
+		h.folk.fold(Vector2(p.position.x + 20, y), "ร่างเทพ: " + Gear.RELIC[id][3], 16, D - 36, tc.lightened(0.25))
 	var b := Rect2(p.position.x + 14, p.end.y - 76, D - 28, 62)
 	if lvl < 0:
 		h.button("buy", b, "", true)
@@ -120,7 +156,7 @@ func shop() -> void:
 		if by == "":
 			h.button("wear_shop", Rect2(b.position, Vector2(b.size.x * 0.5 - 6, 62)), "สวมใส่", true, 25)
 		else:
-			h.txt(b.position + Vector2(b.size.x * 0.25, 38), "ใส่อยู่", 23, GOOD, 1)
+			h.txt(b.position + Vector2(b.size.x * 0.25, 38), "%s ใส่อยู่" % by, 17, GOOD, 1)
 		h.button("to_forge", Rect2(b.position + Vector2(b.size.x * 0.5 + 6, 0), Vector2(b.size.x * 0.5 - 6, 62)), "ตีบวก", false, 25)
 	var L: Array = h.missing()
 	var sum := 0
@@ -136,8 +172,8 @@ func shop() -> void:
 		gold(Vector2(q.end.x - 18, q.position.y + 41), sum, 24)
 	q = Rect2(S.end.x - D, y2, D, 64)
 	h.button("buy_lvl", q, "", false)
-	h.txt(q.position + Vector2(18, 41), "เลเวล %d → %d" % [sv.lvl, sv.lvl + 1], 24, GOLD, 0, h.fb, 0)
-	gold(Vector2(q.end.x - 16, q.position.y + 41), Gear.level_cost(sv.lvl), 24)
+	h.txt(q.position + Vector2(18, 41), "%s เลเวล %d" % [h.main.man(h.who).name, h.main.man(h.who).lvl + 1], 22, GOLD, 0, h.fb, 0)
+	gold(Vector2(q.end.x - 16, q.position.y + 41), Gear.level_cost(h.main.man(h.who).lvl), 22)
 
 func forge() -> void:
 	var S: Rect2 = h.S
@@ -151,7 +187,7 @@ func forge() -> void:
 	box(p)
 	var id: String = h.s_item
 	var it: Array = Gear.ITEM[id]
-	var tc: Color = Gear.TIER[it[2]][1]
+	var tc: Color = h.Folk.item_col(id)
 	var fg: Dictionary = h.main.forging
 	var busy: bool = fg.get("id", "") == id
 	var up: int = sv.own.get(id, -1)
@@ -205,7 +241,7 @@ func forge() -> void:
 			h.txt(Vector2(p.end.x - 24, y), "→ %s%%" % Gear.num(Gear.value(it[4][k], up + 1)), 24, GOOD, 2)
 		y += 34
 	if it[5] != "":
-		h.txt(Vector2(p.position.x + 24, y), Gear.PERK[it[5]], 20, GOLD)
+		y = h.folk.fold(Vector2(p.position.x + 24, y), Gear.PERK[it[5]], 18, D - 44, GOLD)
 		y += 32
 	if top:
 		h.txt(Vector2(p.get_center().x, p.end.y - 60), "ตีบวกเต็ม +10 แล้ว เลือกชิ้นอื่นได้เลย", 23, PALE, 1)
@@ -287,14 +323,14 @@ func admin() -> void:
 	var S: Rect2 = h.S
 	var sv: Dictionary = h.main.sv
 	head("แอดมิน")
-	h.txt(Vector2(S.position.x + 330, S.position.y + 40), "เลเวล %d   ปลดล็อกถึงด่าน %d   มีของ %d/%d" % [sv.lvl, sv.foe, sv.own.size(), Gear.ITEM.size()], 22)
+	h.txt(Vector2(S.position.x + 330, S.position.y + 40), "%s เลเวล %d   ปลดล็อกถึงด่าน %d   มีของ %d/%d" % [h.main.man(sv.lead).name, h.main.man(sv.lead).lvl, sv.foe, sv.own.size(), Gear.ITEM.size()], 22)
 	var m = h.main
 	var yn := func(k: String) -> String: return "เปิด" if m.cheat(k) else "ปิด"
 	var rows := [
 		["เงิน", ["gold1", "+1 ล้าน"], ["gold2", "+100 ล้าน"], ["gold0", "เหลือ 0"]],
-		["เลเวล", ["lv-1", "-1"], ["lv+1", "+1"], ["lv+10", "+10"]],
+		["เลเวลทุกตัว", ["lv-1", "-1"], ["lv+1", "+1"], ["lv+10", "+10"]],
 		["ด่าน", ["st-1", "-1"], ["st+1", "+1"], ["st+5", "+5"]],
-		["ของ", ["all", "ปลดล็อกทุกชิ้น"], ["max", "ทุกชิ้น +10"], ["plain", "ทุกชิ้นกลับเป็น +0"]],
+		["ของ", ["all", "ปลดล็อกทุกชิ้น"], ["max", "ทุกชิ้น +10"], ["plain", "ทุกชิ้นกลับเป็น +0"], ["book", "สกิลทุกอย่างขั้นสูงสุด"]],
 		["ต่อสู้", ["god", "อมตะ: " + yn.call("god")], ["one", "ตีทีเดียวล้ม: " + yn.call("one")], ["cd", "สกิลไม่ต้องรอ: " + yn.call("cd")], ["sup", "ไม้ตายเต็มตลอด: " + yn.call("sup")]],
 		["ศัตรู", ["foe_hp", "เลือดศัตรู x" + String.num(m.cheat("foe_hp"))], ["foe_dmg", "แรงศัตรู x" + String.num(m.cheat("foe_dmg"))], ["speed", "ความเร็วเกม x" + String.num(m.cheat("speed"))]],
 		["โชค", ["luck", "โอกาสตีบวก +%d%%" % m.cheat("luck")], ["drop", "ของจากหีบ: " + ["ปกติ", "ดีขึ้น", "ตำนานเสมอ"][m.cheat("drop")]]],

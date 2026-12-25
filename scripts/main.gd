@@ -259,9 +259,7 @@ func look_of(p: Dictionary, worn: Dictionary, god := false) -> Dictionary:
 
 ## Puts on what is worn, or the thing being tried.
 func dress(i: int) -> void:
-	var p := man(i)
-	if hud and hud.page == "make" and hud.draft_i == i:
-		p = hud.draft
+	var p: Dictionary = hud.draft if hud and hud.page == "make" and hud.draft_i == i else man(i)
 	var k := "h%d" % i
 	var worn: Dictionary = p.worn
 	var here: bool = hud != null and hud.page == "gear" and hud.who == i
@@ -673,6 +671,10 @@ func _press_more(id: String) -> bool:
 		forge_on = false
 		hud.s_tab = id.trim_prefix("sh_")
 		hud.s_item = ""
+	elif id == "s_leaf":
+		hud.more.leaf += 1
+		if hud.more.leaf * hud.more.full_n >= hud.more.goods().size():
+			hud.more.leaf = 0
 	elif id.begins_with("si_"):
 		forge_on = false
 		hud.s_item = id.trim_prefix("si_")
@@ -959,7 +961,7 @@ func _stage_menu(dt: float) -> void:
 	var gear := hud.page == "gear"
 	var make := hud.page == "make"
 	key.visible = team or gear or make
-	key.light_energy = 5.0 if gear else (3.4 if make else 3.0)
+	key.light_energy = 5.0 if gear else (1.7 if make else 3.0)
 	var lead := "h%d" % sv.lead
 	for k in show:
 		var a: Actor = show[k]
@@ -1107,7 +1109,7 @@ func _dead(dt: float) -> void:
 			r.visible = true
 			r.position = Vector3(m.pos.x, -1.7, m.pos.y)
 			r.rotation.y = m.yaw
-			r.play_clip("Walk_Loop" if r.has_method("has_clip") and false else "Sword_Idle", true)
+			r.play_clip("Sword_Idle", true)
 		var was := r.position
 		r.position = r.position.lerp(Vector3(m.pos.x, 0, m.pos.y), 1.0 - exp(-dt * 7.0))
 		r.rotation.y = lerp_angle(r.rotation.y, m.yaw, 1.0 - exp(-dt * 10.0))
@@ -1139,6 +1141,11 @@ func _decoy(dt: float) -> void:
 		Figs.cover(shade, m)
 		shade.play_clip("Sword_Idle", true)
 	var d: Array = fight.decoys[0]
+	if not shade.visible:
+		var c := man(crew[d[2].id])
+		var m: Material = shade.get_meta("body").material_override
+		Figs.dress(shade, look_of(c, c.worn, d[2].god_t > 0.0))
+		Figs.cover(shade, m)
 	shade.visible = true
 	shade.position = Vector3(d[0].x, 0, d[0].y)
 	var f := fight.target(d[2])
@@ -1162,8 +1169,8 @@ func _camera(_dt: float, real: float) -> void:
 		fov = 38.0
 		sp = 5.0 if mt > 0.1 else 1000.0
 	elif fight == null and hud.page == "make":
-		p = Vector3(0, 1.62, 1.75) if not hud.m_body else Vector3(0, 1.15, 5.0)
-		l = Vector3(0, 1.56, 0) if not hud.m_body else Vector3(0, 0.98, 0)
+		p = Vector3(0, 1.66, 1.45) if not hud.m_body else Vector3(0, 1.15, 5.0)
+		l = Vector3(0, 1.60, 0) if not hud.m_body else Vector3(0, 0.98, 0)
 		var tall: float = 1.0 + 0.06 * hud.draft.get("tall", 0.0)
 		if not hud.m_body:
 			p.y *= tall
@@ -1868,6 +1875,35 @@ func _skill(id: String, h: Fight.Hero, a: Actor, at: Vector3, mine: bool) -> voi
 			a.cast(0.6, 0.9)
 			play("heal", db)
 
+	if NEW.has(id):
+		var q: Array = NEW[id]
+		match q[0]:
+			"cast": a.cast(maxf(0.55, w + 0.25), 1.1)
+			"big": a.act("Spell_Simple_Enter", maxf(0.8, w + 0.4), 1.0, 0.0, 12.0, 0.35)
+			"call": a.act("Chest_Open", 0.85, 1.7, 0.0, 14.0, 0.3)
+			"shield": a.act("Shield_OneShot", 0.5, 1.4, 0.0, 20.0, 0.15)
+			"smash":
+				a.cut("down", w, 0.5, 14.0)
+				a.hop(w + 0.05)
+			"whirl":
+				a.cut("rtl", 0.12, 0.9, 18.0)
+				a.twirl(q[4], q[5])
+			_: a.cut(q[0], w, 0.45, 16.0)
+		play(q[1], db + q[2], q[3])
+
+## the newer skills: move, sound, how loud, pitch
+const NEW := {"judge": ["down", "charge", -4, 1.3], "rock": ["smash", "swing_big", -4, 0.7], "chain": ["rtl", "wave", -2, 1.2], "taunt": ["call", "roar", 0, 1.15], "thorn": ["call", "light", 0, 0.8], "banner": ["call", "win", -6, 1.3],
+	"rain": ["rise", "blades", 0, 0.9], "disc": ["whirl", "storm", -3, 1.2, 1.0, 0.45], "step": ["charge", "shadow", 0, 1.35], "smoke": ["down", "burn", -4, 0.7], "drain": ["call", "poison", 0, 0.8], "mark": ["ltr", "blades", -2, 1.4],
+	"hole": ["big", "shadow", 0, 0.6], "tornado": ["cast", "storm", 0, 0.75], "ray": ["cast", "charge", -1, 1.6], "chainbolt": ["cast", "charge", -5, 2.0], "firewall": ["cast", "fire", 0, 0.7], "slow": ["big", "warp", 0, 0.6],
+	"erupt": ["down", "swing_big", 0, 0.7], "spin": ["whirl", "storm", 0, 0.8, 3.0, 1.25], "stab": ["charge", "swing_big", 0, 1.1], "blood": ["call", "rage", 0, 0.85], "execute": ["down", "swing_big", 0, 0.75], "pull": ["whirl", "storm", 0, 0.65, 1.0, 0.5],
+	"g_storm": ["call", "charge", 0, 0.8], "g_spear": ["ltr", "swing_big", 0, 1.0], "g_tide": ["rtl", "wave", 0, 0.6], "g_whirl": ["cast", "wave", 0, 0.5], "g_dash": ["call", "light", 0, 1.4], "g_sand": ["cast", "storm", 0, 0.6], "g_scale": ["down", "light", 0, 0.7], "g_sun": ["big", "meteor", 0, 0.8], "g_scarab": ["call", "heal", 0, 0.8],
+	"g_gung": ["call", "charge", 0, 0.6], "g_rune": ["smash", "charge", 0, 1.2], "g_smash": ["smash", "charge", 0, 0.7], "g_roar": ["call", "roar", 0, 0.7], "g_raven": ["cast", "shadow", 0, 1.6], "g_dead": ["big", "roar", 0, 0.55], "g_reap": ["whirl", "swing_big", 0, 0.7, 1.0, 0.45], "g_fear": ["call", "roar", 1, 1.6], "g_ghost": ["cast", "shadow", 0, 1.3]}
+## and what is heard and felt when they land: sound, how loud, pitch, how much the picture shakes
+const LAND := {"judge": ["light", 0, 1.0, 0.8], "rock": ["slam", 0, 0.8, 0.6], "chain": ["clang2", 0, 0.7, 0.4], "rain": ["blades", -6, 1.1, 0.25], "disc": ["swing1", -7, 1.4, 0.15], "spin": ["swing_big", -5, 1.2, 0.3], "step": ["swing2", -1, 1.3, 0.4], "smoke": ["bash", -3, 0.6, 0.4], "mark": ["zap", -8, 0.7, 0.2],
+	"hole": ["zap", -10, 0.5, 0.3], "tornado": ["storm", -9, 0.9, 0.2], "ray": ["thunder", -2, 1.5, 0.8], "chainbolt": ["zap", -2, 1.2, 0.35], "firewall": ["burn", -8, 0.9, 0.12], "slow": ["ice", -2, 0.6, 0.3], "erupt": ["slam", 1, 0.7, 1.0], "stab": ["crit", 0, 0.8, 0.6], "execute": ["slam", 0, 1.1, 0.9], "pull": ["bash", 0, 0.8, 0.7],
+	"g_storm": ["thunder", 2, 1.0, 1.2], "g_spear": ["thunder", 0, 1.3, 1.0], "g_tide": ["slam", 0, 0.55, 0.9], "g_whirl": ["wave", -9, 0.7, 0.2], "g_sand": ["storm", -9, 0.7, 0.2], "g_scale": ["slam", 0, 1.0, 0.9], "g_sun": ["burn", -2, 0.7, 0.5], "g_gung": ["meteor", 2, 1.0, 1.3], "g_rune": ["ice", 1, 0.8, 0.8], "g_smash": ["thunder", 2, 0.8, 1.3], "g_roar": ["zap", -3, 0.9, 0.4], "g_raven": ["hit1", -10, 1.5, 0.1], "g_dead": ["slam", -2, 0.6, 0.6], "g_reap": ["crit", 0, 0.7, 0.8], "g_fear": ["shadow", 0, 0.5, 0.9],
+	"strike": ["zap", -5, 1.3, 0.2], "star": ["ice", -7, 1.6, 0.2], "scales": ["ice", -8, 1.3, 0.1]}
+
 func _area(id: String, h: Fight.Hero, a: Actor, at: Vector3, r: float, mine: bool) -> void:
 	var db := 0.0 if mine else -10.0
 	var col: Color = h.k.col
@@ -1894,6 +1930,12 @@ func _area(id: String, h: Fight.Hero, a: Actor, at: Vector3, r: float, mine: boo
 		"ice":
 			play("ice", db)
 			_light(at + Vector3(0, 1.3, 0), Color(0.5, 0.85, 1.0), 9.0)
+	if LAND.has(id):
+		var q: Array = LAND[id]
+		play(q[0], db + q[1], q[2] * randf_range(0.95, 1.05))
+		if mine and q[3] > 0.0:
+			shake = maxf(shake, q[3])
+			buzz(int(20 + 60 * q[3]))
 	if id == "cleave":
 		play("block", db - 5.0, 0.6)
 		_light(a.rig.position - a.rig.basis.z.normalized() * 1.4 + Vector3(0, 1.1, 0), Color(1.0, 0.55, 0.25), 8.0)
