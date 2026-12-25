@@ -2,12 +2,17 @@ class_name World
 extends Node3D
 ## The world as the rest of the game sees it. The rules are in CONTRACT.md; what is behind them may change.
 signal map_ready(map_name: String)
+signal roots_cleared # the way to the queen of the fairy-tale city is open
 
 const Solids = preload("res://scripts/world/solids.gd")
 const Gate = preload("res://scripts/world/gate.gd")
-const MAPS := {"metro": preload("res://scripts/world/map_metro.gd")}
+const MAPS := {"metro": preload("res://scripts/world/map_metro.gd"), "tale": preload("res://scripts/world/map_tale.gd")}
 ## light of the day and of an open gate: sun, its strength, shade colour, its strength, haze, its thickness
-const LIGHT := {"metro": [[Color(1.0, 0.70, 0.48), 1.35, Color(0.36, 0.46, 0.74), 0.75, Color(0.30, 0.20, 0.24), 0.0017], [Color(0.75, 0.60, 0.85), 0.8, Color(0.40, 0.32, 0.50), 0.8, Color(0.20, 0.06, 0.07), 0.0017]]}
+const LIGHT := {"metro": [[Color(1.0, 0.70, 0.48), 1.35, Color(0.36, 0.46, 0.74), 0.75, Color(0.30, 0.20, 0.24), 0.0017], [Color(0.75, 0.60, 0.85), 0.8, Color(0.40, 0.32, 0.50), 0.8, Color(0.20, 0.06, 0.07), 0.0017]],
+	"tale": [[Color(1.0, 0.72, 0.62), 1.7, Color(0.60, 0.48, 0.84), 0.72, Color(0.42, 0.22, 0.40), 0.0011], [Color(1.0, 0.72, 0.62), 1.7, Color(0.60, 0.48, 0.84), 0.72, Color(0.42, 0.22, 0.40), 0.0011]]}
+## low, middle and high sky, clouds in and out of the light, glow of the sun
+const SKY := {"metro": [Vector3(0.85, 0.36, 0.16), Vector3(0.20, 0.17, 0.36), Vector3(0.018, 0.035, 0.13), Vector3(0.80, 0.33, 0.22), Vector3(0.07, 0.07, 0.15), Vector3(1.0, 0.45, 0.15)],
+	"tale": [Vector3(0.80, 0.32, 0.40), Vector3(0.40, 0.17, 0.46), Vector3(0.060, 0.055, 0.26), Vector3(0.95, 0.52, 0.52), Vector3(0.30, 0.16, 0.42), Vector3(1.0, 0.5, 0.45)]}
 
 var map_name := ""
 var map: Node3D
@@ -70,7 +75,11 @@ func load_map(n: String) -> void:
 	map = MAPS[n].new()
 	add_child(map)
 	map.plan(solids)
-	gate.position = map.GATE
+	gate.place(map.GATE, map.GATE_SCALE, map.GATE_CALM)
+	if map.has_signal("roots_cleared"):
+		map.roots_cleared.connect(func(): roots_cleared.emit())
+	for i in 6:
+		sky.set_shader_parameter(["low", "mid", "high", "cloud_lit", "cloud_dark", "sun"][i], SKY[n][i])
 	_mood(0.0)
 	var mine := map
 	await map.build()
@@ -81,8 +90,9 @@ func load_map(n: String) -> void:
 	map_ready.emit(n)
 
 ## Called every frame with the place and speed of the player.
-func focus(_pos: Vector3, _vel: Vector3) -> void:
-	pass # the city is small enough to stay loaded; the far things hide themselves
+func focus(pos: Vector3, vel: Vector3) -> void:
+	if map:
+		map.focus(pos, vel)
 
 func _process(dt: float) -> void:
 	if map == null:
@@ -103,7 +113,7 @@ func _mood(k: float) -> void:
 	env.ambient_light_energy = lerpf(a[3], b[3], k)
 	env.fog_light_color = a[4].lerp(b[4], k)
 	env.fog_density = lerpf(a[5], b[5], k)
-	sky.set_shader_parameter("wound", k)
+	sky.set_shader_parameter("wound", 0.0 if map.GATE_CALM else k)
 	sky.set_shader_parameter("wound_tint", gate.sky_tint())
 	map.danger(gate.open, k)
 
@@ -118,12 +128,12 @@ func blocked(x: float, y: float, z: float, r: float) -> bool:
 	return outside(x, z) or solids.blocked(x, y, z, r)
 
 func outside(x: float, z: float) -> bool:
-	return map != null and (absf(x) > map.EDGE or absf(z) > map.EDGE)
+	var p := Vector3(x, 0, z)
+	return map != null and map.bound(p).distance_squared_to(p) > 0.0001
 
 func push(pos: Vector3, r: float) -> Vector3:
 	if map:
-		pos.x = clampf(pos.x, -map.EDGE, map.EDGE)
-		pos.z = clampf(pos.z, -map.EDGE, map.EDGE)
+		pos = map.bound(pos)
 	return solids.push(pos, r)
 
 func ray(from: Vector3, to: Vector3) -> float:
@@ -151,6 +161,18 @@ func targets() -> Array:
 ## Thorn roots of the fairy-tale city; empty elsewhere.
 func roots() -> Array:
 	return map.roots() if map and map.has_method("roots") else []
+
+## Call it when the players have cut root i. After the last one the veil before the hall falls.
+func break_root(i: int) -> void:
+	if map and map.has_method("break_root"):
+		map.break_root(i)
+
+func root_alive(i: int) -> bool:
+	return map != null and map.has_method("root_alive") and map.root_alive(i)
+
+## Where the lord of the dungeon waits.
+func boss_pos() -> Vector3:
+	return map.boss_pos() if map and map.has_method("boss_pos") else Vector3.ZERO
 
 ## Lifts the barrier below floor n of the castle.
 func open_floor(n: int) -> void:

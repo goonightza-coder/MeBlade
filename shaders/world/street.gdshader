@@ -30,10 +30,10 @@ void fragment() {
 	c = mix(c, vec3(0.62), clamp(mk, 0.0, 1.0) * (0.5 + 0.4 * f));
 	if (square > 0.5) {
 		float r = length(q);
-		vec3 dark = vec3(0.09, 0.12, 0.18);
-		c = texture(stone, q * 0.13).rgb * vec3(0.50, 0.50, 0.56);
-		c = mix(c, dark, max(ln(r, 27.0, 0.5), max(ln(r, 18.0, 0.35), ln(r, 9.0, 0.3))));
-		c = mix(c, dark, step(r, 27.0) * step(18.0, r) * step(0.88, fract(atan(q.x, q.y) / TAU * 24.0)));
+		vec3 dark = vec3(0.16, 0.17, 0.20);
+		c = texture(stone, q * 0.21).rgb * vec3(0.44, 0.45, 0.50);
+		c = mix(c, dark, max(ln(r, 27.0, 0.14), max(ln(r, 26.4, 0.06), max(ln(r, 18.0, 0.12), ln(r, 9.0, 0.10)))));
+		c = mix(c, dark, step(r, 26.4) * step(18.0, r) * step(0.965, fract(atan(q.x, q.y) / TAU * 24.0)));
 	}
 	ALBEDO = c;
 	ROUGHNESS = mix(0.8, 0.34 + 0.4 * n, road * (1.0 - square));

@@ -8,6 +8,7 @@ const T_OPEN := 2.4
 const LOOK := {
 	"tale": [Vector3(0.05, 0.01, 0.12), Vector3(1.0, 0.16, 0.62), Vector3(2.6, 0.9, 2.2), Vector3(1.1, 0.22, 1.0), Vector3(0.55, 0.08, 0.42), Color(1.0, 0.30, 0.85), Vector3(1.0, 0.8, 2.6)],
 	"castle": [Vector3(0.10, 0.004, 0.02), Vector3(1.3, 0.13, 0.05), Vector3(3.0, 0.75, 0.22), Vector3(1.6, 0.28, 0.06), Vector3(0.75, 0.09, 0.04), Color(1.0, 0.24, 0.10), Vector3(1.0, 1.0, 1.0)],
+	"metro": [Vector3(0.01, 0.03, 0.12), Vector3(0.10, 0.55, 1.2), Vector3(0.9, 2.0, 3.0), Vector3(0.12, 0.6, 1.3), Vector3(0.05, 0.2, 0.5), Color(0.35, 0.72, 1.0), Vector3(1.0, 1.0, 1.0)],
 }
 var to := ""
 var open := false
@@ -20,6 +21,7 @@ var lamp := OmniLight3D.new()
 var sky_node := MeshInstance3D.new()
 var ground := MeshInstance3D.new()
 var embers := GPUParticles3D.new()
+var calm := false
 var _t := 0.0
 
 func _ready() -> void:
@@ -103,6 +105,13 @@ func _embers() -> void:
 	embers.position.y = 1.0
 	add_child(embers)
 
+func place(p: Vector3, size: float, quiet: bool) -> void:
+	position = p
+	scale = Vector3.ONE * size
+	calm = quiet
+	lamp.omni_range = 38.0 * size
+	sky_node.visible = not calm
+
 func set_open(on: bool, where: String) -> void:
 	if on and where != to:
 		to = where
@@ -123,7 +132,7 @@ func sky_tint() -> Vector3:
 	return LOOK.get(to, LOOK.castle)[6]
 
 func set_quality(level: int) -> void:
-	sky_node.visible = level > 0
+	sky_node.visible = level > 0 and not calm
 	embers.emitting = level > 0
 
 ## True while the look of the world has to follow.

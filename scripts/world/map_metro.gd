@@ -1,13 +1,13 @@
-extends Node3D
+extends "res://scripts/world/map_base.gd"
 ## The home city: towers, avenue, elevated railway and the square where the gate opens.
 ## Everything is planned first (so walls work at once) and then built a few pieces per frame.
-const Kit = preload("res://scripts/world/kit.gd")
-const Solids = preload("res://scripts/world/solids.gd")
 const P := 46.0 # one block and one road
 const N := 6 # blocks to each side of the square
 const EDGE := 262.0 # how far a person can go
 const TOP := 175.0
 const GATE := Vector3(0, 0, -6)
+const GATE_SCALE := 1.0
+const GATE_CALM := false # an open gate turns the sky
 const PLAIN := 0.0
 const WINDOWS := 0.2
 const BANDS := 0.45
@@ -19,19 +19,11 @@ const GREY := Color(0.42, 0.43, 0.46)
 const SHOPS := [["ตีบวก 24 ชม.", Color(1.0, 0.55, 0.15)], ["ร้านยา", Color(0.25, 1.0, 0.55)], ["โรงฝึกดาบ", Color(1.0, 0.25, 0.45)], ["คาเฟ่เหนือเมฆ", Color(1.0, 0.75, 0.35)], ["ตลาดเวท", Color(0.75, 0.40, 1.0)], ["เกราะมือสอง", Color(0.30, 0.75, 1.0)]]
 const SHOP_AT := [[Vector3(-31.4, 9.5, -8), PI / 2], [Vector3(31.4, 10.5, -6), -PI / 2], [Vector3(-31.4, 17, 7), PI / 2], [Vector3(31.4, 18, 8), -PI / 2], [Vector3(-46, 12, -31.4), 0.0], [Vector3(46, 13, -31.4), 0.0]]
 
-var solids: Solids
-var rng := RandomNumberGenerator.new()
 var hard := {} # chunk -> [vertices, normals, colours, uv, uv2, index]
-var trees := {} # cell -> transforms
-var lamps := {}
 var cars := {} # cell -> [transform, paint]
 var signs: Array = [] # [Label3D, words, colour, words in danger]
 var train: Node3D
 var facade := ShaderMaterial.new()
-var prop := ShaderMaterial.new()
-var halo := ShaderMaterial.new()
-var ranged: Array = [] # [node, far end at full quality]
-var _t := 0.0
 
 func plan(s: Solids) -> void:
 	solids = s
@@ -161,17 +153,6 @@ func _cars() -> void:
 		_put(cars, p, [Transform3D(Basis(Vector3.UP, yaw), p), paint[rng.randi() % paint.size()]])
 		solids.add(p + Vector3(0, 0.8, 0), Vector3(4.4, 1.6, 1.9) if along else Vector3(1.9, 1.6, 4.4))
 
-func _tree(p: Vector3, s: float, wall := true) -> void:
-	_put(trees, p, Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * s), p))
-	if wall:
-		solids.add(p + Vector3(0, 1.6, 0), Vector3(0.5, 3.2, 0.5))
-
-func _put(d: Dictionary, p: Vector3, what) -> void:
-	var c := Vector2i(floori((p.x + P * 0.5) / (P * 2.0)), floori((p.z + P * 0.5) / (P * 2.0)))
-	if not d.has(c):
-		d[c] = []
-	d[c].append(what)
-
 func _sign(p: Vector3, yaw: float, t: String, size: float, c: Color, danger: String) -> void:
 	var w := t.length() * size * 0.62 + size * 0.7
 	var across := Vector3(w, size * 1.75, 0.5) if absf(sin(yaw)) < 0.5 else Vector3(0.5, size * 1.75, w)
@@ -228,9 +209,7 @@ func build() -> void:
 	var noise: Texture2D = load("res://assets/world/fx_noise.png")
 	facade.shader = load("res://shaders/world/facade.gdshader")
 	facade.set_shader_parameter("noise", noise)
-	prop.shader = load("res://shaders/world/prop.gdshader")
-	halo.shader = load("res://shaders/world/halo.gdshader")
-	halo.set_shader_parameter("glow", load("res://assets/world/glow.png"))
+	_materials()
 	var g := MeshInstance3D.new()
 	var pm := PlaneMesh.new()
 	pm.size = Vector2(1500, 1500)
@@ -249,21 +228,9 @@ func build() -> void:
 	_far_city()
 	_emblem()
 	await get_tree().process_frame
-	var t_near := _tree_mesh(3, 6, 3)
-	var t_far := _tree_mesh(1, 5, 2)
-	for c in trees:
-		_ranged(_many(t_near, trees[c]), 0.0, 105.0, true)
-		_ranged(_many(t_far, trees[c]), 105.0, 330.0, false)
+	_grow(Color(0.20, 0.14, 0.10, 0), Color(0.07, 0.15, 0.06, 0), Color(0.14, 0.25, 0.08, 0))
 	await get_tree().process_frame
-	var lamp := _lamp_mesh()
-	var quad := QuadMesh.new()
-	for c in lamps:
-		_ranged(_many(lamp, lamps[c]), 0.0, 170.0, false)
-		var l := []
-		for x in lamps[c]:
-			l.append(Transform3D(Basis.from_scale(Vector3.ONE * 5.0), x * Vector3(1.9, 7.3, 0)))
-		var h := _many(quad, l, halo, Color(1.0, 0.72, 0.42, 0.42))
-		_ranged(h, 0.0, 200.0, false)
+	_light_lamps(_lamp_mesh(), Vector3(1.9, 7.3, 0), 5.0, Color(1.0, 0.72, 0.42, 0.42))
 	await get_tree().process_frame
 	var car := _car_mesh()
 	for c in cars:
@@ -311,82 +278,6 @@ func _emblem() -> void:
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(mi)
 
-func _many(me: Mesh, l: Array, mat: Material = null, tint := Color.WHITE) -> MultiMeshInstance3D:
-	var mm := MultiMesh.new()
-	mm.transform_format = MultiMesh.TRANSFORM_3D
-	mm.use_custom_data = true
-	mm.use_colors = mat != null
-	mm.mesh = me
-	mm.instance_count = l.size()
-	for i in l.size():
-		var pair: bool = l[i] is Array
-		mm.set_instance_transform(i, l[i][0] if pair else l[i])
-		mm.set_instance_custom_data(i, l[i][1] if pair else Color.WHITE)
-		if mat:
-			mm.set_instance_color(i, tint)
-	var mi := MultiMeshInstance3D.new()
-	mi.multimesh = mm
-	mi.material_override = mat if mat else prop
-	return mi
-
-func _ranged(n: GeometryInstance3D, from: float, to: float, shade: bool) -> void:
-	n.visibility_range_begin = from
-	n.visibility_range_end = to
-	if not shade:
-		n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	n.set_meta("to", to)
-	add_child(n)
-	if from == 0.0 and to != 105.0:
-		ranged.append(n)
-
-static func _prim(st: SurfaceTool, me: PrimitiveMesh, xf: Transform3D, c: Color, paint := 0.0) -> void:
-	var a := me.get_mesh_arrays()
-	for i in a[Mesh.ARRAY_INDEX]:
-		st.set_color(c)
-		st.set_uv(Vector2(paint, 0))
-		st.set_normal((xf.basis.inverse().transposed() * a[Mesh.ARRAY_NORMAL][i]).normalized())
-		st.add_vertex(xf * a[Mesh.ARRAY_VERTEX][i])
-
-static func _cube(st: SurfaceTool, at: Vector3, s: Vector3, c: Color, paint := 0.0) -> void:
-	_prim(st, BoxMesh.new(), Transform3D(Basis.from_scale(s), at), c, paint)
-
-static func _start() -> SurfaceTool:
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	return st
-
-static func _end(st: SurfaceTool) -> Mesh:
-	st.index()
-	return st.commit()
-
-static func _tree_mesh(blobs: int, seg: int, rings: int) -> Mesh:
-	var st := _start()
-	var t := CylinderMesh.new()
-	t.radial_segments = 5 if blobs > 1 else 3
-	t.rings = 0
-	t.cap_top = false
-	t.cap_bottom = false
-	t.top_radius = 0.16
-	t.bottom_radius = 0.30
-	t.height = 3.6
-	_prim(st, t, Transform3D(Basis.IDENTITY, Vector3(0, 1.8, 0)), Color(0.20, 0.14, 0.10, 0))
-	var b := SphereMesh.new()
-	b.radial_segments = seg
-	b.rings = rings
-	for q in blobs:
-		var a := q * 2.1
-		var u := Vector3(sin(a) * 0.95, 4.5 + (q % 2) * 0.9, cos(a) * 0.95) if blobs > 1 else Vector3(0, 4.7, 0)
-		var z := Vector3(2.7, 2.4, 2.7) if blobs > 1 else Vector3(3.9, 3.5, 3.9)
-		_prim(st, b, Transform3D(Basis(Vector3.UP, a).scaled(z), u), Color(0.07, 0.15, 0.06, 0).lerp(Color(0.14, 0.25, 0.08, 0), 0.5 * q))
-	return _end(st)
-
-static func _lamp_mesh() -> Mesh:
-	var st := _start()
-	_cube(st, Vector3(0, 3.6, 0), Vector3(0.2, 7.2, 0.2), Color(0.10, 0.11, 0.13, 0.0))
-	_cube(st, Vector3(1.0, 7.3, 0), Vector3(2.0, 0.12, 0.14), Color(0.10, 0.11, 0.13, 0.0))
-	_cube(st, Vector3(1.9, 7.2, 0), Vector3(0.9, 0.12, 0.36), Color(1.0, 0.78, 0.50, 1.0))
-	return _end(st)
-
 static func _car_mesh() -> Mesh:
 	var st := _start()
 	_cube(st, Vector3(0, 0.72, 0), Vector3(1.9, 0.72, 4.4), Color(1, 1, 1, 0), 1.0)
@@ -427,13 +318,6 @@ func danger(on: bool, k: float) -> void:
 		l.text = s[3] if on else s[1]
 		l.modulate = Color(c.r * 1.5 + 0.12, c.g * 1.5 + 0.12, c.b * 1.5 + 0.12)
 
-func set_quality(level: int) -> void:
-	for n in ranged:
-		n.visibility_range_end = n.get_meta("to") * [0.65, 0.85, 1.0][level]
-
-func height(_x: float, _z: float) -> float:
-	return 0.0
-
 func spawn() -> Transform3D:
 	return Transform3D(Basis.IDENTITY, Vector3(0, 0, 25))
 
@@ -444,3 +328,6 @@ func targets() -> Array:
 		var n := Basis(Vector3.UP, q[1]) * Vector3(0, 0, 1)
 		o.append(Vector3(q[0].x, 0, q[0].z) + n * 1.6)
 	return o
+
+func bound(p: Vector3) -> Vector3:
+	return Vector3(clampf(p.x, -EDGE, EDGE), p.y, clampf(p.z, -EDGE, EDGE))

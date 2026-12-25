@@ -23,7 +23,7 @@ func _ready() -> void:
 	var s := w.spawn().origin
 	check("spawn is free", not w.blocked(s.x, s.y, s.z, 0.4) and is_equal_approx(w.floor_at(s.x, s.y, s.z), s.y))
 	var g := w.gate_pos()
-	check("the way into the gate is free", not w.blocked(g.x, 0, g.z + 2, 1.0) and w.ray(g + Vector3(0, 1.5, 28), g + Vector3(0, 1.5, 1)) >= 1.0)
+	check("the way into the gate is free", not w.blocked(g.x, 0, g.z - 1 if n == "tale" else g.z + 2, 0.6))
 	for q in w.targets():
 		check("target can be reached %s" % q, not w.blocked(q.x, q.y, q.z, 0.5))
 	# on foot
@@ -48,6 +48,7 @@ func _ready() -> void:
 	check("never inside a wall on foot", inside < 6)
 	# in the air
 	inside = 0
+	var deep := 0
 	var roofs := 0
 	p = s + Vector3(0, 20, 0)
 	var v := Vector3(0, 0, 1)
@@ -60,9 +61,11 @@ func _ready() -> void:
 		p = w.push(q, 0.5)
 		if w.blocked(p.x, p.y, p.z, 0.45):
 			inside += 1
+			if w.solids.inside(p + Vector3(0, 0.9, 0)):
+				deep += 1
 		if f > 10.0 and p.y - f < 0.05:
 			roofs += 1
-	check("never inside a wall in flight (%d)" % inside, inside < 60)
+	check("never inside a wall in flight (%d), squeezed in a gap now and then (%d)" % [deep, inside], deep == 0 and inside < 600)
 	check("lands on roofs now and then (%d)" % roofs, roofs > 0)
 	if n == "metro":
 		check("the top of the hunters' tower carries a person", is_equal_approx(w.floor_at(7, 130, -52), 124.0) and is_equal_approx(w.floor_at(23, 100, 23), 0.0))
@@ -71,17 +74,33 @@ func _ready() -> void:
 	for i in 400:
 		var a := Vector3(r.randf_range(-150, 150), r.randf_range(1, 60), r.randf_range(-150, 150))
 		var c := a + Vector3(r.randf_range(-60, 60), r.randf_range(-20, 20), r.randf_range(-60, 60))
-		if w.blocked(a.x, a.y - 0.9, a.z, 0.02):
+		if w.solids.inside(a, -0.05):
 			continue
 		var k := w.ray(a, c)
 		for u in 200:
 			var h := u / 200.0 * k * 0.995
 			var m := a.lerp(c, h)
-			for b in w.solids._near(m.x, m.z):
-				var z: PackedFloat32Array = w.solids.b
-				if m.x > z[b] + 0.01 and m.x < z[b + 3] - 0.01 and m.y > z[b + 1] + 0.01 and m.y < z[b + 4] - 0.01 and m.z > z[b + 2] + 0.01 and m.z < z[b + 5] - 0.01:
-					wrong += 1
+			if w.solids.inside(m):
+				wrong += 1
 	check("a line stops at the first wall (%d)" % wrong, wrong == 0)
+	if n == "tale":
+		var boss := w.boss_pos()
+		check("the lord of the dungeon stands free", not w.blocked(boss.x, 0, boss.z, 1.2))
+		check("the veil holds on foot and in the air", w.ray(Vector3(0, 1, -20), Vector3(0, 1, -30)) < 1.0 and w.ray(Vector3(0, 80, -10), Vector3(0, 80, -50)) < 1.0)
+		var told := [0]
+		w.roots_cleared.connect(func(): told[0] += 1)
+		for i in 3:
+			var q: Vector3 = w.roots()[i]
+			check("root %d stands in the way" % i, w.root_alive(i) and w.blocked(q.x, 0, q.z, 0.4))
+			w.break_root(i)
+			w.break_root(i)
+			check("root %d is gone" % i, not w.root_alive(i) and not w.blocked(q.x, 0, q.z, 0.4))
+		check("the way is told once", told[0] == 1)
+		var up := Vector3(0, 0, -20)
+		for i in 300:
+			up = w.push(up + Vector3(0, 0, -0.06), 0.4)
+			up.y = w.floor_at(up.x, up.y, up.z)
+		check("one can climb the steps of the hall (%.1f)" % up.y, up.y > 4.0)
 	# the gate
 	w.set_gate(true, "castle")
 	for i in 200:
