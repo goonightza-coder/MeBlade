@@ -60,9 +60,12 @@ func _ready() -> void:
 ## --foe=king --atk=slam,rtl --stage=5 --at=10,20,30: one foe does its things in its own scene
 func foe() -> void:
 	g.sv.cls = arg.get("cls", "tank"); g.sv.lvl = 10; g.sv.foe = 99; g.sv.stage = int(arg.get("stage", "1"))
-	g.drill = {"foe": arg.foe, "n": int(arg.get("n", "1")), "calm": true, "free": true}
+	g.hud.lay = int(arg.get("lay", "1")); g.sv.left = arg.has("left")
+	if arg.has("real"): g.drill = {}; g.sv.foe = 8; g.sv.stage = 8; g.sv.crowd = 2
+	else: g.drill = {"foe": arg.foe, "n": int(arg.get("n", "1")), "calm": true, "free": true}
 	for a in arg.get("atk", "slam").split(","):
 		g.start_stage()
+		if arg.has("real"): g.set_mode(g.M.FIGHT); g.fight.begin()
 		var f: Fight = g.fight; f.me.pos = Vector2(0, 2.6); f.foes[0].pos = Vector2(0.3, -0.2) if a != "cast" and a != "fan" else Vector2(0.3, -2.6); f.foes[0].yaw = PI; g.hud.visible = arg.has("hud"); g.cam_p = Vector3(0, 3.2, 6.2)
 		await frames(16)
 		if a == "roar": f._roar(f.foes[0])

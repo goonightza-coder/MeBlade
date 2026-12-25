@@ -29,7 +29,12 @@ var atk := {}
 var last := 0
 var S := Rect2()
 const JOY_R := 96.0
-const SPOT := [[166, 173], [166, 221], [166, 269], [286, 190]]
+## where the buttons sit, from the corner button: x, y, radius
+const LAYS := [
+	{"block": [0, 0, 76], "s0": [-165, 20, 48], "s1": [-125, -109, 48], "s2": [-3, -166, 48], "s3": [-282, -50, 48], "super": [-175, -232, 52]},
+	{"attack": [0, 0, 76], "dodge": [-158, -28, 52], "block": [-57, -149, 52], "s0": [-291, 23, 44], "s1": [-271, -96, 44], "s2": [-208, -194, 44], "s3": [-120, -257, 44], "super": [-10, -290, 46]},
+	{"attack": [0, 0, 76], "dodge": [-150, 18, 56], "block": [-278, 18, 56], "s0": [-318, -116, 44], "s1": [-212, -116, 44], "s2": [-106, -146, 44], "s3": [6, -164, 44], "super": [-52, -274, 48]}]
+var lay := 1
 # equipment page
 var g_cls := "tank"
 var g_slot := "weapon"
@@ -268,6 +273,15 @@ func pl(c: Vector2, r: float, a: Array) -> PackedVector2Array:
 	return o
 func ic(id: String, c: Vector2, r: float, col: Color) -> void:
 	match id:
+		"orb":
+			draw_circle(c, r * 0.34, col, true, -1, true)
+			for i in 2: draw_arc(c, r * (0.50 + 0.16 * i), i * PI + 0.3, i * PI + 3.4, 24, Color(col, 0.9 - 0.3 * i), r * 0.08, true)
+		"dodge":
+			draw_circle(c + Vector2(0.16, -0.42) * r, r * 0.17, col, true, -1, true)
+			draw_polyline(pl(c, r, [0.12, -0.18, -0.06, 0.16, 0.22, 0.34, 0.12, 0.66]), col, r * 0.15, true)
+			draw_polyline(pl(c, r, [-0.06, 0.16, -0.34, 0.46]), col, r * 0.14, true)
+			draw_polyline(pl(c, r, [0.10, -0.14, 0.44, 0.02]), col, r * 0.11, true)
+			for i in 3: draw_line(c + Vector2(-0.72 + 0.08 * i, -0.30 + i * 0.22) * r, c + Vector2(-0.34 + 0.02 * i, -0.30 + i * 0.22) * r, Color(col, 0.7), r * 0.07, true)
 		"bash":
 			icon("aegis", c + Vector2(-0.14, 0) * r, r * 0.82, col)
 			for i in 3: draw_line(c + Vector2.from_angle(-0.6 + i * 0.6) * r * 0.48, c + Vector2.from_angle(-0.6 + i * 0.6) * r * 0.72, col, r * 0.1, true)
@@ -345,7 +359,7 @@ func skill(id: String, c: Vector2, r: float, col: Color, name_: String, left: fl
 		draw_arc(c, r - 2, -PI / 2, -PI / 2 + TAU * (1.0 - k), 48, col, 4, true)
 		if id != "super":
 			txt(c + Vector2(0, r * 0.28), str(ceili(left)), int(r * 0.80), PALE, 1, ft, 8)
-	txt(c + Vector2(0, r + 20), name_, 20, Color(PALE, 1.0 if ok else 0.6), 1)
+	txt(c + Vector2(0, r + 18), name_, 20 if r > 46.0 else 17, Color(PALE, 1.0 if ok else 0.6), 1)
 
 func button(id: String, r: Rect2, s: String, hot := false, z := 28) -> void:
 	btn[id] = r
@@ -489,23 +503,49 @@ func _fight(dt: float) -> void:
 	var tank := me.cls == "tank"
 	var pool: bool = tank or me.cls == "swift" # these run on breath, the others charge up
 	var ok: bool = me.shield > (0.0 if tank else 25.0) if pool else me.hold_cd <= 0.0
-	btn["block"] = Vector3(A.x, A.y, 76 * z)
+	var L: Dictionary = LAYS[lay]
+	var place := func(k: String) -> Array:
+		var q: Array = L[k]
+		return [A + Vector2(-q[0] if main.sv.left else q[0], q[1]) * z, q[2] * z]
+	# plain attack: one tap one cut, held down it goes on
+	if L.has("attack"):
+		var p: Array = place.call("attack")
+		var down: bool = main.touches.values().any(func(q): return q.get("role", "") == "attack")
+		btn["attack"] = Vector3(p[0].x, p[0].y, p[1])
+		draw_circle(p[0], p[1], Color(INK, 0.80), true, -1, true)
+		draw_circle(p[0], p[1] - 7 * z, Color(0.44, 0.09, 0.08, 1.0 if down else 0.85), true, -1, true)
+		draw_arc(p[0], p[1], 0, TAU, 64, GOLD, 5, true)
+		ic("orb" if me.cls == "mage" else "sword", p[0] + Vector2(0, -7) * z, p[1] * 0.70, PALE)
+		txt(p[0] + Vector2(0, p[1] * 0.76), "โจมตี", int(20 * z), PALE, 1)
+		p = place.call("dodge")
+		var can: bool = me.dash_n > 0
+		btn["dodge"] = Vector3(p[0].x, p[0].y, p[1])
+		draw_circle(p[0], p[1], Color(INK, 0.84), true, -1, true)
+		draw_circle(p[0], p[1] - 5, Color(0.16, 0.40, 0.34, 0.95 if can else 0.4), true, -1, true)
+		draw_arc(p[0], p[1] - 1, -PI / 2, -PI / 2 + TAU * (1.0 if me.dash_n >= me.k.dashes else 1.0 - me.dash_cd / me.k.dash_cd), 48, Color(0.62, 0.95, 0.82), 4, true)
+		ic("dodge", p[0] + Vector2(0, -6) * z, p[1] * 0.62, Color(PALE, 1.0 if can else 0.45))
+		txt(p[0] + Vector2(0, p[1] * 0.70), "หลบ" + (" %d" % me.dash_n if me.k.dashes > 1 else ""), int(18 * z), PALE, 1)
+	var H: Array = place.call("block")
+	var c: Vector2 = H[0]
+	var hr: float = H[1]
+	btn["block"] = Vector3(c.x, c.y, hr)
 	if me.blocking:
-		draw_circle(A, 92 * z + (6.0 * me.charge), Color(col, 0.30), true, -1, true)
-	draw_circle(A, 76 * z, Color(INK, 0.80), true, -1, true)
-	draw_circle(A, 68 * z, Color(col.darkened(0.35 if me.blocking else 0.6), 0.92 if ok else 0.5), true, -1, true)
-	draw_arc(A, 76 * z, -PI / 2, -PI / 2 + TAU * (me.shield / 100.0 if pool else (me.charge if me.blocking else 1.0 - clampf(me.hold_cd / 0.9, 0.0, 1.0))), 64, GOLD if me.charge >= 1.0 else col.lightened(0.2), 6, true)
-	ic({"tank": "aegis", "swift": "riposte", "mage": "nova", "great": "cleave"}[me.cls], A + Vector2(0, -8) * z, 56 * z, Color(PALE, 1.0 if ok or me.blocking else 0.5))
-	txt(A + Vector2(0, 56) * z, me.k.hold, int(20 * z), PALE, 1)
+		draw_circle(c, hr * 1.2 + 6.0 * me.charge, Color(col, 0.30), true, -1, true)
+	draw_circle(c, hr, Color(INK, 0.80), true, -1, true)
+	draw_circle(c, hr * 0.90, Color(col.darkened(0.35 if me.blocking else 0.6), 0.92 if ok else 0.5), true, -1, true)
+	draw_arc(c, hr, -PI / 2, -PI / 2 + TAU * (me.shield / 100.0 if pool else (me.charge if me.blocking else 1.0 - clampf(me.hold_cd / 0.9, 0.0, 1.0))), 64, GOLD if me.charge >= 1.0 else col.lightened(0.2), 5, true)
+	ic({"tank": "aegis", "swift": "riposte", "mage": "nova", "great": "cleave"}[me.cls], c + Vector2(0, -0.11) * hr, hr * 0.70, Color(PALE, 1.0 if ok or me.blocking else 0.5))
+	txt(c + Vector2(0, hr * 0.72), me.k.hold, int(clampf(hr * 0.27, 16.0, 24.0)), PALE, 1)
 	for i in 4:
 		var id: String = me.skills[i]
 		var full_cd: float = R.SKILL[id].cd * (1.0 - me.haste)
-		skill(id, A + _way(SPOT[i][1]) * SPOT[i][0] * z, 48 * z, col.lightened(0.15), R.SKILL[id].name, me.cd[id], minf(me.cd[id] / full_cd, 1.0))
-	var U := A + _way(233.0) * 290.0 * z
+		var p: Array = place.call("s%d" % i)
+		skill(id, p[0], p[1], col.lightened(0.15), R.SKILL[id].name, me.cd[id], minf(me.cd[id] / full_cd, 1.0))
+	var up: Array = place.call("super")
 	var full := me.super_m >= 100.0
 	if full:
-		draw_circle(U, 54 * z + 4 * sin(last * 0.007), Color(GOLD, 0.30), true, -1, true)
-	skill("super", U, 52 * z, GOLD, "ไม้ตาย", 0.0 if full else 1.0, 1.0 - me.super_m / 100.0)
+		draw_circle(up[0], up[1] + 4 * sin(last * 0.007), Color(GOLD, 0.30), true, -1, true)
+	skill("super", up[0], up[1], GOLD, "ไม้ตาย", 0.0 if full else 1.0, 1.0 - me.super_m / 100.0)
 	if full and g and g.st == Fight.S.IDLE:
 		main.teach("super")
 	elif f.stat.time > 5.0 and g and (g.tti() < 9.0 or not pool):
