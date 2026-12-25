@@ -1,0 +1,91 @@
+name: build
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: build-${{ github.ref }}
+env:
+  GODOT: "4.4.1"
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "17" }
+      - uses: actions/cache@v4
+        id: gd
+        with:
+          path: ~/godot
+          key: godot-${{ env.GODOT }}-android
+      - name: Download Godot and the Android templates
+        if: steps.gd.outputs.cache-hit != 'true'
+        run: |
+          set -euo pipefail
+          mkdir -p ~/godot && cd ~/godot
+          B=https://github.com/godotengine/godot/releases/download/$GODOT-stable
+          curl -fsSLO --retry 3 $B/SHA512-SUMS.txt
+          for f in Godot_v$GODOT-stable_linux.x86_64.zip Godot_v$GODOT-stable_export_templates.tpz; do
+            curl -fsSLO --retry 3 $B/$f
+            grep -F "  $f" SHA512-SUMS.txt | sha512sum -c -
+          done
+          unzip -q Godot_v$GODOT-stable_linux.x86_64.zip && mv Godot_v$GODOT-stable_linux.x86_64 godot
+          unzip -q -j Godot_v$GODOT-stable_export_templates.tpz templates/version.txt templates/android_release.apk templates/android_debug.apk -d templates
+          rm -f *.zip *.tpz
+      - name: Set up Godot
+        run: |
+          set -euo pipefail
+          T=~/.local/share/godot/export_templates/$GODOT.stable; mkdir -p "$T" ~/.config/godot build
+          cp ~/godot/templates/* "$T"/
+          keytool -genkeypair -keyalg RSA -alias androiddebugkey -keypass android -keystore ~/debug.keystore -storepass android -dname "CN=Android Debug,O=Android,C=US" -validity 9999 -deststoretype pkcs12
+          { echo '[gd_resource type="EditorSettings" format=3]'; echo; echo '[resource]'
+            echo "export/android/android_sdk_path = \"$ANDROID_HOME\""; echo "export/android/java_sdk_path = \"$JAVA_HOME\""
+            echo "export/android/debug_keystore = \"$HOME/debug.keystore\""; echo 'export/android/debug_keystore_user = "androiddebugkey"'; echo 'export/android/debug_keystore_pass = "android"'
+          } > ~/.config/godot/editor_settings-4.4.tres
+          ls "$ANDROID_HOME/build-tools"
+      - name: Import
+        run: ~/godot/godot --headless --import 2>&1 | tee import.log; if grep -E "SCRIPT ERROR|Parse Error" import.log; then exit 1; fi
+      - name: Walk through the game by touch and check the calls of the world
+        run: |
+          set -euo pipefail
+          timeout 600 ~/godot/godot --headless --fixed-fps 30 res://tools/walk.tscn 2>&1 | tee walk.log
+          ! grep -E "SCRIPT ERROR|: false" walk.log
+          grep -q "WALK bad=0" walk.log
+      - name: Signing key
+        env:
+          KS: ${{ secrets.KEYSTORE_BASE64 }}
+          KP: ${{ secrets.KEYSTORE_PASSWORD }}
+          KA: ${{ secrets.KEY_ALIAS }}
+        run: |
+          if [ -n "$KS" ]; then
+            echo "$KS" | base64 -d > "$RUNNER_TEMP/release.jks"
+            { echo "GODOT_ANDROID_KEYSTORE_RELEASE_PATH=$RUNNER_TEMP/release.jks"; echo "GODOT_ANDROID_KEYSTORE_RELEASE_USER=$KA"; echo "GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD=$KP"; echo "SIGN=release"; } >> "$GITHUB_ENV"
+          else
+            echo "::warning::No KEYSTORE_BASE64 secret: signed with a temporary key, the next version cannot install over this one"
+            { echo "GODOT_ANDROID_KEYSTORE_RELEASE_PATH=$HOME/debug.keystore"; echo "GODOT_ANDROID_KEYSTORE_RELEASE_USER=androiddebugkey"; echo "GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD=android"; echo "SIGN=temporary"; } >> "$GITHUB_ENV"
+          fi
+      - name: Export APK
+        run: |
+          set -euo pipefail
+          V=$(grep -oP 'version/name="\K[^"]+' export_presets.cfg); echo "V=$V" >> "$GITHUB_ENV"
+          ~/godot/godot --headless --export-release Android "build/MeWorld-$V.apk" 2>&1 | tee export.log
+          test -s "build/MeWorld-$V.apk"
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          "$BT/apksigner" verify --print-certs "build/MeWorld-$V.apk"
+          "$BT/aapt2" dump badging "build/MeWorld-$V.apk" | grep -E "^package|sdkVersion|targetSdk|uses-permission|native-code|application-label:"
+          ls -la build
+      - uses: actions/upload-artifact@v4
+        with: { name: MeWorld-apk, path: build/*.apk }
+      - name: Release
+        if: github.event_name == 'push' && startsWith(github.event.head_commit.message, 'release')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$V" "build/MeWorld-$V.apk" --target "$GITHUB_SHA" --title "MeWorld $V" --notes "MeWorld $V ($SIGN key)" || gh release upload "$V" "build/MeWorld-$V.apk" --clobber
+          echo "https://github.com/$GITHUB_REPOSITORY/releases/download/$V/MeWorld-$V.apk"

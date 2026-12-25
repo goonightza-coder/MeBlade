@@ -1,0 +1,48 @@
+# World: วิธีเรียกใช้จากฝั่งตัวละครและการต่อสู้ (แชท A)
+
+สร้างครั้งเดียว `var w := World.new(); add_child(w)` แล้ว `w.load_map("metro")` รอ `map_ready`
+ตัวละครและศัตรูทุกตัวตั้ง `layers = 3` เพื่อรับไฟส่องตัวละคร
+
+## ทุกเฟรม
+- `focus(pos, vel)` ตำแหน่งผู้เล่น (คน รถ และละอองในอากาศตามจุดนี้)
+- `push(pos, r)` ดันออกจากกำแพงและรถ, `floor_at(x, y, z)` พื้นใต้เท้า, `ceiling()` เพดานบิน (ถ้าย้ายตัวเองไปที่ไกล ให้เรียก `focus` ก่อนหนึ่งครั้ง)
+- `ray(from, to)` 0..1 สำหรับกล้องและกระสุน, `blocked(x, y, z, r)`, `hurts(pos)` ลาวา
+- `exit_at(pos)` ชื่อแผนที่ที่ประตูตรงนี้พาไป หรือ "" แล้วเรียก `load_map(ชื่อ)` และวางตัวที่ `arrival()`
+
+## แผนที่
+metro (เมืองหลัก) | ดันเจี้ยน `World.DUNGEONS`: station, tale, forest, ice, desert, sea, castle | throne
+ภายในอาคาร: guild, forge, dojo | vault (ห้องลับ แยกหีบตามดันเจี้ยน) | ชื่อไทยอยู่ใน `World.NAMES`
+
+## ประตูและเมือง
+- `set_gate(true, "forest")` เปิด/ปิด, `gate_pos()` จุดที่มอนสเตอร์ออก, `targets()` จุดที่มอนสเตอร์บุก
+- คนหนีและรถหายเองเมื่อประตูเปิด กลับมาเองเมื่อปิด
+- `strike(pos, size)` ตอนมอนสเตอร์ทุบเมือง, `damage()` จุดที่ยังพัง, `mend()` หรือ `mend(i)` ซ่อม
+- `hour`, `set_time(0..24)`, `clock_speed` (0 = หยุด), `time_text()`
+
+## ดันเจี้ยน
+- `camps(ชั้น)` กลุ่มศัตรู, `boss_pos(ชั้น)` จุดบอส
+- station, tale, forest, ice, desert, sea: `roots()`, `root_alive(i)`, `break_root(i)`, signal `roots_cleared` แล้วม่านหน้าบอสเปิด
+- castle: `open_floor(n)` หลังล้มบอสชั้นล่าง (n = 1-5), `spawn_at(n)`, `floor_of(y)`, `floor_count()`, `isles()`
+
+## ของที่ค้นพบ
+- `near_chest(pos)` -> i หรือ -1, `open_chest(i)` -> 0 ไม้ 1 เงิน 2 ทอง (-1 = เปิดแล้ว), signal `chest_opened`
+- `near_warp(pos)`, `light_warp(i)`, `warps()[i].on`, `warp_to(i)` -> Transform3D
+- บันทึกเกม: `found()` เก็บลงเซฟ, `load_found(d)` ก่อน `load_map`
+- `spots()` ในอาคาร: [{pos, name}] เช่น "ตีบวกอาวุธ", "รับภารกิจ", "เรียนท่าดาบ"
+
+## แผนที่ย่อ
+`var m := WorldMinimap.new(); m.world = w` เรียก `m.show_at(pos, yaw ตัวละคร, yaw กล้อง)` ทุกเฟรม
+`m.big = true` = แผนที่ใหญ่, จุดทั้งหมดจาก `marks()`
+
+## เสียง
+เพลงและเสียงบรรยากาศเปลี่ยนเอง ปรับที่ `w.sound.music_level`, `w.sound.noise_level` (0..1)
+เล่นเพลงบอสที่ไหนก็ได้ด้วย `w.sound.scene("throne")` กลับด้วย `w.sound.scene(w.map_name)`
+
+## แนวภาพ
+แสงเงาแบบอนิเมะอยู่ใน `shaders/world/toon.gdshaderinc` ใช้กับ shader ของตัวละครและศัตรูได้ด้วยบรรทัดเดียว
+`#include "res://shaders/world/toon.gdshaderinc"`
+
+## ระดับภาพ
+`set_quality(0..2)` เบา กลาง สวย
+
+ทดสอบ: `godot --headless res://scripts/world/test/bot.tscn -- forest`
