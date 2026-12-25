@@ -144,3 +144,18 @@ func tick(dt: float) -> void:
 func set_quality(level: int) -> void:
 	for n in ranged:
 		n.visibility_range_end = n.get_meta("to") * [0.65, 0.85, 1.0][level]
+
+## How high one may fly right now.
+func top() -> float:
+	return 100.0
+
+## Ways to other maps: [{pos, size, to}]. "gate" means wherever the open gate leads.
+func exits() -> Array:
+	return []
+
+func camps(_floor := 0) -> Array:
+	return []
+
+## Lava and other ground that burns.
+func hurts(_p: Vector3) -> bool:
+	return false

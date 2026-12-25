@@ -10,6 +10,7 @@ const LOOK := {
 	"castle": [Vector3(0.10, 0.004, 0.02), Vector3(1.3, 0.13, 0.05), Vector3(3.0, 0.75, 0.22), Vector3(1.6, 0.28, 0.06), Vector3(0.75, 0.09, 0.04), Color(1.0, 0.24, 0.10), Vector3(1.0, 1.0, 1.0)],
 	"metro": [Vector3(0.01, 0.03, 0.12), Vector3(0.10, 0.55, 1.2), Vector3(0.9, 2.0, 3.0), Vector3(0.12, 0.6, 1.3), Vector3(0.05, 0.2, 0.5), Color(0.35, 0.72, 1.0), Vector3(1.0, 1.0, 1.0)],
 }
+const VIEW := ["tale", "castle", "metro"]
 var to := ""
 var open := false
 var k := 0.0 # 0 closed .. 1 open
@@ -119,7 +120,7 @@ func set_open(on: bool, where: String) -> void:
 		rift.set_shader_parameter("deep", l[0])
 		rift.set_shader_parameter("fire", l[1])
 		rift.set_shader_parameter("rim", l[2])
-		rift.set_shader_parameter("view", load("res://assets/world/view_%s.jpg" % (where if LOOK.has(where) else "castle")))
+		rift.set_shader_parameter("view", load("res://assets/world/view_%s.jpg" % (where if VIEW.has(where) else "castle")))
 		crack.set_shader_parameter("hot", l[3])
 		storm.set_shader_parameter("hot", l[4])
 		lamp.light_color = l[5]

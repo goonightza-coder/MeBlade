@@ -1,4 +1,4 @@
-extends "res://scripts/world/map_base.gd"
+extends "res://scripts/world/map_stone.gd"
 ## Dungeon 1: a fairy-tale city above the clouds, held fast by cursed thorns.
 ## Three thorn roots keep a veil before the great hall; cut all three and the way to the queen is open.
 signal roots_cleared
@@ -12,21 +12,9 @@ const BOSS := Vector3(0, 0, -16)
 ## the round squares of the city: x, z, radius
 const SQ := [Vector3(40, 38, 24), Vector3(-66, 6, 11), Vector3(30, -62, 12), Vector3(-34, 66, 12)]
 const ROOTS := [Vector3(40, 0, 38), Vector3(-66, 0, 6), Vector3(-34, 0, 66)]
-const STONE := 0.0
-const UPPER := 0.2
-const BARE := 0.3
-const DOOR := 0.4
-const ROOF := 0.55
-const WOOD := 0.7
-const LIGHT := 1.0
 const PLASTER := [Color(0.80, 0.70, 0.60), Color(0.74, 0.60, 0.50), Color(0.82, 0.76, 0.72), Color(0.76, 0.60, 0.62)]
 const TILES := [Color(0.52, 0.11, 0.09), Color(0.13, 0.20, 0.36), Color(0.46, 0.17, 0.10), Color(0.50, 0.10, 0.14)]
-const PALE := Color(1.05, 0.95, 0.95)
-const SLATE := Color(0.12, 0.18, 0.34)
 
-var hard := {} # part of the city -> mesh lists
-var mat := ShaderMaterial.new()
-var thorn := StandardMaterial3D.new()
 var roses: Array = []
 var vines: Array = [] # [points, thickness]
 var root_node: Array = [] # [node, solid, alive]
@@ -54,58 +42,14 @@ func plan(s: Solids) -> void:
 	for q in [[Vector3(0, 50, -26), Vector3(56, 100, 1.2)], [Vector3(0, 50, -84), Vector3(56, 100, 1.2)], [Vector3(-28, 50, -55), Vector3(1.2, 100, 59)], [Vector3(28, 50, -55), Vector3(1.2, 100, 59)]]:
 		veil_walls.append(solids.add(q[0], q[1]))
 
-# ---------------------------------------------------------------- mesh lists
+# ---------------------------------------------------------------- the pieces of the city
 func _part(p: Vector3) -> Array:
 	var k := int(fposmod(atan2(p.x, p.z), TAU) / TAU * 8.0) % 8
 	if Vector2(p.x, p.z).length() < 24.0 or (absf(p.x) < 24.0 and p.z < -24.0 and p.z > -80.0):
 		k = 9
 	if not hard.has(k):
-		hard[k] = [PackedVector3Array(), PackedVector3Array(), PackedColorArray(), PackedVector2Array(), PackedVector2Array(), PackedInt32Array()]
+		hard[k] = _lists()
 	return hard[k]
-
-## Corners as seen from outside: bottom left, top left, top right, bottom right.
-func _quad(m: Array, a: Vector3, b: Vector3, c: Vector3, d: Vector3, col: Color, kind: float) -> void:
-	var n := (c - a).cross(b - d).normalized()
-	col = Color(minf(col.r, 1.0), minf(col.g, 1.0), minf(col.b, 1.0), kind)
-	var size := Vector2(maxf(a.distance_to(d), b.distance_to(c)), (a.distance_to(b) + d.distance_to(c)) * 0.5)
-	var at: int = m[0].size()
-	m[0].append_array(PackedVector3Array([a, b, c, d]))
-	m[1].append_array(PackedVector3Array([n, n, n, n]))
-	m[2].append_array(PackedColorArray([col, col, col, col]))
-	m[3].append_array(PackedVector2Array([Vector2(0, 0), Vector2(0, 1), Vector2(1, 1), Vector2(1, 0)]))
-	m[4].append_array(PackedVector2Array([size, size, size, size]))
-	m[5].append_array(PackedInt32Array([at, at + 1, at + 2, at, at + 2, at + 3]))
-
-## A box standing on xf. sides = kinds of front, back, left, right; top < 0 leaves the top out.
-func _box(m: Array, xf: Transform3D, s: Vector3, col: Color, sides: Array, top := 0.0) -> void:
-	var x := s.x * 0.5
-	var z := s.z * 0.5
-	var y := s.y
-	for f in [[Vector3(-x, 0, z), Vector3(x, 0, z), sides[0]], [Vector3(x, 0, -z), Vector3(-x, 0, -z), sides[1]], [Vector3(-x, 0, -z), Vector3(-x, 0, z), sides[2]], [Vector3(x, 0, z), Vector3(x, 0, -z), sides[3]]]:
-		if f[2] < 0.0:
-			continue
-		var u := Vector3(0, y, 0)
-		_quad(m, xf * f[0], xf * (f[0] + u), xf * (f[1] + u), xf * f[1], col, f[2])
-	if top >= 0.0:
-		_quad(m, xf * Vector3(-x, y, z), xf * Vector3(-x, y, -z), xf * Vector3(x, y, -z), xf * Vector3(x, y, z), col, top)
-
-func _plain(m: Array, xf: Transform3D, s: Vector3, col: Color, kind := STONE) -> void:
-	_box(m, xf, s, col, [kind, kind, kind, kind], kind)
-
-## A profile of (radius, height) turned round an upright axis.
-func _turn(m: Array, p: Vector3, prof: Array, seg: int, col: Color, kind := STONE) -> void:
-	for i in prof.size() - 1:
-		for j in seg:
-			var a := TAU * j / seg
-			var b := TAU * (j + 1) / seg
-			var u := Vector3(sin(a), 0, cos(a))
-			var v := Vector3(sin(b), 0, cos(b))
-			var y0 := Vector3(0, prof[i].y, 0)
-			var y1 := Vector3(0, prof[i + 1].y, 0)
-			_quad(m, p + u * prof[i].x + y0, p + u * prof[i + 1].x + y1, p + v * prof[i + 1].x + y1, p + v * prof[i].x + y0, col, kind)
-
-func _spin(p: Vector3, a: float) -> Transform3D:
-	return Transform3D(Basis(Vector3.UP, a), p)
 
 # ---------------------------------------------------------------- the city
 func _house(p: Vector3, a: float, w: float, h: float, d: float) -> void:
@@ -114,7 +58,7 @@ func _house(p: Vector3, a: float, w: float, h: float, d: float) -> void:
 	var pc: Color = PLASTER[rng.randi() % PLASTER.size()] * rng.randf_range(0.9, 1.08)
 	var tc: Color = TILES[rng.randi() % TILES.size()] * rng.randf_range(0.85, 1.15)
 	var low := h * 0.5 + 0.6
-	_box(m, xf, Vector3(w + 0.24, 0.9, d + 0.24), PALE * 0.72, [STONE, STONE, STONE, STONE], -1.0)
+	_box(m, xf, Vector3(w + 0.24, 0.9, d + 0.24), pale * 0.72, [STONE, STONE, STONE, STONE], -1.0)
 	_box(m, xf, Vector3(w, low, d), pc, [DOOR, BARE, BARE, BARE], -1.0)
 	var up := Vector3(0, low, 0)
 	_box(m, xf.translated_local(up), Vector3(w + 0.7, h * 0.5, d + 0.7), pc, [UPPER, UPPER, UPPER, UPPER], -1.0)
@@ -135,7 +79,7 @@ func _house(p: Vector3, a: float, w: float, h: float, d: float) -> void:
 	_quad(m, xf * Vector3(-ex, ey - 0.1, ez), xf * Vector3(0, top - 0.12, ez), xf * Vector3(0, top - 0.12, -ez), xf * Vector3(-ex, ey - 0.1, -ez), under, WOOD)
 	for q in [1.0, -1.0]: # gables
 		_quad(m, xf * Vector3(-x * q, y, z * q), xf * Vector3(0, top - 0.1, z * q), xf * Vector3(0, top - 0.1, z * q), xf * Vector3(x * q, y, z * q), pc, BARE)
-	_box(m, xf.translated_local(Vector3(w * 0.26, y, -d * 0.2)), Vector3(0.9, g * 0.95 + 0.8, 0.9), PALE * 0.6, [STONE, STONE, STONE, STONE], STONE)
+	_box(m, xf.translated_local(Vector3(w * 0.26, y, -d * 0.2)), Vector3(0.9, g * 0.95 + 0.8, 0.9), pale * 0.6, [STONE, STONE, STONE, STONE], STONE)
 	solids.add(p + Vector3(0, y * 0.5, 0), Vector3(w + 0.7, y, d + 0.7), a, g - 0.1)
 
 func _clear(p: Vector3, r: float) -> bool:
@@ -163,16 +107,6 @@ func _town() -> void:
 				continue
 			_house(p, a + (PI if row[1] > 0.0 else 0.0), rng.randf_range(5.0, 6.8), rng.randf_range(5.4, 8.2), rng.randf_range(6.0, 7.6))
 
-func _tower(p: Vector3, r: float, h: float, spire: float, seg := 10) -> void:
-	var m := _part(p)
-	_turn(m, p, [Vector2(r * 1.25, 0), Vector2(r, h * 0.14), Vector2(r * 0.94, h * 0.80), Vector2(r * 1.22, h * 0.90), Vector2(r * 1.25, h)], seg, PALE * 0.86)
-	_turn(m, p, [Vector2(r * 1.36, h * 0.985), Vector2(r * 0.70, h + spire * 0.30), Vector2(r * 0.28, h + spire * 0.64), Vector2(0.02, h + spire)], seg, SLATE, ROOF)
-	for i in 5:
-		var a := TAU * i / 5 + 0.3
-		for y in [0.42, 0.66]:
-			_box(m, _spin(p + Vector3(sin(a) * r * 0.92, h * y, cos(a) * r * 0.92), a), Vector3(r * 0.22, r * 0.62, 0.3), Color(1.0, 0.55, 0.24), [LIGHT, -1.0, -1.0, -1.0], -1.0)
-	solids.post(p, r * 1.08, h)
-
 func _wall() -> void:
 	var n := 56
 	for j in n:
@@ -181,9 +115,9 @@ func _wall() -> void:
 			continue
 		var p := Vector3(sin(a) * WALL, 0, cos(a) * WALL)
 		var m := _part(p)
-		_plain(m, _spin(p, a), Vector3(12.3, 8.2, 2.6), PALE * 0.8)
+		_plain(m, _spin(p, a), Vector3(12.3, 8.2, 2.6), pale * 0.8)
 		for q in 4:
-			_plain(m, _spin(p, a).translated_local(Vector3((q - 1.5) * 3.0, 8.2, 0.9)), Vector3(1.5, 1.4, 0.8), PALE * 0.8)
+			_plain(m, _spin(p, a).translated_local(Vector3((q - 1.5) * 3.0, 8.2, 0.9)), Vector3(1.5, 1.4, 0.8), pale * 0.8)
 		solids.add(p + Vector3(0, 4.1, 0), Vector3(12.3, 8.2, 2.6), a)
 		if j % 7 == 3:
 			var b := a + PI / n
@@ -191,7 +125,7 @@ func _wall() -> void:
 	for q in [-1.0, 1.0]:
 		_tower(Vector3(9.6 * q, 0, WALL), 4.6, 23, 15, 12)
 	var g := _part(Vector3(0, 0, WALL))
-	_plain(g, Transform3D(Basis.IDENTITY, Vector3(0, 11.5, WALL)), Vector3(13, 5, 4), PALE * 0.8)
+	_plain(g, Transform3D(Basis.IDENTITY, Vector3(0, 11.5, WALL)), Vector3(13, 5, 4), pale * 0.8)
 	_box(g, Transform3D(Basis.IDENTITY, Vector3(0, 0, WALL + 0.6)), Vector3(12, 11.6, 0.6), Color(0.10, 0.06, 0.05), [WOOD, WOOD, WOOD, WOOD], WOOD)
 	solids.add(Vector3(0, 8.2, WALL), Vector3(13, 16.5, 3))
 
@@ -200,27 +134,27 @@ func _hall() -> void:
 	for i in 8: # low steps, so nobody has to jump
 		var s := Vector3(46 - i * 2.0, 0.55, 44 - i * 2.0)
 		var p := HALL + Vector3(0, i * 0.55, 0)
-		_plain(m, Transform3D(Basis.IDENTITY, p), s, PALE)
+		_plain(m, Transform3D(Basis.IDENTITY, p), s, pale)
 		solids.add(p + Vector3(0, 0.275 - i * 0.275, 0), Vector3(s.x, (i + 1) * 0.55, s.z))
 	var y := 4.4
 	var c := HALL + Vector3(0, y, -4)
-	_plain(m, Transform3D(Basis.IDENTITY, c), Vector3(28, 14, 22), PALE * 0.9)
+	_plain(m, Transform3D(Basis.IDENTITY, c), Vector3(28, 14, 22), pale * 0.9)
 	solids.add(c + Vector3(0, 7, 0), Vector3(28, 14, 22), 0.0, 5.5)
 	for i in 8:
 		var p := HALL + Vector3(-12.6 + i * 3.6, y, 11.4)
-		_turn(m, p, [Vector2(1.1, 0), Vector2(0.86, 0.5), Vector2(0.74, 11.8), Vector2(1.15, 12.6), Vector2(1.15, 13)], 9, PALE)
+		_turn(m, p, [Vector2(1.1, 0), Vector2(0.86, 0.5), Vector2(0.74, 11.8), Vector2(1.15, 12.6), Vector2(1.15, 13)], 9, pale)
 		solids.post(p, 0.85, 13)
-	_plain(m, Transform3D(Basis.IDENTITY, HALL + Vector3(0, y + 13, 1.5)), Vector3(31, 1.8, 23), PALE)
+	_plain(m, Transform3D(Basis.IDENTITY, HALL + Vector3(0, y + 13, 1.5)), Vector3(31, 1.8, 23), pale)
 	solids.add(HALL + Vector3(0, y + 13.9, 1.5), Vector3(31, 1.8, 23), 0.0, 6.4)
 	var f := HALL + Vector3(0, y + 14.8, 0)
-	_quad(m, f + Vector3(-15.5, 0, 12.6), f + Vector3(0, 6.4, 12.6), f + Vector3(0, 6.4, 12.6), f + Vector3(15.5, 0, 12.6), PALE * 0.9, STONE)
-	_quad(m, f + Vector3(16.6, -0.4, 13.4), f + Vector3(0, 6.6, 13.4), f + Vector3(0, 6.6, -16), f + Vector3(16.6, -0.4, -16), SLATE, ROOF)
-	_quad(m, f + Vector3(-16.6, -0.4, -16), f + Vector3(0, 6.6, -16), f + Vector3(0, 6.6, 13.4), f + Vector3(-16.6, -0.4, 13.4), SLATE, ROOF)
+	_quad(m, f + Vector3(-15.5, 0, 12.6), f + Vector3(0, 6.4, 12.6), f + Vector3(0, 6.4, 12.6), f + Vector3(15.5, 0, 12.6), pale * 0.9, STONE)
+	_quad(m, f + Vector3(16.6, -0.4, 13.4), f + Vector3(0, 6.6, 13.4), f + Vector3(0, 6.6, -16), f + Vector3(16.6, -0.4, -16), slate, ROOF)
+	_quad(m, f + Vector3(-16.6, -0.4, -16), f + Vector3(0, 6.6, -16), f + Vector3(0, 6.6, 13.4), f + Vector3(-16.6, -0.4, 13.4), slate, ROOF)
 	for q in [-1.0, 1.0]:
 		_tower(HALL + Vector3(18.8 * q, 0, -8), 4.2, 34, 18, 12)
 	var o := HALL + Vector3(0, y + 14, -11)
-	_turn(m, o, [Vector2(9.0, 0), Vector2(9.0, 9), Vector2(9.9, 9.6), Vector2(9.9, 10.4)], 18, PALE)
-	_turn(m, o + Vector3(0, 10.3, 0), [Vector2(9.6, 0), Vector2(9.0, 3.4), Vector2(7.0, 6.8), Vector2(3.8, 9.2), Vector2(1.1, 10.2), Vector2(0.9, 12.5), Vector2(1.5, 13), Vector2(0.03, 19)], 18, SLATE, ROOF)
+	_turn(m, o, [Vector2(9.0, 0), Vector2(9.0, 9), Vector2(9.9, 9.6), Vector2(9.9, 10.4)], 18, pale)
+	_turn(m, o + Vector3(0, 10.3, 0), [Vector2(9.6, 0), Vector2(9.0, 3.4), Vector2(7.0, 6.8), Vector2(3.8, 9.2), Vector2(1.1, 10.2), Vector2(0.9, 12.5), Vector2(1.5, 13), Vector2(0.03, 19)], 18, slate, ROOF)
 	solids.post(o, 9.4, 15)
 	for i in 9:
 		var a := TAU * i / 9
@@ -231,8 +165,8 @@ func _hall() -> void:
 
 func _fountain() -> void:
 	var m := _part(Vector3.ZERO)
-	_turn(m, Vector3.ZERO, [Vector2(8.4, 0), Vector2(8.4, 1.3), Vector2(7.6, 1.3), Vector2(7.6, 0.8)], 24, PALE)
-	_turn(m, Vector3.ZERO, [Vector2(3.2, 0), Vector2(1.5, 1.6), Vector2(1.2, 4.0), Vector2(3.0, 5.0), Vector2(3.1, 5.4), Vector2(0.4, 5.3)], 14, PALE)
+	_turn(m, Vector3.ZERO, [Vector2(8.4, 0), Vector2(8.4, 1.3), Vector2(7.6, 1.3), Vector2(7.6, 0.8)], 24, pale)
+	_turn(m, Vector3.ZERO, [Vector2(3.2, 0), Vector2(1.5, 1.6), Vector2(1.2, 4.0), Vector2(3.0, 5.0), Vector2(3.1, 5.4), Vector2(0.4, 5.3)], 14, pale)
 	solids.post(Vector3.ZERO, 8.4, 1.3)
 	solids.post(Vector3.ZERO, 2.4, 5.4)
 	var b := Transform3D(Basis.IDENTITY, Vector3(0, 5.3, 0))
@@ -311,9 +245,7 @@ func _vines() -> void:
 func build() -> void:
 	_materials()
 	var noise: Texture2D = load("res://assets/world/fx_noise.png")
-	mat.shader = load("res://shaders/world/tale.gdshader")
-	mat.set_shader_parameter("stone", load("res://assets/world/stone_a.png"))
-	mat.set_shader_parameter("noise", noise)
+	_stone_material(noise)
 	thorn.albedo_color = Color(0.095, 0.050, 0.105)
 	thorn.roughness = 0.6
 	_earth(noise)
@@ -338,21 +270,6 @@ func build() -> void:
 		_root(i)
 	_veil(noise)
 	_sky_things()
-
-func _commit(m: Array, mt: Material, shade: bool) -> MeshInstance3D:
-	var a := []
-	a.resize(Mesh.ARRAY_MAX)
-	for q in [[Mesh.ARRAY_VERTEX, 0], [Mesh.ARRAY_NORMAL, 1], [Mesh.ARRAY_COLOR, 2], [Mesh.ARRAY_TEX_UV, 3], [Mesh.ARRAY_TEX_UV2, 4], [Mesh.ARRAY_INDEX, 5]]:
-		a[q[0]] = m[q[1]]
-	var me := ArrayMesh.new()
-	me.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a)
-	me.surface_set_material(0, mt)
-	var mi := MeshInstance3D.new()
-	mi.mesh = me
-	if not shade:
-		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(mi)
-	return mi
 
 func _earth(noise: Texture2D) -> void:
 	var gm := ShaderMaterial.new()
@@ -382,69 +299,6 @@ func _earth(noise: Texture2D) -> void:
 		return p + Vector3(0, e * (70.0 + 170.0 * maxf(0.0, ridge.get_noise_2d(p.x, p.z) * 0.5 + 0.5)) * (0.75 + 0.4 * sin(atan2(u.x, u.z) * 3.0 + 1.0)), 0))
 	m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
-func _ring(rows: Array, seg: int, mt: Material, move: Callable) -> MeshInstance3D:
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	st.set_material(mt)
-	for i in rows.size():
-		for j in seg + 1:
-			var a := TAU * (j % seg) / seg
-			var u := Vector3(sin(a), 0, cos(a))
-			var p: Vector3 = move.call(i, u, u * rows[i][0] + Vector3(0, rows[i][1], 0))
-			st.set_color(Color(0.20, 0.15, 0.28).lerp(Color(0.62, 0.46, 0.58), smoothstep(30.0, 90.0, p.y)))
-			st.set_smooth_group(0 if rows.size() == 9 else -1)
-			st.add_vertex(p)
-	for r in rows.size() - 1:
-		for j in seg:
-			var a := r * (seg + 1) + j
-			for q in [a, a + 1, a + seg + 1, a + 1, a + seg + 2, a + seg + 1]:
-				st.add_index(q)
-	st.generate_normals()
-	var mi := MeshInstance3D.new()
-	mi.mesh = st.commit()
-	add_child(mi)
-	return mi
-
-func _stem(pts: Array, r: float, parent: Node3D = self) -> MeshInstance3D:
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	st.set_material(thorn)
-	var n := pts.size()
-	var side := 6
-	for i in n:
-		var t: Vector3 = (pts[mini(i + 1, n - 1)] - pts[maxi(i - 1, 0)]).normalized()
-		var x := t.cross(Vector3(0.31, 0.9, 0.2)).normalized()
-		var y := x.cross(t)
-		var w := lerpf(r, r * 0.18, float(i) / (n - 1))
-		for j in side:
-			var a := TAU * j / side
-			st.set_smooth_group(0)
-			st.add_vertex(pts[i] + (x * cos(a) + y * sin(a)) * w)
-	for i in n - 1:
-		for j in side:
-			var a := i * side + j
-			var b := i * side + (j + 1) % side
-			for q in [a, a + side, b, b, a + side, b + side]:
-				st.add_index(q)
-	var at := n * side
-	for i in range(1, n - 1):
-		var t: Vector3 = (pts[i + 1] - pts[i - 1]).normalized()
-		var x := t.cross(Vector3(0.31, 0.9, 0.2)).normalized().rotated(t, i * 2.4)
-		var y := x.cross(t)
-		var w := lerpf(r, r * 0.18, float(i) / (n - 1))
-		var o: Vector3 = pts[i] + x * w * 0.7
-		st.set_smooth_group(-1)
-		for v in [o + t * w * 0.45, o - t * w * 0.35 + y * w * 0.4, o - t * w * 0.35 - y * w * 0.4, o + x * w * 1.7 + t * w * 0.5]:
-			st.add_vertex(v)
-		for q in [0, 1, 3, 1, 2, 3, 2, 0, 3]:
-			st.add_index(at + q)
-		at += 4
-	st.generate_normals()
-	var mi := MeshInstance3D.new()
-	mi.mesh = st.commit()
-	parent.add_child(mi)
-	return mi
-
 static func _rose_mesh() -> Mesh:
 	var st := _start()
 	for ring in [[6, 0.52, 0.18, 0.55, Color(0.20, 0.022, 0.062, 1)], [5, 0.34, 0.32, 0.42, Color(0.27, 0.040, 0.095, 1)], [3, 0.16, 0.42, 0.30, Color(0.33, 0.085, 0.14, 1)]]:
@@ -461,12 +315,12 @@ static func _rose_mesh() -> Mesh:
 				st.add_vertex(q)
 	return _end(st)
 
-static func _torch_mesh() -> Mesh:
-	var st := _start()
-	_cube(st, Vector3(0, 2.0, 0), Vector3(0.18, 4.0, 0.18), Color(0.08, 0.06, 0.09, 0))
-	_cube(st, Vector3(0, 4.05, 0), Vector3(0.44, 0.14, 0.44), Color(0.08, 0.06, 0.09, 0))
-	_cube(st, Vector3(0, 4.35, 0), Vector3(0.26, 0.46, 0.26), Color(1.0, 0.55, 0.26, 1))
-	return _end(st)
+func _veil(noise: Texture2D) -> void:
+	veil.shader = load("res://shaders/world/veil.gdshader")
+	veil.set_shader_parameter("noise", noise)
+	var m := _lists()
+	_box(m, Transform3D(Basis.IDENTITY, Vector3(0, 0, -55)), Vector3(56, 60, 58), Color.WHITE, [STONE, STONE, STONE, STONE], -1.0)
+	veil_mesh = _commit(m, veil, false)
 
 func _root(i: int) -> void:
 	var o := Node3D.new()
@@ -503,13 +357,6 @@ func _root(i: int) -> void:
 	root_node[i][0] = o
 	if not root_node[i][2]:
 		o.visible = false
-
-func _veil(noise: Texture2D) -> void:
-	veil.shader = load("res://shaders/world/veil.gdshader")
-	veil.set_shader_parameter("noise", noise)
-	var m := [PackedVector3Array(), PackedVector3Array(), PackedColorArray(), PackedVector2Array(), PackedVector2Array(), PackedInt32Array()]
-	_box(m, Transform3D(Basis.IDENTITY, Vector3(0, 0, -55)), Vector3(56, 60, 58), Color.WHITE, [STONE, STONE, STONE, STONE], -1.0)
-	veil_mesh = _commit(m, veil, false)
 
 func _sky_things() -> void:
 	var l := []
@@ -609,8 +456,18 @@ func break_root(i: int) -> void:
 			solids.remove(w)
 		roots_cleared.emit()
 
-func boss_pos() -> Vector3:
+func boss_pos(_floor := -1) -> Vector3:
 	return BOSS
+
+func top() -> float:
+	return TOP
+
+func exits() -> Array:
+	return [{"pos": GATE, "size": Vector3(5.0, 9.0, 1.6), "to": "metro"}]
+
+## Where groups of foes wait, from the gate to the hall.
+func camps(_floor := 0) -> Array:
+	return [Vector3(0, 0, 58), Vector3(-34, 0, 60), Vector3(40, 0, 45), Vector3(-60, 0, 6), Vector3(52, 0, 0), Vector3(0, 0, 18), Vector3(-20, 0, 0)]
 
 func bound(p: Vector3) -> Vector3:
 	var v := Vector2(p.x, p.z).limit_length(WALL + 4.0)

@@ -6,13 +6,19 @@ signal roots_cleared # the way to the queen of the fairy-tale city is open
 
 const Solids = preload("res://scripts/world/solids.gd")
 const Gate = preload("res://scripts/world/gate.gd")
-const MAPS := {"metro": preload("res://scripts/world/map_metro.gd"), "tale": preload("res://scripts/world/map_tale.gd")}
+const MAPS := {"metro": preload("res://scripts/world/map_metro.gd"), "tale": preload("res://scripts/world/map_tale.gd"),
+	"castle": preload("res://scripts/world/map_castle.gd"), "throne": preload("res://scripts/world/map_throne.gd")}
 ## light of the day and of an open gate: sun, its strength, shade colour, its strength, haze, its thickness
 const LIGHT := {"metro": [[Color(1.0, 0.70, 0.48), 1.35, Color(0.36, 0.46, 0.74), 0.75, Color(0.30, 0.20, 0.24), 0.0017], [Color(0.75, 0.60, 0.85), 0.8, Color(0.40, 0.32, 0.50), 0.8, Color(0.20, 0.06, 0.07), 0.0017]],
-	"tale": [[Color(1.0, 0.72, 0.62), 1.7, Color(0.60, 0.48, 0.84), 0.72, Color(0.42, 0.22, 0.40), 0.0011], [Color(1.0, 0.72, 0.62), 1.7, Color(0.60, 0.48, 0.84), 0.72, Color(0.42, 0.22, 0.40), 0.0011]]}
+	"tale": [[Color(1.0, 0.72, 0.62), 1.7, Color(0.60, 0.48, 0.84), 0.72, Color(0.42, 0.22, 0.40), 0.0011], [Color(1.0, 0.72, 0.62), 1.7, Color(0.60, 0.48, 0.84), 0.72, Color(0.42, 0.22, 0.40), 0.0011]],
+	"castle": [[Color(0.72, 0.74, 1.0), 1.9, Color(0.52, 0.42, 0.68), 0.95, Color(0.20, 0.065, 0.11), 0.0018], [Color(0.72, 0.74, 1.0), 1.9, Color(0.52, 0.42, 0.68), 0.95, Color(0.20, 0.065, 0.11), 0.0018]],
+	"throne": [[Color(1.0, 0.25, 0.16), 0.0, Color(0.55, 0.30, 0.46), 0.9, Color(0.26, 0.04, 0.06), 0.012], [Color(1.0, 0.25, 0.16), 0.0, Color(0.55, 0.30, 0.46), 0.9, Color(0.26, 0.04, 0.06), 0.012]]}
 ## low, middle and high sky, clouds in and out of the light, glow of the sun
 const SKY := {"metro": [Vector3(0.85, 0.36, 0.16), Vector3(0.20, 0.17, 0.36), Vector3(0.018, 0.035, 0.13), Vector3(0.80, 0.33, 0.22), Vector3(0.07, 0.07, 0.15), Vector3(1.0, 0.45, 0.15)],
-	"tale": [Vector3(0.80, 0.32, 0.40), Vector3(0.40, 0.17, 0.46), Vector3(0.060, 0.055, 0.26), Vector3(0.95, 0.52, 0.52), Vector3(0.30, 0.16, 0.42), Vector3(1.0, 0.5, 0.45)]}
+	"tale": [Vector3(0.80, 0.32, 0.40), Vector3(0.40, 0.17, 0.46), Vector3(0.060, 0.055, 0.26), Vector3(0.95, 0.52, 0.52), Vector3(0.30, 0.16, 0.42), Vector3(1.0, 0.5, 0.45)],
+	"castle": [Vector3(0.36, 0.070, 0.055), Vector3(0.085, 0.022, 0.075), Vector3(0.010, 0.008, 0.034), Vector3(0.50, 0.10, 0.07), Vector3(0.022, 0.012, 0.035), Vector3.ZERO],
+	"throne": [Vector3(0.03, 0.008, 0.02), Vector3(0.03, 0.008, 0.02), Vector3(0.02, 0.006, 0.015), Vector3.ZERO, Vector3.ZERO, Vector3.ZERO]}
+const MOON := {"castle": Vector4(0.16, 0.42, -1.0, 0.17)}
 
 var map_name := ""
 var map: Node3D
@@ -80,6 +86,7 @@ func load_map(n: String) -> void:
 		map.roots_cleared.connect(func(): roots_cleared.emit())
 	for i in 6:
 		sky.set_shader_parameter(["low", "mid", "high", "cloud_lit", "cloud_dark", "sun"][i], SKY[n][i])
+	sky.set_shader_parameter("moon", MOON.get(n, Vector4(0, 0.4, -1, 0)))
 	_mood(0.0)
 	var mine := map
 	await map.build()
@@ -140,7 +147,7 @@ func ray(from: Vector3, to: Vector3) -> float:
 	return solids.ray(from, to)
 
 func ceiling() -> float:
-	return map.TOP if map else 100.0
+	return map.top() if map else 100.0
 
 func spawn() -> Transform3D:
 	return map.spawn() if map else Transform3D.IDENTITY
@@ -171,8 +178,45 @@ func root_alive(i: int) -> bool:
 	return map != null and map.has_method("root_alive") and map.root_alive(i)
 
 ## Where the lord of the dungeon waits.
-func boss_pos() -> Vector3:
-	return map.boss_pos() if map and map.has_method("boss_pos") else Vector3.ZERO
+## In the castle every floor n has its own; without n it is the highest open floor.
+func boss_pos(n := -1) -> Vector3:
+	return map.boss_pos(n) if map and map.has_method("boss_pos") else Vector3.ZERO
+
+## Free places where groups of foes can wait.
+func camps(n := 0) -> Array:
+	return map.camps(n) if map else []
+
+## Ways to other maps: [{pos, size, to}]; to "gate" = where the open gate leads.
+func exits() -> Array:
+	return map.exits() if map else []
+
+## The map behind the exit at this place, or "". A gate counts only when it stands wide open.
+func exit_at(p: Vector3) -> String:
+	for e in exits():
+		var d: Vector3 = p - e.pos
+		if absf(d.x) < e.size.x * 0.5 and absf(d.z) < e.size.z and d.y > -1.0 and d.y < e.size.y:
+			if e.pos.distance_to(gate.position) < 1.0 and gate.k < 1.0:
+				continue
+			return gate.to if e.to == "gate" else e.to
+	return ""
+
+## True on lava.
+func hurts(p: Vector3) -> bool:
+	return map != null and map.hurts(p)
+
+func floor_count() -> int:
+	return map.floor_count() if map and map.has_method("floor_count") else 1
+
+func floor_of(y: float) -> int:
+	return map.floor_of(y) if map and map.has_method("floor_of") else 0
+
+## Where to start again on floor n of the castle.
+func spawn_at(n: int) -> Transform3D:
+	return map.spawn_at(n) if map and map.has_method("spawn_at") else spawn()
+
+## Floating rocks round the castle, good for chests.
+func isles() -> Array:
+	return map.isles() if map and map.has_method("isles") else []
 
 ## Lifts the barrier below floor n of the castle.
 func open_floor(n: int) -> void:

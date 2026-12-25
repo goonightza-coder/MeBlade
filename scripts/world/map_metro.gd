@@ -331,3 +331,10 @@ func targets() -> Array:
 
 func bound(p: Vector3) -> Vector3:
 	return Vector3(clampf(p.x, -EDGE, EDGE), p.y, clampf(p.z, -EDGE, EDGE))
+
+func top() -> float:
+	return TOP
+
+## The gate is the only way out, and where it leads is decided when it opens.
+func exits() -> Array:
+	return [{"pos": GATE, "size": Vector3(14.0, 28.0, 1.6), "to": "gate"}]
