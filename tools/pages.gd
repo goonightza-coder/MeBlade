@@ -71,6 +71,12 @@ func run() -> void:
 		if q[0] == "shot": await wait(int(arg.get("w", "10"))); await shot(q[1])
 		elif q[0] == "wait": await wait(int(q[1]) if q.size() > 1 else 10)
 		elif q[0] == "set": g.hud.set(q[1], q[2])
+		elif q[0] == "fight": while g.mode != g.M.FIGHT: await wait(1)
+		elif q[0] == "stat": print("#DRAWS ", Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME), " TRIS ", Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME), " VRAM MB ", int(Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED) / 1e6), " TEX ", int(Performance.get_monitor(Performance.RENDER_TEXTURE_MEM_USED) / 1e6))
+		elif q[0] == "full": g.fight.me.god_m = 100.0; g.fight.me.super_m = 100.0
+		elif q[0] == "win": 
+			for f in g.fight.alive(): f.hp = 1.0
+			for f in g.fight.alive().duplicate(): g.fight._damage(g.fight.me, f, 1e9, "super")
 		elif q[0] == "turn": g.turn = float(q[1])
 		else:
 			await wait(2)

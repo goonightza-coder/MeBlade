@@ -144,7 +144,8 @@ func make() -> void:
 	var S: Rect2 = h.S
 	var d: Dictionary = h.draft
 	var M = h.main
-	h.button("back", Rect2(S.position.x, S.position.y, 130, 54), "กลับ", false, 24)
+	if not sv().heroes.is_empty():
+		h.button("back", Rect2(S.position.x, S.position.y, 130, 54), "กลับ", false, 24)
 	h.txt(Vector2(S.position.x + 152, S.position.y + 42), "สร้างตัวละคร" if h.draft_i >= sv().heroes.size() else "แก้หน้าตา", 40, GOLD, 0, h.ft, 10)
 	h.txt(Vector2(S.position.x + 172 + h.ft.get_string_size("สร้างตัวละคร", HORIZONTAL_ALIGNMENT_LEFT, -1, 40).x, S.position.y + 38), "ช่อง %d จาก 4" % (h.draft_i + 1), 20, PALE)
 	var W := 424.0

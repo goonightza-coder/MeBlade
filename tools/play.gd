@@ -186,7 +186,7 @@ func run() -> void:
 	get_tree().quit()
 func born() -> void: ## the first person is made
 	must("starts in the creator", g.hud.page == "make" and g.sv.heroes.is_empty())
-	await shot("make"); tap("back"); await frames(2); must("cannot leave without a person", g.hud.page == "make")
+	await shot("make"); g.press("back"); await frames(2); must("cannot leave without a person", g.hud.page == "make")
 	tap("msex_m"); await frames(2); tap("mf_b3"); tap("mh_5"); tap("mi_1"); tap("ms_4"); await frames(2)
 	must("face chosen", g.hud.draft.who == "b3" and g.hud.draft.hc == 5 and g.hud.draft.skin == 4)
 	var b: Rect2 = g.hud.btn["sl_jaw"]; touch(Vector2(b.get_center().x, b.get_center().y), true, 7); move(Vector2(b.end.x - 24, b.get_center().y), 7); touch(Vector2(b.end.x - 24, b.get_center().y), false, 7); await frames(2)
