@@ -4,9 +4,10 @@ shader_type spatial;
 //NEAR
 #include "res://shaders/fig.gdshaderinc"
 uniform sampler2D pal : filter_nearest, repeat_disable;
-instance uniform float heat = 1.0;
+instance uniform float heat : instance_index(0) = 1.0;
+instance uniform vec3 iris : instance_index(5) = vec3(0.1, 0.04, 0.01);
 varying flat vec4 col; varying flat vec4 kk;
-void vertex() { int r = int(COLOR.g * 255.0 + 0.5); col = texelFetch(pal, ivec2(0, r), 0); kk = texelFetch(pal, ivec2(1, r), 0); }
+void vertex() { int r = int(COLOR.g * 255.0 + 0.5); col = texelFetch(pal, ivec2(0, r), 0); kk = texelFetch(pal, ivec2(1, r), 0); if (col.a < -0.5) col = vec4(iris, 0.0); }
 float studio(vec3 d) {
 	float k = 0.10 + 0.22 * smoothstep(-0.2, 1.0, d.y);
 	k += 2.6 * smoothstep(0.80, 0.92, dot(d, normalize(vec3(-0.45, 0.75, 0.55)))) + 1.6 * smoothstep(0.86, 0.95, dot(d, normalize(vec3(0.8, 0.25, 0.5)))) + 1.0 * smoothstep(0.88, 0.95, dot(d, normalize(vec3(0.1, -0.75, 0.65))));

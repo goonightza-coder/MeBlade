@@ -34,7 +34,8 @@ var odd := false
 var hud: Hud
 var cam := Camera3D.new()
 var sv := {"lvl": 1, "xp": 0, "foe": 1, "gen": 1, "wins": 0, "diff": 1, "cls": "tank", "mates": [], "crowd": 2, "arrow": true, "sound": true, "music": true, "vib": true, "hq": true, "seen": {}, "own": {}, "worn": {}, "kit": {}, "fresh": [],
-	"gold": Gear.START_GOLD, "stage": 0, "bad": {}, "safe": false, "tally": {}, "day": {}, "prize": {}, "left": false, "bsize": 1, "fxl": true, "cheat": {}}
+	"gold": Gear.START_GOLD, "stage": 0, "bad": {}, "safe": false, "tally": {}, "day": {}, "prize": {}, "left": false, "bsize": 1, "fxl": true, "cheat": {},
+	"heroes": [], "lead": 0, "book": {}, "ver": 6}
 ## the admin page: values that are not in here are ordinary
 const CHEAT := {"god": [false, true], "one": [false, true], "cd": [false, true], "sup": [false, true], "speed": [1.0, 1.5, 2.0, 0.5], "foe_hp": [1.0, 2.0, 4.0, 0.25, 0.5], "foe_dmg": [1.0, 2.0, 0.0, 0.5], "luck": [0, 30, 100], "drop": [0, 1, 2]}
 var drill := {} # the training ground: {foe, n, calm, free}; empty in a real fight
@@ -105,10 +106,7 @@ func _ready() -> void:
 		m.visible = false
 		add_child(m)
 		marks.append(m)
-	for k in R.ORDER:
-		show[k] = Actor.new(_figure(k, 0), k)
-		show[k].rest = "Idle_Loop"
-		dress(k)
+	_crowd()
 	show["guard"] = Actor.new(_figure("guard", 0), "guard")
 	_figure("frost", 0)
 	key.light_color = Color(1.0, 0.93, 0.85)
@@ -135,17 +133,30 @@ func _prepare() -> void:
 	await get_tree().process_frame
 	fx.warm()
 	if fight == null:
-		for k in R.ORDER:
+		for k in show:
 			show[k].rig.visible = true
+
+## One figure on the title and team screens for everyone who exists.
+func _crowd() -> void:
+	for i in sv.heroes.size():
+		dress(i)
+	for k in show.keys():
+		if k.begins_with("h") and int(k.substr(1)) >= sv.heroes.size():
+			show[k].rig.visible = false
+			show.erase(k)
+
+## Hero i as a person: {name, who, lvl, st, worn, kit, ...}
+func man(i: int) -> Dictionary:
+	return sv.heroes[clampi(i, 0, sv.heroes.size() - 1)]
 
 func _figure(kind: String, n: int) -> Rig:
 	if not pool.has(kind):
 		pool[kind] = []
 	while pool[kind].size() <= n:
-		var r: Rig = Figs.make(kind, look(kind))
+		var r: Rig = Figs.make(kind)
 		add_child(r)
 		pool[kind].append(r)
-		_add_trail(r, Color(1.0, 0.8, 0.45) if kind == "tank" else (R.CLASS.get(kind, R.FOE.get(kind))).col.lightened(0.12))
+		_add_trail(r, R.FOE[kind].col.lightened(0.12) if R.FOE.has(kind) else Color(0.6, 1.0, 0.7))
 	return pool[kind][n]
 
 # ---------------------------------------------------------------- save and settings
@@ -163,30 +174,124 @@ func _mend() -> void:
 	for id in Gear.start():
 		if not sv.own.has(id):
 			sv.own[id] = 0
-	for k in R.ORDER:
-		if not sv.worn.has(k):
-			sv.worn[k] = Gear.start_worn(k)
-		if not sv.kit.has(k) or sv.kit[k].size() != 4 or not sv.kit[k].all(func(i): return i in R.CLASS[k].skills):
-			sv.kit[k] = R.CLASS[k].pick.duplicate()
+	for c in R.ORDER:
+		for id in R.CLASS[c].pick:
+			if not sv.book.has(id):
+				sv.book[id] = 1
+	# a save from before there were people: every class becomes one
+	if sv.heroes.is_empty() and sv.worn is Dictionary and not sv.worn.is_empty():
+		var n := 0
+		for q in [["tank", "kael", "เคล"], ["swift", "lyra", "ไลรา"], ["mage", "aria", "อาเรีย"], ["great", "dorn", "ดอร์น"]]:
+			var p := Gear.person(q[0], q[1], q[2])
+			p.lvl = sv.lvl
+			p.pts = Gear.ATTR_LVL * (sv.lvl - 1)
+			p.worn.merge(sv.worn.get(q[0], {}), true)
+			p.kit = sv.kit.get(q[0], p.kit)
+			for id in p.kit:
+				sv.book[id] = maxi(1, sv.book.get(id, 1))
+			if sv.cls == q[0]:
+				sv.lead = n
+			sv.heroes.append(p)
+			n += 1
+		sv.mates = []
+		sv.worn = {}
+	for p in sv.heroes:
+		p.merge(Gear.person("tank", "aria", "ไร้นาม"))
+		if not Figs.WHO.has(p.who):
+			p.who = "aria"
+		var base := Gear.start_worn("tank")
+		for sl in base:
+			if not p.worn.has(sl):
+				p.worn[sl] = base[sl]
+		for sl in ["weapon", "outfit", "shield", "neck", "ear", "brace"]:
+			if p.worn[sl] != "" and not (Gear.ITEM.has(p.worn[sl]) and Gear.ITEM[p.worn[sl]][0] == sl and sv.own.has(p.worn[sl])):
+				p.worn[sl] = base[sl]
+		p.worn.ring = p.worn.ring.map(func(i): return i if sv.own.has(i) and Gear.ITEM.has(i) else "")
+		while p.worn.ring.size() < 2:
+			p.worn.ring.append("")
+		for k in ["kit", "gkit"]:
+			p[k] = p[k].map(func(i): return i if R.SKILL.has(i) and not R.passive(i) else "")
+			while p[k].size() < 4:
+				p[k].append("")
+		p.pas = p.pas.map(func(i): return i if R.SKILL.has(i) and R.passive(i) else "")
+		_tidy(p)
+	sv.lead = clampi(int(sv.lead), 0, maxi(0, sv.heroes.size() - 1))
+	sv.mates = sv.mates.filter(func(c): return (c is int or c is float) and int(c) < sv.heroes.size() and int(c) != sv.lead)
 
-func look(kind: String) -> Dictionary:
-	return Gear.look(sv.worn[kind]) if sv.worn.has(kind) else {}
+## Skills that nobody lends any more leave their places; new ones find an empty place by themselves.
+func _tidy(p: Dictionary) -> void:
+	var have := Gear.lent(p.worn)
+	for i in 4:
+		if p.kit[i].begins_with("g_"):
+			p.kit[i] = ""
+		if p.gkit[i].begins_with("g_") and not p.gkit[i] in have:
+			p.gkit[i] = ""
+	for id in have:
+		if not id in p.gkit and "" in p.gkit:
+			p.gkit[p.gkit.find("")] = id
+	for id in p.kit: # what is left over takes the ordinary skills
+		if have.is_empty():
+			break
+		if id != "" and not id in p.gkit and "" in p.gkit:
+			p.gkit[p.gkit.find("")] = id
 
-## Puts on what is worn, or the item being tried.
-func dress(kind: String) -> void:
-	var o := look(kind)
-	if trial != "" and hud and hud.page == "gear" and hud.g_cls == kind and Gear.ITEM[trial][0] in ["weapon", "outfit", "shield"]:
-		o[Gear.ITEM[trial][0]] = Gear.tier(trial)
-	Figs.dress(pool[kind][0], o)
+const HAIR := [[Color(0.030, 0.014, 0.012), Color(0.165, 0.075, 0.052)], [Color(0.012, 0.010, 0.013), Color(0.075, 0.062, 0.075)], [Color(0.10, 0.018, 0.014), Color(0.52, 0.12, 0.085)], [Color(0.30, 0.185, 0.085), Color(0.92, 0.74, 0.48)], [Color(0.34, 0.35, 0.42), Color(0.95, 0.97, 1.0)], [Color(0.03, 0.05, 0.16), Color(0.20, 0.34, 0.80)], [Color(0.09, 0.03, 0.15), Color(0.50, 0.24, 0.72)]]
+const IRIS := [Color(0.36, 0.19, 0.08), Color(0.12, 0.42, 0.60), Color(0.24, 0.48, 0.18), Color(0.45, 0.25, 0.75), Color(0.62, 0.12, 0.10), Color(0.72, 0.52, 0.12), Color(0.35, 0.38, 0.42)]
+const SKIN := [Color(0.79, 0.62, 0.54), Color(0.76, 0.57, 0.48), Color(0.69, 0.50, 0.40), Color(0.57, 0.38, 0.28), Color(0.45, 0.28, 0.20), Color(0.33, 0.20, 0.145)]
+const SLIDES := ["eye", "tilt", "brow", "nose", "bridge", "mouth", "jaw", "tall", "wide"]
+
+## How a person looks, in the ordinary shape or in that of a god.
+func look_of(p: Dictionary, worn: Dictionary, god := false) -> Dictionary:
+	var o := Gear.look(worn)
+	o.who = p.who
+	o.m = p.m
+	if p.hc >= 0:
+		o.hc = HAIR[p.hc]
+	if p.iris >= 0:
+		o.iris = IRIS[p.iris]
+	if p.skin >= 0:
+		o.skin = SKIN[p.skin]
+	o.tall = 1.0 + 0.06 * p.tall
+	o.wide = 1.0 + 0.07 * p.wide
+	if god:
+		o.merge(Gear.shape(worn), true)
+	return o
+
+## Puts on what is worn, or the thing being tried.
+func dress(i: int) -> void:
+	var p := man(i)
+	if hud and hud.page == "make" and hud.draft_i == i:
+		p = hud.draft
+	var k := "h%d" % i
+	var worn: Dictionary = p.worn
+	var here: bool = hud != null and hud.page == "gear" and hud.who == i
+	if trial != "" and here:
+		worn = worn.duplicate(true)
+		if Gear.ITEM[trial][0] != "ring":
+			worn[Gear.ITEM[trial][0]] = trial
+		elif not trial in worn.ring:
+			worn.ring[0] = trial
+	var o := look_of(p, worn, here and hud.g_god)
+	if not pool.has(k):
+		pool[k] = [Figs.make(k, o)]
+		add_child(pool[k][0])
+		_add_trail(pool[k][0], R.CLASS[o.cls].col.lightened(0.12))
+	var rig: Rig = pool[k][0]
+	Figs.dress(rig, o)
+	for q in trails:
+		if q.rig == rig:
+			q.col = Color(1.0, 0.8, 0.45) if o.cls == "tank" else R.CLASS[o.cls].col.lightened(0.12)
+	if not show.has(k) or show[k].kind != o.cls:
+		show[k] = Actor.new(rig, o.cls)
+		show[k].rest = "Idle_Loop"
+		show[k].reset()
+		rig.carry(Figs.SHOW.get(o.cls, Figs.POSE[o.cls]), true)
 	for q in [["weapon", "held"], ["shield", "guard"]]:
-		var id: String = sv.worn[kind].get(q[0], "")
-		if trial != "" and hud and hud.page == "gear" and hud.g_cls == kind and Gear.ITEM[trial][0] == q[0]:
-			id = trial
-		var s: Array = Gear.shine(sv.own.get(id, 0))
-		Figs.shine(pool[kind][0], q[1], s[0], s[1] * (1.0 if q[1] == "held" else 0.30))
+		var s: Array = Gear.shine(sv.own.get(worn.get(q[0], ""), 0))
+		Figs.shine(rig, q[1], s[0], s[1] * (1.0 if q[1] == "held" else 0.30))
 
-func wear(kind: String, id: String) -> void:
-	var w: Dictionary = sv.worn[kind]
+func wear(i: int, id: String) -> void:
+	var w: Dictionary = man(i).worn
 	var s: String = Gear.ITEM[id][0]
 	if s == "ring":
 		if id in w.ring:
@@ -195,10 +300,11 @@ func wear(kind: String, id: String) -> void:
 			w.ring[w.ring.find("")] = id
 		else:
 			w.ring = [w.ring[1], id]
-	elif s == "neck":
-		w.neck = "" if w.neck == id else id
+	elif s in ["neck", "ear", "brace"]:
+		w[s] = "" if w[s] == id else id
 	else:
 		w[s] = id
+	_tidy(man(i))
 
 func store() -> void:
 	var c := ConfigFile.new()
@@ -247,13 +353,15 @@ func take_code(s: String) -> bool:
 			sv.own[id] = clampi(sv.own[id], 0, Gear.MAX_UP)
 	sv.lvl = clampi(sv.lvl, 1, 999)
 	sv.foe = clampi(sv.foe, 1, 9999)
-	for k in R.ORDER:
-		if not Gear.worn_list(sv.worn.get(k, {})).all(func(i): return sv.own.has(i)):
-			sv.worn.erase(k)
-	sv.mates = sv.mates.filter(func(c): return c in R.ORDER)
-	if not sv.cls in R.ORDER:
-		sv.cls = "tank"
+	if not v.has("heroes"):
+		sv.heroes = []
+	for id in sv.book.keys():
+		if not R.SKILL.has(id):
+			sv.book.erase(id)
+	for p in sv.heroes:
+		p.lvl = clampi(int(p.get("lvl", 1)), 1, 999)
 	_mend()
+	_crowd()
 	return true
 
 func apply_settings() -> void:
@@ -311,26 +419,40 @@ func to_menu() -> void:
 	arena.theme(0)
 	fx.base = []
 	tune("menu")
+	_crowd()
 	for k in show:
 		show[k].reset()
-		if k in R.ORDER:
-			dress(k)
-			show[k].rig.carry(Figs.SHOW.get(k, Figs.POSE[k]), true)
+		if k != "guard":
+			show[k].rig.carry(Figs.SHOW.get(show[k].kind, Figs.POSE[show[k].kind]), true)
 	apply_settings()
 	set_mode(M.MENU)
+	if sv.heroes.is_empty():
+		hud.make(0)
+
+var crew := [] # which person each hero of the fight is
+
+func kit_of(i: int) -> Dictionary:
+	var p := man(i)
+	var up := {}
+	for id in p.kit + p.gkit + p.pas:
+		if id.begins_with("g_"): # as strong as the thing that lends it
+			up[id] = 1 + mini(4, int(sv.own.get(Gear.lender(id), 0) * 0.45))
+		elif id != "":
+			up[id] = sv.book.get(id, 1)
+	return {"cls": Gear.cls(p.worn), "name": p.name, "lvl": p.lvl, "gear": Gear.sum(p, sv.own, sv.book), "skills": p.kit, "gods": p.gkit, "trained": up, "relic": not Gear.relics(p.worn).is_empty()}
 
 func start_stage() -> void:
 	_clear()
 	key.visible = false
 	fight = Fight.new()
-	var team := [sv.cls]
+	crew = [sv.lead]
 	for c in sv.mates:
-		if c != sv.cls and not c in team:
-			team.append(c)
-	var kit := {}
-	for c in team:
-		kit[c] = {"skills": sv.kit[c], "gear": Gear.total(sv.worn[c], sv.own)}
-		dress(c)
+		if not int(c) in crew:
+			crew.append(int(c))
+	for i in crew:
+		dress(i)
+		if not Gear.relics(man(i).worn).is_empty():
+			Figs.fetch(look_of(man(i), man(i).worn, true))
 	if drill.is_empty():
 		for k in ["god", "one", "cd", "sup", "foe_hp", "foe_dmg"]:
 			fight.rule[k] = cheat(k)
@@ -340,7 +462,7 @@ func start_stage() -> void:
 			squad.append(drill.foe)
 		fight.rule = {"god": true, "dummy": true, "calm": drill.calm, "cd": drill.free, "sup": drill.free, "squad": squad, "foe_hp": 6.0}
 	lives = 0
-	fight.setup(sv.lvl, sv.stage, sv.diff, team, sv.crowd, 0, kit)
+	fight.setup(sv.stage, sv.diff, crew.map(kit_of), sv.crowd)
 	fight.rng.randomize()
 	arena.theme(R.place(sv.stage))
 	fx.base = []
@@ -349,7 +471,7 @@ func start_stage() -> void:
 	result = {}
 	walked = 0.0
 	for h in fight.heroes:
-		var r := _figure(h.cls, 0)
+		var r: Rig = pool["h%d" % crew[h.id]][0]
 		r.visible = true
 		r.position = Vector3(h.pos.x, 0, h.pos.y)
 		men.append(Actor.new(r, h.cls))
@@ -421,16 +543,16 @@ func _notification(w: int) -> void:
 func press(id: String) -> void:
 	play("tap", -6.0)
 	if id.begins_with("lead_"):
-		var c := id.trim_prefix("lead_")
-		if sv.cls != c:
+		var c := int(id.trim_prefix("lead_"))
+		if sv.lead != c:
 			# the old leader stays in the team when the new one was already in it
 			if c in sv.mates:
 				sv.mates.erase(c)
-				sv.mates.append(sv.cls)
-			sv.cls = c
+				sv.mates.append(sv.lead)
+			sv.lead = c
 			_greet(c)
 	elif id.begins_with("mate_"):
-		var c := id.trim_prefix("mate_")
+		var c := int(id.trim_prefix("mate_"))
 		if c in sv.mates:
 			sv.mates.erase(c)
 		else:
@@ -438,29 +560,26 @@ func press(id: String) -> void:
 			_greet(c)
 	elif id.begins_with("crowd_"):
 		sv.crowd = int(id.trim_prefix("crowd_"))
-	elif id.begins_with("gc_"):
+	elif id.begins_with("wh_"):
 		_try("")
-		hud.g_cls = id.trim_prefix("gc_")
-		if not hud.g_slot in Gear.slots(hud.g_cls) and hud.g_slot != "skill":
+		hud.who = int(id.trim_prefix("wh_"))
+		hud.g_god = false
+		if not hud.g_slot in Gear.slots(man(hud.who).worn):
 			hud.g_slot = "weapon"
 		turn = 0.0
-		_greet(hud.g_cls)
+		dress(hud.who)
+		if hud.page == "gear":
+			_greet(hud.who)
 	elif id.begins_with("gs_"):
 		_try("")
 		hud.g_slot = id.trim_prefix("gs_")
+		hud.g_leaf = 0
 	elif id.begins_with("gi_"):
 		_try(id.trim_prefix("gi_"))
-	elif id.begins_with("sk_"):
-		var k: Array = sv.kit[hud.g_cls]
-		var i := id.trim_prefix("sk_")
-		hud.g_skill = i
-		if i in k:
-			if k.size() > 1:
-				k.erase(i)
-		elif k.size() < 4:
-			k.append(i)
-		else:
-			hud.toast("พกได้ 4 สกิล แตะสกิลที่พกอยู่เพื่อเอาออกก่อน")
+	if hud.folk.press(id):
+		apply_settings()
+		store()
+		return
 	if _press_more(id):
 		return
 	match id:
@@ -473,23 +592,37 @@ func press(id: String) -> void:
 				to_menu()
 			hud.g_back = hud.page
 			hud.page = "gear"
-			hud.g_cls = sv.cls
+			hud.who = sv.lead
 			hud.g_slot = "weapon"
+			hud.g_leaf = 0
+			hud.g_god = false
 			turn = 0.0
+			dress(hud.who)
+		"skills":
+			if mode != M.MENU:
+				to_menu()
+			if hud.page != "gear":
+				hud.who = sv.lead
+			hud.k_back = hud.page
+			hud.page = "skills"
 		"found": # straight from the chest to the item
 			var it: Array = Gear.ITEM[result.find]
 			to_menu()
 			hud.g_back = ""
 			hud.page = "gear"
-			hud.g_cls = it[1] if it[1] != "" else sv.cls
-			hud.g_slot = it[0]
+			hud.who = sv.lead
+			hud.g_slot = it[0] if it[0] in Gear.slots(man(sv.lead).worn) else "weapon"
+			hud.g_god = false
+			hud.g_leaf = hud.folk.leaf_of(result.find)
 			_try(result.find)
 		"wear":
 			if trial != "" and sv.own.has(trial):
-				wear(hud.g_cls, trial)
+				wear(hud.who, trial)
 				_try(trial)
-				if not hud.g_slot in ["ring", "neck"]:
-					_greet(hud.g_cls)
+				if not hud.g_slot in Gear.slots(man(hud.who).worn):
+					hud.g_slot = "weapon"
+				if hud.g_slot in ["weapon", "outfit", "shield"]:
+					_greet(hud.who)
 				play("clang2", -9.0, 1.3)
 		"go", "again":
 			start_stage()
@@ -503,12 +636,19 @@ func press(id: String) -> void:
 		"back":
 			forge_on = false
 			_try("")
-			if hud.page == "gear":
-				for c in R.ORDER: # never leaves with fewer than four
-					for i in R.CLASS[c].pick + R.CLASS[c].skills:
-						if sv.kit[c].size() < 4 and not i in sv.kit[c]:
-							sv.kit[c].append(i)
-				hud.page = hud.g_back
+			if hud.page == "make" and sv.heroes.is_empty():
+				hud.toast("สร้างตัวละครก่อน แล้วเริ่มเล่นได้เลย")
+			elif hud.page == "make":
+				hud.page = "team"
+				_crowd()
+			elif hud.page == "skills":
+				hud.page = hud.k_back
+				if hud.page == "gear":
+					dress(hud.who)
+			elif hud.page == "gear":
+				hud.page = hud.g_back if hud.g_back != "skills" else ""
+				hud.g_god = false
+				_crowd()
 			elif hud.page in ["admin", "credits"]:
 				hud.page = "settings"
 			elif hud.page in ["shop", "forge"] and hud.p_back != "":
@@ -560,11 +700,13 @@ func _press_more(id: String) -> bool:
 				hud.p_back = hud.page if hud.page in ["gear", "team"] else ""
 				hud.page = id
 				if hud.p_back == "gear": # brings along what was being looked at
-					hud.s_tab = hud.g_cls
-					var i: String = trial if trial != "" else str(sv.worn[hud.g_cls].get(hud.g_slot, "")) if hud.g_slot in ["weapon", "outfit", "shield", "neck"] else ""
+					var i: String = trial
+					if i == "":
+						var w = man(hud.who).worn.get(hud.g_slot, "")
+						i = w if w is String else str(w[0])
 					hud.s_item = i
-					if i != "" and Gear.ITEM[i][1] == "":
-						hud.s_tab = "all"
+					if i != "":
+						hud.s_tab = hud.more.tab_of(i)
 			"to_forge", "to_shop":
 				hud.page = id.trim_prefix("to_")
 			"goals", "admin":
@@ -587,16 +729,17 @@ func _press_more(id: String) -> bool:
 					play("coin", 0.0, 0.9)
 					hud.toast("ซื้อครบ %d ชิ้นแล้ว" % L.size())
 			"buy_lvl":
-				if pay(Gear.level_cost(sv.lvl)):
-					sv.lvl += 1
+				var p := man(hud.who)
+				if pay(Gear.level_cost(p.lvl)):
+					p.lvl += 1
+					p.pts += Gear.ATTR_LVL
 					play("forge_ok", -4.0, 1.2)
-					hud.toast("เลเวล %d แล้ว เลือดและพลังโจมตีสูงขึ้น" % sv.lvl)
+					hud.toast("%s เลเวล %d แล้ว ได้แต้มสถานะ %d" % [p.name, p.lvl, Gear.ATTR_LVL])
 			"wear_shop":
 				var i: String = hud.s_item
-				var c: String = Gear.ITEM[i][1] if Gear.ITEM[i][1] != "" else sv.cls
 				if sv.own.has(i):
-					wear(c, i)
-					dress(c)
+					wear(sv.lead, i)
+					dress(sv.lead)
 					play("clang2", -9.0, 1.3)
 			"forge_go":
 				forge_on = false
@@ -626,8 +769,6 @@ func _press_more(id: String) -> bool:
 				var was := code()
 				if take_code(DisplayServer.clipboard_get()):
 					undo = was
-					for c in R.ORDER:
-						dress(c)
 					hud.toast("นำเซฟเข้าแล้ว")
 					play("win", -6.0, 1.3)
 				else:
@@ -635,8 +776,6 @@ func _press_more(id: String) -> bool:
 			"unpaste":
 				if undo != "" and take_code(undo):
 					undo = ""
-					for c in R.ORDER:
-						dress(c)
 					hud.toast("กลับไปใช้เซฟเดิมแล้ว")
 			_:
 				return false
@@ -652,7 +791,15 @@ func _admin(id: String) -> void:
 		"gold1": sv.gold += 1000000
 		"gold2": sv.gold += 100000000
 		"gold0": sv.gold = 0
-		"lv-1", "lv+1", "lv+10": sv.lvl = clampi(sv.lvl + int(id.trim_prefix("lv")), 1, 999)
+		"lv-1", "lv+1", "lv+10":
+			for p in sv.heroes:
+				var was: int = p.lvl
+				p.lvl = clampi(p.lvl + int(id.trim_prefix("lv")), 1, 999)
+				p.pts = maxi(0, p.pts + Gear.ATTR_LVL * (p.lvl - was))
+		"book":
+			for k in R.BOOK:
+				for i in R.BOOK[k]:
+					sv.book[i] = R.TOP
 		"st-1", "st+1", "st+5":
 			sv.foe = clampi(sv.foe + int(id.trim_prefix("st")), 1, 9999)
 			sv.stage = sv.foe
@@ -683,14 +830,16 @@ func _admin(id: String) -> void:
 			for k in fresh_save:
 				sv[k] = fresh_save[k].duplicate(true) if fresh_save[k] is Dictionary or fresh_save[k] is Array else fresh_save[k]
 			_mend()
+			_crowd()
+			to_menu()
 			hud.toast("ล้างเซฟแล้ว เริ่มใหม่ทั้งหมด")
+			return
 		_:
 			if CHEAT.has(id):
 				var L: Array = CHEAT[id]
 				sv.cheat[id] = L[(L.find(cheat(id)) + 1) % L.size()]
 				return
-	for c in R.ORDER:
-		dress(c)
+	_crowd()
 
 func _hammer() -> void:
 	var id: String = hud.s_item
@@ -726,8 +875,7 @@ func _forge_tick(real: float) -> void:
 		forging.rung = true
 		play("forge_ok" if forging.ok else "forge_bad", 0.0, 1.0 + 0.04 * forging.now)
 		buzz(60 if forging.ok else 25)
-		for c in R.ORDER:
-			dress(c)
+		_crowd()
 	if forging.t > (0.85 if forge_on else 1.25):
 		var on: bool = forge_on and sv.own[forging.id] < Gear.MAX_UP and hud.page == "forge"
 		forging = {}
@@ -738,11 +886,12 @@ func _forge_tick(real: float) -> void:
 func _try(id: String) -> void:
 	trial = id
 	sv.fresh.erase(id)
-	dress(hud.g_cls)
+	if hud.page == "gear" and not sv.heroes.is_empty():
+		dress(hud.who)
 
-func _greet(c: String) -> void:
-	var a: Actor = show[c]
-	match c:
+func _greet(c: int) -> void:
+	var a: Actor = show["h%d" % c]
+	match a.kind:
 		"tank": a.act("Shield_OneShot", 0.8, 1.0, 0.0, 14.0)
 		"swift": a.twirl(1.0, 0.45)
 		"mage": a.cast(0.5, 1.0)
@@ -765,6 +914,9 @@ func _process(dt: float) -> void:
 	if mode == M.FIGHT:
 		ts = minf(ts, _lesson_scale(real))
 		fight.me.move = joy.rotated(-cam_yaw)
+		for q in touches.values():
+			if q.role == "attack":
+				_plain(q)
 		if fight.me.cls in ["tank", "swift"] and not fight.me.blocking and touches.values().any(func(q): return q.role == "block"):
 			fight.block(true)
 		var p0 := fight.me.pos
@@ -805,23 +957,26 @@ func _process(dt: float) -> void:
 func _stage_menu(dt: float) -> void:
 	var team := hud.page == "team"
 	var gear := hud.page == "gear"
-	key.visible = team or gear
-	key.light_energy = 5.0 if gear else 3.0
+	var make := hud.page == "make"
+	key.visible = team or gear or make
+	key.light_energy = 5.0 if gear else (3.4 if make else 3.0)
+	var lead := "h%d" % sv.lead
 	for k in show:
 		var a: Actor = show[k]
-		a.rig.visible = (k != "guard") if team else (k == hud.g_cls if gear else k in ["guard", sv.cls])
+		var i := int(k.substr(1)) if k != "guard" else -1
+		a.rig.visible = (k != "guard") if team else (i == hud.who if gear else (i == hud.draft_i if make else k in ["guard", lead] and hud.page != "skills"))
 		if not a.rig.visible:
 			continue
 		var y := PI
 		if team:
-			var x: float = hud.card_x(k)
-			var z := 0.9 if k == sv.cls else (0.75 if k in sv.mates else -0.1)
+			var x: float = hud.folk.card_x(i)
+			var z := 0.9 if i == sv.lead else (0.75 if i in sv.mates else -0.1)
 			a.rig.position.x = _under(x, z)
 			a.rig.position.z = lerpf(a.rig.position.z, z, 1.0 - exp(-dt * 7.0))
-			y = PI + a.rig.position.x * -0.05 + (-0.30 if k == "tank" else 0.0)
-		elif gear:
+			y = PI + a.rig.position.x * -0.05 + (-0.30 if a.kind == "tank" else 0.0)
+		elif gear or make:
 			a.rig.position = Vector3.ZERO
-			y = PI + turn + {"tank": 0.12, "great": 0.55}.get(k, 0.0)
+			y = PI + turn + ({"tank": 0.12, "great": 0.55}.get(a.kind, 0.0) if gear else 0.0)
 		else:
 			a.rig.position = Vector3(-0.42, 0, 0.95) if k != "guard" else Vector3(0.12, 0, -1.55)
 			y = 0.0 if k != "guard" else PI
@@ -891,6 +1046,7 @@ func _sync(dt: float) -> void:
 			sm.set_shader_parameter("col", Color(1.0, 0.12, 0.06) if f.heavy() else Color(1.0, 0.66, 0.25))
 			sm.set_shader_parameter("fill", clampf(1.0 - f.tti() / maxf(f.dur + Fight.STRIKE_T, 0.1), 0.0, 1.0) if f.st == Fight.S.WIND else 1.0)
 	_shots(dt)
+	_dead(dt)
 	_decoy(dt)
 	_gather(dt)
 
@@ -940,13 +1096,40 @@ func _shots(dt: float) -> void:
 			flying[k].queue_free()
 			flying.erase(k)
 
+## The raised dead walk with figures of their own.
+func _dead(dt: float) -> void:
+	if fight.minions.is_empty() and not pool.has("skel"):
+		return
+	var n := 0
+	for m in fight.minions:
+		var r := _figure("skel", n)
+		if not r.visible:
+			r.visible = true
+			r.position = Vector3(m.pos.x, -1.7, m.pos.y)
+			r.rotation.y = m.yaw
+			r.play_clip("Walk_Loop" if r.has_method("has_clip") and false else "Sword_Idle", true)
+		var was := r.position
+		r.position = r.position.lerp(Vector3(m.pos.x, 0, m.pos.y), 1.0 - exp(-dt * 7.0))
+		r.rotation.y = lerp_angle(r.rotation.y, m.yaw, 1.0 - exp(-dt * 10.0))
+		if m.bite > 0.45 and r.get_meta("bit", 0) != m.n + int(m.t):
+			r.set_meta("bit", m.n + int(m.t))
+			r.cut_clip(R.ATK[["rtl", "ltr", "down"][randi() % 3]], 0.12, 18.0, 1.0)
+			r.set_meta("lock", 0.5)
+		r.set_meta("lock", maxf(0.0, r.get_meta("lock", 0.0) - dt))
+		if r.get_meta("lock") <= 0.0:
+			r.loco(Vector2(0, was.distance_to(r.position) / maxf(dt, 0.001)) if r.position.y > -0.2 else Vector2.ZERO, "Sword_Idle", dt)
+		r.advance(dt)
+		n += 1
+	for i in range(n, pool.get("skel", []).size()):
+		pool.skel[i].visible = false
+
 func _decoy(dt: float) -> void:
 	if fight.decoys.is_empty():
 		if shade:
 			shade.visible = false
 		return
 	if shade == null:
-		shade = Figs.make("swift", look("swift"))
+		shade = Figs.make("shade", look_of(man(crew[fight.decoys[0][2].id]), man(crew[fight.decoys[0][2].id]).worn))
 		add_child(shade)
 		var m := StandardMaterial3D.new()
 		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
@@ -978,10 +1161,19 @@ func _camera(_dt: float, real: float) -> void:
 		l = Vector3(0, 0.74, 0)
 		fov = 38.0
 		sp = 5.0 if mt > 0.1 else 1000.0
+	elif fight == null and hud.page == "make":
+		p = Vector3(0, 1.62, 1.75) if not hud.m_body else Vector3(0, 1.15, 5.0)
+		l = Vector3(0, 1.56, 0) if not hud.m_body else Vector3(0, 0.98, 0)
+		var tall: float = 1.0 + 0.06 * hud.draft.get("tall", 0.0)
+		if not hud.m_body:
+			p.y *= tall
+			l.y *= tall
+		fov = 30.0
+		sp = 7.0 if mt > 0.1 else 1000.0
 	elif fight == null and hud.page == "gear":
-		var near: float = {"weapon": 0.0, "shield": 0.0, "skill": 0.0, "outfit": 0.35}.get(hud.g_slot, 1.0)
-		var side := 1.02 * hud.size.x / 1280.0 * lerpf(1.0, 0.62, near)
-		p = Vector3(side, lerpf(1.25, 1.55, near), lerpf(5.0, 3.1, near))
+		var near: float = {"weapon": 0.0, "shield": 0.0, "outfit": 0.2, "ring": 0.25, "brace": 0.25}.get(hud.g_slot, 1.0) if not hud.g_god else -0.25
+		var side := 0.86 * hud.size.x / 1280.0 * lerpf(1.0, 0.62, near)
+		p = Vector3(side, lerpf(1.25, 1.55, near), lerpf(5.2, 3.1, near))
 		l = Vector3(side, lerpf(1.08, 1.42, near), 0)
 		fov = 34.0
 		sp = 6.0 if mt > 0.1 else 1000.0
@@ -1075,9 +1267,12 @@ func _input(e: InputEvent) -> void:
 func _down(i: int, p: Vector2) -> void:
 	var id: String = hud.hit(p)
 	if mode in [M.MENU, M.PAUSE, M.WIN, M.LOSE]:
-		if id != "":
+		if id.begins_with("sl_"):
+			touches[i] = {"role": "slide", "k": id.trim_prefix("sl_")}
+			hud.folk.slide(id.trim_prefix("sl_"), p.x, false)
+		elif id != "":
 			press(id)
-		elif mode == M.MENU and hud.page == "gear":
+		elif mode == M.MENU and hud.page in ["gear", "make"]:
 			touches[i] = {"role": "turn", "c": p}
 		return
 	if mode == M.INTRO:
@@ -1086,6 +1281,19 @@ func _down(i: int, p: Vector2) -> void:
 		return
 	if id == "pause":
 		pause()
+		return
+	if id == "attack":
+		touches[i] = {"role": "attack", "t": 0.0, "side": 1.0}
+		_plain(touches[i])
+		return
+	if id == "dodge":
+		touches[i] = {"role": "done"}
+		if not do_dash(Vector2.ZERO) and fight.me.dash_n < 1:
+			hud.toast("ยังหลบไม่ได้ รอสักครู่")
+		return
+	if id == "god":
+		touches[i] = {"role": "done"}
+		do_skill("god")
 		return
 	if id == "block":
 		touches[i] = {"role": "block"}
@@ -1149,6 +1357,23 @@ func _two(i: int, p: Vector2, need: float) -> void:
 		q.merge({"role": "swipe", "p": q.s, "t": Time.get_ticks_msec(), "last": Vector2.ZERO, "t0": 0, "id": ""}, true)
 		_drag(i, p)
 
+## The attack button: every tap one cut, held down it goes on. A cut answers a blade that is about to land by itself.
+func _plain(q: Dictionary) -> void:
+	var me := fight.me
+	if me.slash_t > 0.0 or not me.can_act():
+		return
+	q.side = -q.side
+	var v := Vector2(q.side, [0.35, -0.5, 0.1, -0.2][randi() % 4])
+	if lesson == "red":
+		hud.toast("ท่านี้ปัดป้องไม่ได้ กดปุ่มหลบ")
+		return
+	for f in fight.foes: # the button parries late blows only: the swipe stays the better answer
+		if f.alive() and f.tgt == me and not f.heavy() and me.cls != "mage" and f.tti() <= Fight.R.DIFF[fight.diff][0] * 0.62 and f.pos.distance_to(me.pos) < fight.reach(f) + 0.6:
+			v = -f.a.dir
+	if fight.slash(v):
+		learned("parry")
+		learned("open")
+
 func do_dash(dir := Vector2.ZERO) -> bool:
 	if lesson == "parry" or not fight.dash(null, dir):
 		return false
@@ -1159,7 +1384,14 @@ func do_skill(id: String) -> void:
 	if lesson in ["parry", "red"]:
 		return
 	var me := fight.me
-	if id == "super":
+	if id == "god":
+		if fight.ascend():
+			learned("god")
+		elif me.god_t > 0.0:
+			hud.toast("อยู่ในร่างเทพอีก %d วินาที" % ceili(me.god_t))
+		elif me.god_m < 100.0:
+			hud.toast("พลังเทพยังไม่เต็ม สู้ต่อเพื่อเพิ่ม")
+	elif id == "super":
 		if fight.use_super():
 			learned("super")
 		elif me.super_m < 100.0:
@@ -1178,6 +1410,9 @@ func _drag(i: int, p: Vector2) -> void:
 	if q.role == "turn":
 		turn += (p.x - q.c.x) * 0.009
 		q.c = p
+		return
+	if q.role == "slide":
+		hud.folk.slide(q.k, p.x, false)
 		return
 	if q.role == "joy":
 		var v: Vector2 = (p - joy_at) / hud.JOY_R
@@ -1238,7 +1473,9 @@ func _up(i: int, p: Vector2) -> void:
 		elif q.role == "done":
 			q.id = ""
 	touches.erase(i)
-	if q.role == "joy":
+	if q.role == "slide":
+		hud.folk.slide(q.k, p.x, true)
+	elif q.role == "joy":
 		joy_on = false
 		joy = Vector2.ZERO
 	elif q.role == "block":
@@ -1446,12 +1683,46 @@ func _on_ev(n: String, d: Dictionary) -> void:
 			fx.finale(h.cls, a.rig, h.yaw, fight.alive().map(func(q): return Vector3(q.pos.x, 0, q.pos.y)))
 			if mine:
 				shake = 1.0
+		"god":
+			var ix: int = crew[h.id]
+			var p := man(ix)
+			Figs.dress(a.rig, look_of(p, p.worn, d.on))
+			if d.on:
+				a.act("Chest_Open", 0.95, 1.5, 0.0, 14.0, 0.2)
+				fx.ascend(Gear.RELIC[Gear.relics(p.worn)[0]][0], a.rig)
+				play("meteor", 0.0 if mine else -10.0, 1.3)
+				play("charge", 0.0 if mine else -10.0, 0.8)
+				fx.later(0.42, func():
+					play("thunder", 0.0 if mine else -10.0)
+					play("roar", -3.0 if mine else -14.0, 0.8))
+				if mine:
+					shake = 1.0
+					slow(0.45, 0.5)
+					buzz(180)
+			else:
+				_poof(a.rig.position, Color(1.0, 0.9, 0.6))
+				play("light", -6.0 if mine else -14.0, 0.8)
+		"spark":
+			var at := Vector3(d.at.x, 1.1, d.at.y)
+			match d.kind:
+				"foxstep":
+					fx.fire(at - Vector3(0, 1.0, 0), "ring", 10, 1.6, 0.8, 0.8)
+					play("burn", -8.0, 1.5)
+				"thorn":
+					fx.streak(Vector3(d.from.x, 1.1, d.from.y), at, 0.5, Fx.GOLD, 0.35)
+				_:
+					fx.bolt(Vector3(d.from.x, 1.2, d.from.y) if d.has("from") else at + Vector3(0, 3.0, 0), at, 0.22, Fx.BOLT, 0.4)
+					play("zap", -10.0 if mine else -18.0, 1.5)
+		"crumble":
+			var at := Vector3(d.at.x, 0, d.at.y)
+			fx.smoke(at, "ring", 7, 0.9, 0.7, Color(0.16, 0.34, 0.24), 0.9)
+			fx.rocks(at + Vector3(0, 0.5, 0), 8, 2.6, 0.08, Color(0.5, 1.0, 0.6), 1.0, 1.0)
 		"skill":
 			_skill(d.id, h, a, Vector3(d.at.x, 0, d.at.y), mine)
 			fx.cast(d.id, a.rig, h.yaw, Vector3(d.at.x, 0, d.at.y))
 		"area":
 			_area(d.id, h, a, Vector3(d.at.x, 0, d.at.y), d.r, mine)
-			fx.hit(d.id, a.rig, h.yaw, Vector3(d.at.x, 0, d.at.y), d.r)
+			fx.hit(d.id, a.rig, h.yaw, Vector3(d.at.x, 0, d.at.y), d.r, d)
 		"healed":
 			motes.global_position = a.rig.position + Vector3(0, 0.9, 0)
 			motes.restart()
@@ -1681,11 +1952,16 @@ func _lose(a: Actor) -> void:
 	_xp(int(20 + 70.0 * (1.0 - left / all)), false)
 
 func _xp(gain: int, won: bool) -> void:
-	var l0: int = sv.lvl
-	sv.xp += gain
-	while sv.xp >= need():
-		sv.xp -= need()
-		sv.lvl += 1
+	var rise := 0
+	for i in crew:
+		var p := man(i)
+		p.xp += gain
+		while p.xp >= need(p.lvl):
+			p.xp -= need(p.lvl)
+			p.lvl += 1
+			p.pts += Gear.ATTR_LVL
+			if i == sv.lead:
+				rise += 1
 	var find := ""
 	var up := 0
 	if won:
@@ -1699,9 +1975,9 @@ func _xp(gain: int, won: bool) -> void:
 		sv.stage = mini(fight.stage + 1, sv.foe)
 		var rng := RandomNumberGenerator.new()
 		rng.randomize()
-		find = Gear.roll(rng, sv.own, [sv.cls] + sv.mates, fight.stage, sv.diff + 3 * cheat("drop"), fight.foes.size())
+		find = Gear.roll(rng, sv.own, crew.map(func(i): return Gear.cls(man(i).worn)), fight.stage, sv.diff + 3 * cheat("drop"), fight.foes.size())
 		if cheat("drop") == 2:
-			var L := Gear.ITEM.keys().filter(func(i): return Gear.tier(i) == "l")
+			var L := Gear.ITEM.keys().filter(func(i): return Gear.tier(i) in ["n", "g"])
 			L.sort_custom(func(p, q): return int(sv.own.has(p)) < int(sv.own.has(q)))
 			find = L[rng.randi() % maxi(1, L.filter(func(i): return not sv.own.has(i)).size())]
 		if find != "":
@@ -1711,13 +1987,23 @@ func _xp(gain: int, won: bool) -> void:
 				sv.fresh.append(find)
 	else:
 		sv.gen += 1
-	var gold := Gear.reward(fight.stage, fight.foes.size(), sv.diff, won)
+	var gold := int(Gear.reward(fight.stage, fight.foes.size(), sv.diff, won) * (1.0 + Gear.sum(man(sv.lead), sv.own, sv.book).gold * 0.01) / 10.0) * 10
+	var page := ""
+	if won and R.boss(fight.stage): # a lord leaves a page of the book
+		var L := []
+		for k in R.BOOK:
+			for i in R.BOOK[k]:
+				if sv.book.get(i, 0) < R.TOP:
+					L.append(i)
+		if not L.is_empty():
+			page = L[randi() % L.size()]
+			sv.book[page] = sv.book.get(page, 0) + 1
 	sv.gold += gold
-	result = {"won": won, "xp": gain, "up": sv.lvl - l0, "stat": fight.stat, "foe": fight.stage, "find": find, "spare": up, "gold": gold}
+	result = {"won": won, "xp": gain, "up": rise, "page": page, "stat": fight.stat, "foe": fight.stage, "find": find, "spare": up, "gold": gold}
 	store()
 
-func need() -> int:
-	return 100 + 50 * (sv.lvl - 1)
+func need(lvl: int) -> int:
+	return 100 + 50 * (lvl - 1)
 
 # ---------------------------------------------------------------- effects
 func set_heat(v: float, r: Rig) -> void:

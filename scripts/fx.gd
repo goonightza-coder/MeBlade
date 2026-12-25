@@ -1,6 +1,8 @@
 extends Node3D
 ## Skill effects: every skill is put together from a few drawn pieces (arcs, waves, cracks, signs, columns, clouds, rocks, crystals).
 const Figs = preload("res://scripts/figs.gd")
+const More = preload("res://scripts/fx2.gd")
+var more := More.new()
 const GOLD := [Color(1.0, 0.74, 0.26), Color(0.92, 0.36, 0.03)]
 const BLUE := [Color(0.42, 0.72, 1.0), Color(0.04, 0.16, 0.95)]
 const VIOLET := [Color(0.86, 0.46, 1.0), Color(0.34, 0.03, 0.85)]
@@ -39,6 +41,7 @@ static func of(kind: String) -> Array:
 var base := []
 
 func _ready() -> void:
+	more.fx = self
 	lamp.omni_range = 10.0
 	lamp.light_energy = 0.0
 	lamp.visible = false
@@ -365,6 +368,7 @@ func drop(name: String) -> void:
 		bound.erase(name)
 
 func clear() -> void:
+	more.clear()
 	for e in live:
 		e.n.queue_free()
 	live.clear()
@@ -377,6 +381,7 @@ func clear() -> void:
 	lamp_v = 0.0
 
 func tick(dt: float) -> void:
+	more.tick(dt)
 	if dt > 0.0:
 		for c in get_children():
 			if c is MeshInstance3D and c.has_meta("spin"):
@@ -406,6 +411,8 @@ func tick(dt: float) -> void:
 			live.remove_at(i + 1)
 			continue
 		if e.on != null and is_instance_valid(e.on):
+			if e.turn != 0.0:
+				e.off.basis = e.off.basis * Basis(Vector3.UP, e.turn * dt)
 			n.transform = Transform3D(e.off.basis, e.on.global_position + e.off.origin)
 		elif e.v != Vector3.ZERO:
 			n.position += e.v * dt
@@ -414,7 +421,7 @@ func tick(dt: float) -> void:
 		if e.turn != 0.0:
 			n.rotate_object_local(Vector3.UP, e.turn * dt)
 		n.visible = true
-		n.set_instance_shader_parameter("t", u)
+		n.set_instance_shader_parameter("t", u if not e.get("still", false) else (-1.0 if u < 0.7 or e.keep else lerpf(0.45, 1.0, (u - 0.7) / 0.3)))
 	# the world steps back for a moment
 	dark_t -= dt
 	if dark_t <= 0.0:
@@ -478,6 +485,20 @@ func shot(id: String, k: float, col := ICE) -> Node3D:
 					m.set_instance_shader_parameter(q[0], q[1])
 				o.add_child(m)
 			tail.call(3.2, 0.75, VIOLET)
+		"g_ghost":
+			var m := MeshInstance3D.new()
+			m.mesh = load("res://assets/fig/w_souling.res")
+			m.material_override = _mat("soul")
+			m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			m.scale = Vector3.ONE * 1.3
+			for q in [["c1", LIFE[0]], ["c2", LIFE[1]], ["p", Vector4(1.8, 0, 0, 0)], ["t", 0.0]]:
+				m.set_instance_shader_parameter(q[0], q[1])
+			o.add_child(m)
+			tail.call(1.6, 0.6, LIFE)
+		"dragon":
+			part.call("strip", "arc", Transform3D(Basis(Vector3(0, 0, 1), 0.5) * Basis.from_scale(Vector3(0.6, 1, 0.6)), Vector3(0, 0, 0.7)), LIFE, Vector4(0.95, 2.1, 2.9, 0), -1.0)
+			part.call("card", "orb", T(Vector3.ZERO, 0, 0.42), LIFE, Vector4(3, 1, 0, 0))
+			tail.call(3.0, 1.0, LIFE)
 		"foe":
 			part.call("card", "orb", T(Vector3.ZERO, 0, 0.46), col, Vector4(3, 0, 0, 0))
 			tail.call(1.9, 0.6, col)
@@ -611,6 +632,7 @@ func clash(at: Vector3, c: Array, s: float) -> void:
 
 ## What lasts as long as the spell does.
 func keep(h, r: Node3D) -> void:
+	more.auras(h, r)
 	var up := Vector3(0, 1.05, 0)
 	var k := str(h.id)
 	var want := {"aegis": h.has("aegis"), "rage": h.has("rage"), "poison": h.has("poison")}
@@ -633,6 +655,8 @@ static func ahead(r: Node3D, d: float, y := 0.0) -> Vector3:
 
 ## When the key is pressed.
 func cast(id: String, r: Node3D, yaw: float, at: Vector3) -> void:
+	if more.cast(id, r, yaw, at):
+		return
 	var o := r.global_position
 	var up := Vector3(0, 1.1, 0)
 	match id:
@@ -779,7 +803,13 @@ func cast(id: String, r: Node3D, yaw: float, at: Vector3) -> void:
 			flash(o + Vector3(0, 1.65, 0), 1.6, RED, 0.35, 11.0)
 
 ## When it strikes.
-func hit(id: String, r: Node3D, yaw: float, at: Vector3, rad: float) -> void:
+func ascend(god: String, r: Node3D) -> void:
+	r.set_meta("god", god)
+	more.ascend(god, r)
+
+func hit(id: String, r: Node3D, yaw: float, at: Vector3, rad: float, d := {}) -> void:
+	if more.hit(id, r, yaw, at, rad, d):
+		return
 	var o := r.global_position
 	var up := Vector3(0, 1.1, 0)
 	match id:

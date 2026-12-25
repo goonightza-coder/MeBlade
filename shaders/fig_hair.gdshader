@@ -4,8 +4,9 @@ render_mode cull_disabled;
 //NEAR
 #include "res://shaders/fig.gdshaderinc"
 uniform sampler2DArray t : filter_linear_mipmap; uniform sampler2D pal : filter_nearest, repeat_disable;
+instance uniform vec3 hc0 : instance_index(3) = vec3(0.01); instance uniform vec3 hc1 : instance_index(4) = vec3(0.06);
 varying flat vec4 root; varying flat vec3 tip;
-void vertex() { int r = int(COLOR.g * 255.0 + 0.5); root = texelFetch(pal, ivec2(0, r), 0); tip = texelFetch(pal, ivec2(1, r), 0).rgb; }
+void vertex() { int r = int(COLOR.g * 255.0 + 0.5); root = texelFetch(pal, ivec2(0, r), 0); tip = texelFetch(pal, ivec2(1, r), 0).rgb; if (root.a > 1.5) { root = vec4(hc0, 0.0); tip = hc1; } }
 void fragment() {
 	THIN
 	vec4 q = texture(t, vec3(UV, root.a));
