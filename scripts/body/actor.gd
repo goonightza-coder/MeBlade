@@ -1,0 +1,121 @@
+extends RefCounted
+## Chooses which clip a figure plays: an action while it lasts, otherwise standing, walking, running or riding the sword.
+const Rig = preload("res://scripts/body/rig.gd")
+const People = preload("res://scripts/body/people.gd")
+const S = preload("res://scripts/play/skills.gd")
+const CAST := {"ua_l": 1.0, "fa_l": 1.0, "hd_l": 1.0, "chest": 0.55, "head": 0.3}
+const REST := {"tank": "Idle_Shield_Loop", "swift": "Sword_Idle", "mage": "Idle_Loop", "great": "Sword_Idle", "brute": "Idle_Shield_Loop"}
+var rig: Rig
+var kind := ""
+var armed := true # weapon in hand; in peace it is put away
+var lock := 0.0
+var soft := 0.0 # when this much of the action is left, walking may cancel it
+var next := [] # [clip, speed, seconds] after the current one
+var over_t := 0.0
+var spin := 0.0
+var spin_v := 0.0
+var hop_t := -1.0
+var hop_d := 0.5
+var dead := false
+var riding := false
+
+func _init(r: Rig, k: String) -> void:
+	rig = r
+	kind = k
+	rig.staff = 0.0
+	rig.play_clip(_rest(), true)
+	rig.ct = randf() * 2.0
+	arm(true, true)
+
+func _rest() -> String:
+	return REST.get(kind, "Sword_Idle") if armed else "Idle_Loop"
+
+func arm(on: bool, now := false) -> void:
+	if armed == on and not now:
+		return
+	armed = on
+	People.show_arms(rig, on and not riding)
+	rig.staff = 1.0 if on and kind == "mage" else 0.0
+	rig.carry(People.POSE.get(kind, []) if on else [], now)
+
+var side := 0.0 # 1 while standing on the sword
+
+func ride(on: bool) -> void:
+	riding = on
+	lock = 0.0
+	next = []
+	People.show_arms(rig, armed and not on)
+	rig.carry(People.POSE.get(kind, []) if armed and not on else [])
+	if on:
+		rig.heading = 0.0
+		rig.play_clip("Idle_FoldArms_Loop", true, 1.0, 0.0, 9.0)
+
+func act(clip: String, secs: float, speed := 1.0, start := 0.0, flow := 15.0, cancel := 0.0) -> void:
+	rig.play_clip(clip, false, speed, start, flow)
+	_lock(secs, cancel)
+
+func _lock(secs: float, cancel: float) -> void:
+	lock = secs
+	soft = cancel
+	next = []
+
+func cut(name: String, T: float, tail := 0.34, flow := 16.0) -> void:
+	var a: Dictionary = S.ATK[name]
+	rig.cut_clip(a, T, flow, 1.0)
+	_lock(T + tail, tail - 0.04)
+	if a.clip == "Sword_Regular_A" or a.clip == "Sword_Regular_B":
+		next = [a.clip + "_Rec", 1.25, 0.45]
+
+func cast(secs := 0.42, speed := 1.25) -> void:
+	rig.overlay("Spell_Simple_Shoot", CAST, true, false, speed)
+	rig.up_w = maxf(rig.up_w, 0.5)
+	over_t = secs
+
+func twirl(turns: float, secs: float) -> void:
+	spin = TAU * turns
+	spin_v = spin / secs
+
+func hop(secs: float) -> void:
+	hop_t = 0.0
+	hop_d = secs
+
+func die() -> void:
+	dead = true
+	rig.overlay("", {}, false)
+	act("Death01", 99.0, 1.15, 0.0, 14.0)
+
+func rise() -> void:
+	dead = false
+	act("LayToIdle", 0.95, 1.6, 0.05, 9.0, 0.2)
+
+## v: floor speed seen from the body, x to the right and y forward
+func tick(dt: float, v: Vector2, yaw: float) -> void:
+	lock -= dt
+	if over_t > 0.0:
+		over_t -= dt
+		if over_t <= 0.0:
+			rig.overlay("", {}, false)
+	if not dead and not riding:
+		if lock <= 0.0 and not next.is_empty() and v.length() < 0.6:
+			var n: Array = next
+			act(n[0], n[2], n[1], 0.0, 14.0, n[2])
+		elif lock <= 0.0 or (lock < soft and v.length() > 1.2):
+			lock = 0.0
+			next = []
+			rig.loco(v, _rest(), dt)
+		else:
+			rig.heading = lerpf(rig.heading, 0.0, 1.0 - exp(-dt * 14.0))
+	side = lerpf(side, 1.0 if riding else 0.0, 1.0 - exp(-dt * 9.0))
+	if riding: # sideways on the blade like on a board, the chest and the eyes ahead
+		rig.heading = -0.85 * side
+	if spin > 0.0:
+		spin = maxf(0.0, spin - spin_v * dt)
+	rig.rotation.y = yaw + spin + 0.62 * side
+	if hop_t >= 0.0:
+		hop_t += dt
+		var u := clampf(hop_t / hop_d, 0.0, 1.0)
+		rig.position.y = sin(u * PI) * 1.7
+		if u >= 1.0:
+			hop_t = -1.0
+			rig.position.y = 0.0
+	rig.advance(dt)

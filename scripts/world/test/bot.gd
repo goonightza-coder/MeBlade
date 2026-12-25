@@ -1,0 +1,306 @@
+extends Node
+## Walks and flies through a map without a screen and checks that walls, roofs and the gate behave.
+## godot --headless --path . res://scripts/world/test/bot.tscn -- metro
+var bad := 0
+
+func check(what: String, ok: bool) -> void:
+	print("%s: %s" % [what, "ok" if ok else "FAILED"])
+	if not ok:
+		bad += 1
+
+func _ready() -> void:
+	var args := OS.get_cmdline_user_args()
+	var n: String = args[0] if not args.is_empty() else "metro"
+	var w := World.new()
+	add_child(w)
+	var t0 := Time.get_ticks_msec()
+	w.load_map(n)
+	var planned := Time.get_ticks_msec() - t0
+	await w.map_ready
+	print("plan %d ms, whole map %d ms, %d boxes" % [planned, Time.get_ticks_msec() - t0, w.solids.count()])
+	var r := RandomNumberGenerator.new()
+	r.seed = 4
+	var s := w.spawn().origin
+	check("spawn is free", not w.blocked(s.x, s.y, s.z, 0.4) and is_equal_approx(w.floor_at(s.x, s.y, s.z), s.y))
+	var g := w.gate_pos()
+	for e in w.exits():
+		var q: Vector3 = e.pos + (Vector3(0, 0, 0.65).rotated(Vector3.UP, e.yaw) if e.has("yaw") else Vector3.ZERO)
+		check("the way to %s is free" % e.to, not w.blocked(q.x, q.y, q.z, 0.4))
+	for f in w.floor_count():
+		for q in w.camps(f):
+			if w.blocked(q.x, q.y, q.z, 1.0) or absf(w.floor_at(q.x, q.y, q.z) - q.y) > 0.1:
+				check("camp %s on floor %d is free" % [q, f], false)
+	for q in w.targets():
+		check("target can be reached %s" % q, not w.blocked(q.x, q.y, q.z, 0.5))
+	# on foot
+	var p := s
+	var dir := Vector3(0, 0, 1)
+	var stuck := 0
+	var inside := 0
+	var buried := 0
+	var far := 0.0
+	var t1 := Time.get_ticks_usec()
+	for i in 60000:
+		if i % 90 == 0:
+			dir = Vector3(1, 0, 0).rotated(Vector3.UP, r.randf() * TAU)
+		var was := p
+		p = w.push(p + dir * 6.0 / 60.0, 0.4)
+		p.y = move_toward(p.y, w.floor_at(p.x, p.y, p.z), 0.5)
+		if w.blocked(p.x, p.y, p.z, 0.36):
+			inside += 1
+			if w.solids.inside(p + Vector3(0, 0.9, 0), 0.1):
+				buried += 1
+		if p.distance_to(was) < 0.001:
+			stuck += 1
+		far = maxf(far, p.distance_to(s))
+	print("walk: %.4f ms a step, went %.0f m from home, stood still %d" % [(Time.get_ticks_usec() - t1) / 60000000.0, far, stuck])
+	check("never inside a wall on foot (%d), squeezed between two (%d)" % [buried, inside], buried == 0 and inside < 300)
+	# in the air
+	inside = 0
+	var deep := 0
+	var roofs := 0
+	p = s + Vector3(0, 20, 0)
+	var v := Vector3(0, 0, 1)
+	for i in 60000:
+		if i % 120 == 0:
+			v = Vector3(r.randf_range(-1, 1), r.randf_range(-0.35, 0.35), r.randf_range(-1, 1)).normalized() * 24.0
+		w.focus(p, v)
+		var q := p + v / 60.0
+		var f := w.floor_at(q.x, p.y, q.z)
+		q.y = clampf(q.y, f, w.ceiling())
+		p = w.push(q, 0.5)
+		if w.blocked(p.x, p.y, p.z, 0.45):
+			inside += 1
+			if w.solids.inside(p + Vector3(0, 0.9, 0)):
+				deep += 1
+		if f > 10.0 and p.y - f < 0.05:
+			roofs += 1
+	check("never inside a wall in flight (%d), squeezed in a gap now and then (%d)" % [deep, inside], deep == 0 and inside < 600)
+	if not n in ["throne", "guild", "forge", "dojo", "vault", "station"]:
+		check("lands on roofs now and then (%d)" % roofs, roofs > 0)
+	if n == "metro":
+		check("the top of the hunters' tower carries a person", is_equal_approx(w.floor_at(7, 130, -52), 124.0) and is_equal_approx(w.floor_at(23, 100, 23), 0.0))
+	# lines of sight against the slow way
+	var wrong := 0
+	for i in 400:
+		var a := Vector3(r.randf_range(-150, 150), r.randf_range(1, 60), r.randf_range(-150, 150))
+		var c := a + Vector3(r.randf_range(-60, 60), r.randf_range(-20, 20), r.randf_range(-60, 60))
+		if w.solids.inside(a, -0.05):
+			continue
+		var k := w.ray(a, c)
+		for u in 200:
+			var h := u / 200.0 * k * 0.995
+			var m := a.lerp(c, h)
+			if w.solids.inside(m):
+				wrong += 1
+	check("a line stops at the first wall (%d)" % wrong, wrong == 0)
+	_finds(w)
+	if n == "metro":
+		await _city(w)
+	if n in ["forest", "desert", "sea", "station", "ice"]:
+		await _seals(w)
+	if n == "tale":
+		var boss := w.boss_pos()
+		check("the lord of the dungeon stands free", not w.blocked(boss.x, 0, boss.z, 1.2))
+		check("the veil holds on foot and in the air", w.ray(Vector3(0, 1, -20), Vector3(0, 1, -30)) < 1.0 and w.ray(Vector3(0, 80, -10), Vector3(0, 80, -50)) < 1.0)
+		var told := [0]
+		w.roots_cleared.connect(func(): told[0] += 1)
+		for i in 3:
+			var q: Vector3 = w.roots()[i]
+			check("root %d stands in the way" % i, w.root_alive(i) and w.blocked(q.x, 0, q.z, 0.4))
+			w.break_root(i)
+			w.break_root(i)
+			check("root %d is gone" % i, not w.root_alive(i) and not w.blocked(q.x, 0, q.z, 0.4))
+		check("the way is told once", told[0] == 1)
+		var up := Vector3(0, 0, -20)
+		for i in 300:
+			up = w.push(up + Vector3(0, 0, -0.06), 0.4)
+			up.y = w.floor_at(up.x, up.y, up.z)
+		check("one can climb the steps of the hall (%.1f)" % up.y, up.y > 4.0)
+	if n == "castle":
+		await _climb(w)
+	if n in ["guild", "forge", "dojo", "vault"]:
+		for q in w.spots():
+			check("%s can be reached" % q.name, not w.blocked(q.pos.x, q.pos.y, q.pos.z, 0.5) and _reach(w, w.spawn().origin, q.pos))
+	# the gate
+	w.set_gate(true, "castle")
+	for i in 200:
+		w._process(1.0 / 60.0)
+	check("the gate opens", w.gate.visible and w.gate.k == 1.0)
+	w.set_gate(false)
+	for i in 200:
+		w._process(1.0 / 60.0)
+	check("the gate closes", not w.gate.visible)
+	for q in 3:
+		w.set_quality(q)
+	w.load_map(n)
+	await w.map_ready
+	check("the map can be loaded again", w.map_name == n and w.ready_now)
+	print("WORLD %s" % ("GOOD" if bad == 0 else "BAD"))
+	get_tree().quit(1 if bad else 0)
+
+## Chests, stones and doors: free, on the ground, and working.
+func _finds(w: World) -> void:
+	for i in w.chests().size():
+		var c: Dictionary = w.chests()[i]
+		var f := 0
+		for k in 8:
+			var q: Vector3 = c.pos + Vector3(sin(k * PI / 4), 0, cos(k * PI / 4)) * 1.7
+			if not w.blocked(q.x, q.y, q.z, 0.4) and absf(w.floor_at(q.x, q.y + 0.4, q.z) - q.y) < 1.0:
+				f += 1
+		check("chest %d stands on the ground with room around it (%d) %s" % [i, f, c.pos.round()], f >= 3 and absf(w.floor_at(c.pos.x, c.pos.y + 0.8, c.pos.z) - c.pos.y - 0.9) < 0.35)
+		check("chest %d opens once" % i, w.open_chest(i) == c.kind and w.open_chest(i) == -1)
+	for i in w.warps().size():
+		var o: Vector3 = w.warp_to(i).origin
+		o.y = w.floor_at(o.x, o.y + 0.5, o.z)
+		check("stone %d %s lets people out (%s)" % [i, w.warps()[i].name, o.round()], w.light_warp(i) and not w.light_warp(i) and not w.blocked(o.x, o.y, o.z, 0.45) and absf(o.y - w.warps()[i].pos.y) < 1.2)
+		check("stone %d stands apart from the chests" % i, w.chests().all(func(c): return c.pos.distance_to(w.warps()[i].pos) > 2.2))
+	for e in w.exits():
+		if e.has("out"):
+			var o: Vector3 = e.out.origin
+			check("door to %s can be used both ways" % e.to, w.exit_at(e.pos + Vector3(0, 0.1, 0.65).rotated(Vector3.UP, e.yaw)) == e.to and w.exit_at(o) == "" and not w.blocked(o.x, o.y, o.z, 0.45) and absf(w.floor_at(o.x, o.y + 0.3, o.z) - o.y) < 0.6)
+
+## Seals first, then the way to the lord, on foot along the paths.
+func _seals(w: World) -> void:
+	var boss := w.boss_pos()
+	check("the lord of the dungeon stands free", not w.blocked(boss.x, boss.y, boss.z, 1.2))
+	for i in w.roots().size():
+		var q: Vector3 = w.roots()[i]
+		check("seal %d can be walked to" % i, _reach(w, w.spawn().origin, q + Vector3(0, 0, 3.6)) or _reach(w, w.spawn().origin, q + Vector3(3.6, 0, 0)))
+	for q in w.camps():
+		check("camp %s can be walked to" % q.round(), _reach(w, w.spawn().origin, q))
+	check("the veil holds", not _reach(w, w.spawn().origin, boss) and w.ray(boss + Vector3(0, w.ceiling() - boss.y, 40), boss + Vector3(0, w.ceiling() - boss.y, 0)) < 1.0)
+	for i in w.roots().size():
+		w.break_root(i)
+	check("the way to the lord is open", _reach(w, w.spawn().origin, boss))
+	if w.map_name == "forest":
+		var c: Vector3 = w.warps()[2].pos
+		check("one can walk up the mushrooms to the nest", _reach(w, w.spawn().origin, c + Vector3(-2.0, 0, 0)))
+	if w.map_name == "desert":
+		var c: Vector3 = w.warps()[2].pos
+		check("one can walk up the pyramid (%.0f)" % c.y, _reach(w, w.spawn().origin, c + Vector3(2.8, 0, 0)))
+	if w.map_name == "sea":
+		check("one can walk up to the palace", _reach(w, w.spawn().origin, w.exits()[1].out.origin))
+
+## Floods the map with steps of half a metre. Slow but never fooled.
+func _reach(w: World, a: Vector3, b: Vector3) -> bool:
+	const S := 0.7
+	var seen := {}
+	var open: Array = [[a.distance_to(b), a]]
+	seen[Vector3i(roundi(a.x / S), roundi(a.y / 1.5), roundi(a.z / S))] = true
+	var n := 0
+	while not open.is_empty() and n < 60000:
+		n += 1
+		var k := 0 # a small heap would be nicer; look at the last few only
+		for i in range(maxi(0, open.size() - 24), open.size()):
+			if open[i][0] < open[maxi(k, open.size() - 24)][0] or k == 0:
+				k = i
+		var p: Vector3 = open[k][1]
+		open.remove_at(k)
+		if Vector2(p.x - b.x, p.z - b.z).length() < 1.0 and absf(p.y - b.y) < 1.3:
+			return true
+		for d in [Vector3(S, 0, 0), Vector3(-S, 0, 0), Vector3(0, 0, S), Vector3(0, 0, -S)]:
+			var q: Vector3 = p
+			for i in 3:
+				q = q + d / 3.0
+				q.y = w.floor_at(q.x, q.y, q.z)
+				if w.blocked(q.x, q.y, q.z, 0.4):
+					q = Vector3.INF
+					break
+			if q == Vector3.INF:
+				continue
+			var id := Vector3i(roundi(q.x / S), roundi(q.y / 1.5), roundi(q.z / S))
+			if seen.has(id):
+				continue
+			seen[id] = true
+			open.append([q.distance_to(b), q])
+	return false
+
+func _city(w: World) -> void:
+	var c = w.map.crowd
+	w.focus(Vector3(0, 0, 25), Vector3.ZERO)
+	var t := Time.get_ticks_usec()
+	var bump := 0
+	var inwall := 0
+	for i in 3600:
+		w.map.tick(1.0 / 30.0)
+		if i % 30 == 0:
+			for l in c.lanes:
+				for a in 5:
+					var gap := fposmod(l[3][(a + 1) % 5][0] - l[3][a][0], c.HALF * 2.0)
+					if gap < 4.4:
+						bump += 1
+			for q in c.people:
+				if not q[9] and w.solids.inside(q[0] + Vector3(0, 0.9, 0), 0.0):
+					inwall += 1
+	print("people and cars: %.3f ms a frame" % [(Time.get_ticks_usec() - t) / 3600000.0])
+	check("cars keep their distance (%d)" % bump, bump == 0)
+	check("people keep out of walls (%d of 6720)" % inwall, inwall < 70)
+	w.set_gate(true, "tale")
+	for i in 900:
+		w.map.tick(1.0 / 30.0)
+	check("everybody has fled", c.people.filter(func(q): return not q[9] and q[0].distance_to(w.gate_pos()) < 60.0).is_empty())
+	w.set_gate(false)
+	for i in 1200:
+		w.map.tick(1.0 / 30.0)
+	check("and comes back", c.people.filter(func(q): return not q[9]).size() > 20)
+	for i in 15:
+		w.strike(w.targets()[i % 7] + Vector3(0, 0, i * 0.1 * (i / 7) * 40.0))
+	check("damage burns (%d)" % w.damage().size(), w.damage().size() > 5 and w.damage().size() <= 12)
+	w.mend()
+	for i in 120:
+		w.map.tick(1.0 / 30.0)
+	check("and is mended", w.damage().is_empty())
+	for h in 24:
+		w.set_time(h + 0.5)
+	check("the clock goes round (%s)" % w.time_text(), w.time_text() == "23:30")
+	for i in 200:
+		await get_tree().process_frame
+		if w.chart.ready: break
+	check("the small map is drawn", w.chart.ready and w.marks().size() > 5)
+
+## Up all the stairs of the castle, floor by floor, with the gates closed first and open after.
+func _climb(w: World) -> void:
+	var m = w.map
+	var p := w.spawn().origin
+	p = _walk(w, p, Vector3(0, 14, 96))
+	check("over the bridge to floor 1 (%.1f)" % p.y, absf(p.y - 14.0) < 0.1)
+	for i in range(1, 6):
+		var b := w.boss_pos(i - 1)
+		check("lord %d stands free" % i, not w.blocked(b.x, b.y, b.z, 2.0))
+		p = b
+		var g: float = m.gate_a(i)
+		var mid: float = m.T[i][0] + (6.9 if i >= 4 else 7.8)
+		var n := ceili((m.T[i][1] - m.T[i - 1][1]) / 0.5)
+		var way := []
+		for j in range(-3, n + 1, 3): # along the stairs, a point every third step
+			var a: float = g + m.SIDE[i] * ((n - j) * 0.74 + 4.5) / mid
+			way.append(Vector3(sin(a) * mid, 0, cos(a) * mid + m.T[i][2]))
+		way.append(Vector3(sin(g) * mid, 0, cos(g) * mid + m.T[i][2]))
+		p = Vector3(way[0].x, m.T[i - 1][1], way[0].z)
+		check("the foot of stairs %d is free" % i, not w.blocked(p.x, p.y, p.z, 0.5))
+		for q in way:
+			p = _walk(w, p, q)
+		check("stairs %d lead up (%.1f)" % [i, p.y], absf(p.y - m.T[i][1]) < 0.1)
+		var inside := m.at(i, g, m.T[i][0] - 5.0) as Vector3
+		check("gate %d is shut" % i, _walk(w, p, inside).distance_to(inside) > 2.0)
+		check("nobody flies over wall %d" % i, w.ceiling() < m.T[i][1] + 4.0 and w.blocked(sin(2.6) * (m.T[i][0] - 1.6), w.ceiling(), cos(2.6) * (m.T[i][0] - 1.6) + m.T[i][2], 0.4))
+		w.open_floor(i)
+		p = _walk(w, p, inside)
+		check("gate %d opens" % i, p.distance_to(inside) < 0.6)
+		check("one can start again on floor %d" % i, w.spawn_at(i).origin.distance_to(inside) < 0.1)
+	var d: Vector3 = w.exits()[1].pos
+	p = _walk(w, _walk(w, p, d + Vector3(0, 0, 5)), d)
+	check("the door of the throne room is reached (%s)" % w.exit_at(p), w.exit_at(p) == "throne")
+	for q in w.isles():
+		check("one can land on the rock %s" % q, absf(w.floor_at(q.x, q.y + 2.0, q.z) - q.y) < 0.2 and not w.blocked(q.x, q.y, q.z, 0.5))
+	check("lava burns, stone does not", w.hurts(Vector3(150, w.floor_at(150, 0, 0), 0)) and not w.hurts(w.spawn().origin))
+
+func _walk(w: World, p: Vector3, to: Vector3) -> Vector3:
+	for i in 1500:
+		var d := Vector3(to.x - p.x, 0, to.z - p.z)
+		if d.length() < 0.15:
+			break
+		p = w.push(p + d.normalized() * minf(0.1, d.length()), 0.4)
+		p.y = move_toward(p.y, w.floor_at(p.x, p.y, p.z), 0.6)
+	return p
