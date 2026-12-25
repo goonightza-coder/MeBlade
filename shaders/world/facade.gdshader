@@ -2,6 +2,7 @@ shader_type spatial;
 // Every hard surface of the modern city. The windows are drawn here, so a tower is only a few triangles.
 // COLOR.rgb = paint. COLOR.a = kind: 0 plain, 0.2 windows, 0.45 bands, 0.7 glass, 1 light.
 // UV = window cells, UV2 = metres along the wall and height.
+#include "res://shaders/world/toon.gdshaderinc"
 uniform sampler2D noise : repeat_enable, filter_linear_mipmap;
 uniform float night = 0.85;
 uniform float alarm = 0.0;
@@ -17,7 +18,7 @@ void vertex() {
 
 void fragment() {
 	float n = texture(noise, UV2 * 0.021).r;
-	vec3 wall = cc.rgb * (0.72 + 0.55 * n);
+	vec3 wall = cc.rgb * (0.80 + 0.30 * n) * brush(texture(noise, UV2 * 0.047 + cc.rg).r);
 	ALBEDO = wall;
 	ROUGHNESS = 0.86;
 	SPECULAR = 0.35;

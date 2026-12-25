@@ -5,12 +5,12 @@
 
 ## ทุกเฟรม
 - `focus(pos, vel)` ตำแหน่งผู้เล่น (คน รถ และละอองในอากาศตามจุดนี้)
-- `push(pos, r)` ดันออกจากกำแพงและรถ, `floor_at(x, y, z)` พื้นใต้เท้า, `ceiling()` เพดานบิน
+- `push(pos, r)` ดันออกจากกำแพงและรถ, `floor_at(x, y, z)` พื้นใต้เท้า, `ceiling()` เพดานบิน (ถ้าย้ายตัวเองไปที่ไกล ให้เรียก `focus` ก่อนหนึ่งครั้ง)
 - `ray(from, to)` 0..1 สำหรับกล้องและกระสุน, `blocked(x, y, z, r)`, `hurts(pos)` ลาวา
 - `exit_at(pos)` ชื่อแผนที่ที่ประตูตรงนี้พาไป หรือ "" แล้วเรียก `load_map(ชื่อ)` และวางตัวที่ `arrival()`
 
 ## แผนที่
-metro (เมืองหลัก) | ดันเจี้ยน `World.DUNGEONS`: tale, forest, desert, sea, castle | throne
+metro (เมืองหลัก) | ดันเจี้ยน `World.DUNGEONS`: station, tale, forest, ice, desert, sea, castle | throne
 ภายในอาคาร: guild, forge, dojo | vault (ห้องลับ แยกหีบตามดันเจี้ยน) | ชื่อไทยอยู่ใน `World.NAMES`
 
 ## ประตูและเมือง
@@ -21,7 +21,7 @@ metro (เมืองหลัก) | ดันเจี้ยน `World.DUNGEON
 
 ## ดันเจี้ยน
 - `camps(ชั้น)` กลุ่มศัตรู, `boss_pos(ชั้น)` จุดบอส
-- tale, forest, desert, sea: `roots()`, `root_alive(i)`, `break_root(i)`, signal `roots_cleared` แล้วม่านหน้าบอสเปิด
+- station, tale, forest, ice, desert, sea: `roots()`, `root_alive(i)`, `break_root(i)`, signal `roots_cleared` แล้วม่านหน้าบอสเปิด
 - castle: `open_floor(n)` หลังล้มบอสชั้นล่าง (n = 1-5), `spawn_at(n)`, `floor_of(y)`, `floor_count()`, `isles()`
 
 ## ของที่ค้นพบ
@@ -37,6 +37,10 @@ metro (เมืองหลัก) | ดันเจี้ยน `World.DUNGEON
 ## เสียง
 เพลงและเสียงบรรยากาศเปลี่ยนเอง ปรับที่ `w.sound.music_level`, `w.sound.noise_level` (0..1)
 เล่นเพลงบอสที่ไหนก็ได้ด้วย `w.sound.scene("throne")` กลับด้วย `w.sound.scene(w.map_name)`
+
+## แนวภาพ
+แสงเงาแบบอนิเมะอยู่ใน `shaders/world/toon.gdshaderinc` ใช้กับ shader ของตัวละครและศัตรูได้ด้วยบรรทัดเดียว
+`#include "res://shaders/world/toon.gdshaderinc"`
 
 ## ระดับภาพ
 `set_quality(0..2)` เบา กลาง สวย

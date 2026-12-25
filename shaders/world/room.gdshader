@@ -1,6 +1,7 @@
 shader_type spatial;
-// Rooms. COLOR.rgb = paint, COLOR.a = kind: 0 plain, 0.2 polished tiles, 0.4 planks, 0.6 panelled wall, 0.7 bricks, 0.8 screen, 0.9 paper window, 1 light.
+// Rooms. COLOR.rgb = paint, COLOR.a = kind: 0 plain, 0.2 polished tiles, 0.4 planks, 0.5 small wall tiles, 0.6 panelled wall, 0.7 bricks, 0.8 screen, 0.9 paper window, 1 light.
 // UV = 0..1 over the face, UV2 = its size in metres. Corners are darkened here, so few lamps are needed.
+#include "res://shaders/world/toon.gdshaderinc"
 uniform sampler2D noise : repeat_enable, filter_linear_mipmap;
 varying vec4 cc;
 
@@ -47,6 +48,15 @@ void fragment() {
 		vec2 g = abs(fract(q) - 0.5);
 		float gap = max(smoothstep(0.44, 0.48, g.x), smoothstep(0.40, 0.46, g.y));
 		c *= mix(0.65 + 0.6 * h(floor(q)), 0.35, gap) * ao;
+	} else if (cc.a > 0.45 && cc.a < 0.55) {
+		vec2 g = abs(fract(m / vec2(0.40, 0.20)) - 0.5);
+		vec2 i = floor(m / vec2(0.40, 0.20));
+		float far = clamp(fwidth(m.y) * 6.0, 0.0, 1.0);
+		float dirt = smoothstep(0.40, 0.62, texture(noise, vec2(m.x * 0.11, m.y * 0.023)).r + 0.25 * (1.0 - clamp(m.y / 2.5, 0.0, 1.0)));
+		c *= mix(0.84 + 0.24 * h(i), 0.95, far) * (1.0 - 0.55 * (1.0 - far) * max(smoothstep(0.455, 0.475, g.x), smoothstep(0.42, 0.45, g.y)));
+		c = mix(c, vec3(0.05, 0.15, 0.30), step(2.6, m.y) * step(m.y, 3.0)); // the coloured line of the station
+		c *= (1.0 - 0.72 * dirt) * step(0.035, h(i + 7.0)) * ao + 0.02;
+		ROUGHNESS = 0.32 + 0.5 * dirt;
 	} else if (cc.a > 0.5) {
 		c *= m.y < 1.2 ? 0.45 : 1.0;
 		c *= 1.0 - 0.45 * max(ln(fract(m.x / 2.4) - 0.5, 0.008), ln(m.y - 1.2, 0.03));
@@ -65,6 +75,12 @@ void fragment() {
 		SPECULAR = 0.5;
 	} else {
 		c *= ao;
+	}
+	if (cc.a < 0.75) {
+		c *= brush(texture(noise, m * 0.083 + cc.gb).r);
+		if (max(UV2.x, UV2.y) < 14.0 && UV.x >= 0.0 && UV.x <= 1.0) {
+			c = ink(c, min(e.x, e.y), texture(noise, m * 0.31).r);
+		}
 	}
 	ALBEDO = c;
 }

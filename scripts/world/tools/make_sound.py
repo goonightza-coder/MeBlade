@@ -254,6 +254,31 @@ def sea():
             if k: t.play(ep, [(0, c[2:], 2, .35), (2, c[1:3], 1.8, .25)], .45, -.3, at)
     t.seq(choir, '71:3 74:1 76:4 72:3 71:1 69:4 71:3 78:1 76:4 73:2 74:2 71:4', .45, 0, 32)
     return t.done(.12)
+def station():
+    t = Tune(104, 64, .38, 3.2); roots = [33, 33, 36, 31, 33, 33, 29, 32]
+    for i in range(16):
+        r = roots[i % 8]; at = i * 4; m = 4 if r in (36, 31, 29, 32) else 3
+        t.play(sub, [(0, r, 3.8)], .55, 0, at); t.play(pad, [(0, [r + 24, r + 24 + m, r + 31], 3.9, .6)], .4, .15, at)
+        t.play(bass, [(j * .5, r + 12 + [0, 0, 12, 0, 7, 0, 10, 0][j], .3, 1 if j % 3 == 0 else .55) for j in range(8)], .55, -.1, at, .3)
+        t.play(kick, [(0, 0, .3), (1.5, 0, .3, .7), (2.75, 0, .3, .5)], .6, 0, at, .15); t.play(snare, [(1, 0, .2, .5), (3, 0, .2, .7)], .5, .1, at, .6)
+        t.play(hat, [(j * .25, 1, .1, .7 if j % 4 == 2 else .3) for j in range(16)], .35, .35, at, .3)
+        if i >= 4: t.play(short, [(j * .75, r + 36 + [0, m, 7, 12, 7][j], .3, .7) for j in range(5)], .5, -.5, at)
+        if i % 4 == 3: t.play(bell, [(1.5, r + 48, 2, .5), (3.25, r + 43, 1, .35)], .5, .6, at)
+    a = '69:3 72:1 76:4 74:2 72:2 71:4 69:3 72:1 76:2 79:2 77:4 76:2 80:2 '
+    t.seq(choir, a, .55, 0, 32); t.seq(strings, a, .4, -.25, 32)
+    return t.done(.16)
+def ice():
+    t = Tune(72, 64, .5, 4.6); ch = [[38, 57, 62, 65, 69], [34, 58, 62, 65, 69], [41, 57, 60, 65, 72], [36, 55, 60, 64, 67]]
+    for k in range(4):
+        for i, c in enumerate(ch):
+            at = (k * 4 + i) * 4
+            t.play(pad, [(0, c[1:4], 4.2, .7)], .6, 0, at); t.play(sub, [(0, c[0], 3.8)], .5, 0, at)
+            t.play(box, [(j * .5, c[[1, 3, 4, 2, 4, 3, 2, 3][j]] + 24, 1, .35 + .25 * (j == 0)) for j in range(8)], .42, .4 if i % 2 else -.4, at)
+            if k: t.play(taiko, [(0, 36, 1, .7), (2.5, 38, 1, .35)], .5, 0, at, .8)
+            if k > 1: t.play(short, [(j * .5, c[1 + j % 3] + 12, .4, .5) for j in range(8)], .3, .4, at)
+    a = '74:2 77:1 76:1 74:2 70:2 72:3 69:1 67:4 '
+    t.seq(flute, a, .5, .1, 16); t.seq(choir, a, .5, 0, 32); t.seq(strings, a.replace('74', '86').replace('77', '89'), .22, -.2, 48); t.seq(choir, a, .55, 0, 48)
+    return t.done(.14)
 def inside():
     t = Tune(84, 32, .2, 1.2); ch = [[41, 57, 60, 64, 67], [40, 55, 59, 62, 67], [38, 53, 57, 60, 64], [43, 53, 57, 59, 64]]
     for k in range(2):
@@ -325,7 +350,7 @@ def door(t):
 def fix(t):
     for i in range(5): t.play(rim, [(i * .28, 0, .1, 1.2)]); t.play(bell, [(i * .28, 90 + (i % 2) * 2, .1, .25)], .5)
     t.play(box, [(1.5, 79, 1), (1.62, 83, 1), (1.74, 86, 1)])
-MUSIC = {'m_day': lambda: city(True), 'm_night': lambda: city(False), 'm_danger': danger, 'm_tale': tale, 'm_castle': castle, 'm_throne': throne, 'm_forest': forest, 'm_desert': desert, 'm_sea': sea, 'm_inside': inside}
+MUSIC = {'m_day': lambda: city(True), 'm_night': lambda: city(False), 'm_danger': danger, 'm_tale': tale, 'm_castle': castle, 'm_throne': throne, 'm_forest': forest, 'm_desert': desert, 'm_sea': sea, 'm_station': station, 'm_ice': ice, 'm_inside': inside}
 AIR = ['a_city', 'a_night', 'a_wind', 'a_lava', 'a_forest', 'a_sea']
 FX = {'gate_open': (4.2, gate_open), 'gate_close': (2.2, gate_close), 'crash': (1.6, crash), 'seal': (1.7, fall),
       'chest': (1.8, lambda t: (t.play(kick, [(0, 0, .1, .6)]), t.play(box, [(.15 + i * .09, m, 1, .8) for i, m in enumerate([67, 71, 74, 79, 83, 86])]), t.play(pad, [(.2, [67, 74], .8, .8)]))),

@@ -2,6 +2,7 @@ shader_type spatial;
 // People of the city. The legs and arms swing here, so a whole crowd is one draw.
 // UV.x = which colour: 0 as painted, 1 coat, 2 trousers, 3 hair. UV.y = limb: 0 body, 1 2 legs, 3 4 arms.
 // INSTANCE_CUSTOM.rgb = coat, .a = 0 stands, 1 walks, 2 runs + a part of its own (0..0.99) for step and looks.
+#include "res://shaders/world/toon.gdshaderinc"
 varying vec3 cc;
 
 float h(float x) { return fract(sin(x * 91.17) * 4375.85); }

@@ -2,6 +2,7 @@ shader_type spatial;
 // Every hard surface of the fairy-tale city. Beams, windows, doors and tiles are drawn, not modelled.
 // COLOR.rgb = paint. COLOR.a = kind: 0 stone, 0.2 upper wall, 0.3 bare wall, 0.4 wall with a door, 0.55 roof, 0.7 wood, 1 light.
 // UV = 0..1 over the face, UV2 = its size in metres.
+#include "res://shaders/world/toon.gdshaderinc"
 uniform sampler2D stone : source_color, repeat_enable, filter_linear_mipmap;
 uniform sampler2D noise : repeat_enable, filter_linear_mipmap;
 uniform float bright = 1.0;
@@ -75,6 +76,12 @@ void fragment() {
 		vec2 q = wp.xz + wp.y * 0.6;
 		float s = 1.0 - smoothstep(0.0, 0.055, abs(texture(noise, q * 0.055 + vec2(TIME * 0.011, TIME * 0.007)).r - texture(noise, q * 0.071 - vec2(TIME * 0.009, -TIME * 0.012)).r));
 		c *= 1.0 + s * 1.3 * caustic;
+	}
+	if (cc.a < 0.9) {
+		c *= brush(texture(noise, m * 0.071 + cc.gb).r);
+		if (UV.x >= 0.0 && UV.x <= 1.0) {
+			c = ink(c, min(e.x, e.y), texture(noise, m * 0.31).r);
+		}
 	}
 	ALBEDO = c * bright;
 }

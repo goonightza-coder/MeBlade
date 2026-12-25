@@ -3,7 +3,7 @@ extends Node3D
 const DIR := "res://assets/world/sound/"
 ## map -> [tune, air]
 const OF := {"metro": ["m_day", "a_city"], "night": ["m_night", "a_night"], "danger": ["m_danger", "a_city"], "tale": ["m_tale", "a_wind"], "castle": ["m_castle", "a_lava"],
-	"throne": ["m_throne", "a_lava"], "forest": ["m_forest", "a_forest"], "desert": ["m_desert", "a_wind"], "sea": ["m_sea", "a_sea"],
+	"throne": ["m_throne", "a_lava"], "forest": ["m_forest", "a_forest"], "desert": ["m_desert", "a_wind"], "sea": ["m_sea", "a_sea"], "station": ["m_station", "a_night"], "ice": ["m_ice", "a_wind"],
 	"guild": ["m_inside", ""], "forge": ["m_inside", ""], "dojo": ["m_inside", ""], "vault": ["m_sea", ""]}
 const FADE := 1.8
 var music: Array = [AudioStreamPlayer.new(), AudioStreamPlayer.new()]

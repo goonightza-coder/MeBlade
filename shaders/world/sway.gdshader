@@ -2,6 +2,7 @@ shader_type spatial;
 render_mode cull_disabled;
 // Ferns, seaweed, corals, palms and crowns. COLOR.rgb = paint, COLOR.a = how strongly it glows; UV.y = how loosely it hangs.
 // INSTANCE_CUSTOM.rgb = tint of this one.
+#include "res://shaders/world/toon.gdshaderinc"
 uniform float wind = 0.12;
 uniform float slow = 1.4;
 uniform float through = 0.35; // light that shines through leaves

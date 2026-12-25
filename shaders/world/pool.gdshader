@@ -1,5 +1,6 @@
 shader_type spatial;
 // Still water with a soft edge.
+#include "res://shaders/world/toon.gdshaderinc"
 uniform sampler2D noise : repeat_enable, filter_linear_mipmap;
 varying vec2 q;
 

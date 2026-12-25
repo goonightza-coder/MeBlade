@@ -1,5 +1,6 @@
 shader_type spatial;
 // Roads, crossings, pavements and the round square, all painted from the place on the ground.
+#include "res://shaders/world/toon.gdshaderinc"
 uniform sampler2D stone : source_color, repeat_enable, filter_linear_mipmap;
 uniform sampler2D noise : repeat_enable, filter_linear_mipmap;
 varying vec2 q;
@@ -35,6 +36,6 @@ void fragment() {
 		c = mix(c, dark, max(ln(r, 27.0, 0.14), max(ln(r, 26.4, 0.06), max(ln(r, 18.0, 0.12), ln(r, 9.0, 0.10)))));
 		c = mix(c, dark, step(r, 26.4) * step(18.0, r) * step(0.965, fract(atan(q.x, q.y) / TAU * 24.0)));
 	}
-	ALBEDO = c;
+	ALBEDO = c * brush(texture(noise, q * 0.043).r);
 	ROUGHNESS = mix(0.8, 0.34 + 0.4 * n, road * (1.0 - square));
 }

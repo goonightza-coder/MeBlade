@@ -64,6 +64,7 @@ func _ready() -> void:
 	for i in 60000:
 		if i % 120 == 0:
 			v = Vector3(r.randf_range(-1, 1), r.randf_range(-0.35, 0.35), r.randf_range(-1, 1)).normalized() * 24.0
+		w.focus(p, v)
 		var q := p + v / 60.0
 		var f := w.floor_at(q.x, p.y, q.z)
 		q.y = clampf(q.y, f, w.ceiling())
@@ -75,7 +76,7 @@ func _ready() -> void:
 		if f > 10.0 and p.y - f < 0.05:
 			roofs += 1
 	check("never inside a wall in flight (%d), squeezed in a gap now and then (%d)" % [deep, inside], deep == 0 and inside < 600)
-	if not n in ["throne", "guild", "forge", "dojo", "vault"]:
+	if not n in ["throne", "guild", "forge", "dojo", "vault", "station"]:
 		check("lands on roofs now and then (%d)" % roofs, roofs > 0)
 	if n == "metro":
 		check("the top of the hunters' tower carries a person", is_equal_approx(w.floor_at(7, 130, -52), 124.0) and is_equal_approx(w.floor_at(23, 100, 23), 0.0))
@@ -96,7 +97,7 @@ func _ready() -> void:
 	_finds(w)
 	if n == "metro":
 		await _city(w)
-	if n in ["forest", "desert", "sea"]:
+	if n in ["forest", "desert", "sea", "station", "ice"]:
 		await _seals(w)
 	if n == "tale":
 		var boss := w.boss_pos()

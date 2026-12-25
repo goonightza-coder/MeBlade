@@ -4,7 +4,7 @@ extends "res://scripts/world/map_stone.gd"
 signal roots_cleared
 const CELL := 4.0
 const HALF := 40 # cells to each side
-const GATE_SCALE := 0.34
+var GATE_SCALE := 0.34
 const GATE_CALM := true
 var roots_at: Array = [] # places of the seals
 var paths: Array = [] # [from, to, half width]

@@ -1,5 +1,6 @@
 shader_type spatial;
 // Grass, cobbled streets, the ring canal and the cliff under the city, painted from the place.
+#include "res://shaders/world/toon.gdshaderinc"
 uniform sampler2D stone : source_color, repeat_enable, filter_linear_mipmap;
 uniform sampler2D noise : repeat_enable, filter_linear_mipmap;
 uniform vec3 squares[4]; // x, z, radius

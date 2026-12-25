@@ -15,10 +15,11 @@ const Inside = preload("res://scripts/world/map_inside.gd")
 const MAPS := {"metro": preload("res://scripts/world/map_metro.gd"), "tale": preload("res://scripts/world/map_tale.gd"),
 	"castle": preload("res://scripts/world/map_castle.gd"), "throne": preload("res://scripts/world/map_throne.gd"),
 	"forest": preload("res://scripts/world/map_forest.gd"), "desert": preload("res://scripts/world/map_desert.gd"), "sea": preload("res://scripts/world/map_sea.gd"),
+	"station": preload("res://scripts/world/map_station.gd"), "ice": preload("res://scripts/world/map_ice.gd"),
 	"guild": Inside, "forge": Inside, "dojo": Inside, "vault": Inside}
-const NAMES := {"metro": "เมืองหลัก", "tale": "เมืองในเทพนิยาย", "castle": "ปราสาทจอมมาร", "throne": "ห้องบัลลังก์", "forest": "ป่ายักษ์", "desert": "วิหารทะเลทราย", "sea": "นครใต้ทะเล",
+const NAMES := {"metro": "เมืองหลัก", "tale": "เมืองในเทพนิยาย", "castle": "ปราสาทจอมมาร", "throne": "ห้องบัลลังก์", "forest": "ป่ายักษ์", "desert": "วิหารทะเลทราย", "sea": "นครใต้ทะเล", "station": "สถานีใต้ดินร้าง", "ice": "ดินแดนน้ำแข็ง",
 	"guild": "ศูนย์ฮันเตอร์", "forge": "ร้านตีบวก", "dojo": "โรงฝึกดาบ", "vault": "ห้องสมบัติลับ"}
-const DUNGEONS := ["tale", "forest", "desert", "sea", "castle"] # where the gate of the city can lead, from easy to hard
+const DUNGEONS := ["station", "tale", "forest", "ice", "desert", "sea", "castle"] # where the gate of the city can lead, from easy to hard
 ## light of the day and of an open gate: sun, its strength, shade colour, its strength, haze, its thickness
 const LIGHT := {"metro": [[Color(1.0, 0.70, 0.48), 1.35, Color(0.36, 0.46, 0.74), 0.75, Color(0.30, 0.20, 0.24), 0.0017], [Color(0.75, 0.60, 0.85), 0.8, Color(0.40, 0.32, 0.50), 0.8, Color(0.20, 0.06, 0.07), 0.0017]],
 	"tale": [[Color(1.0, 0.72, 0.62), 1.7, Color(0.60, 0.48, 0.84), 0.72, Color(0.42, 0.22, 0.40), 0.0011], [Color(1.0, 0.72, 0.62), 1.7, Color(0.60, 0.48, 0.84), 0.72, Color(0.42, 0.22, 0.40), 0.0011]],
@@ -27,6 +28,8 @@ const LIGHT := {"metro": [[Color(1.0, 0.70, 0.48), 1.35, Color(0.36, 0.46, 0.74)
 	"forest": [[Color(0.86, 0.95, 0.72), 1.5, Color(0.34, 0.56, 0.56), 0.80, Color(0.10, 0.23, 0.22), 0.0065], []],
 	"desert": [[Color(1.0, 0.84, 0.60), 2.1, Color(0.66, 0.60, 0.66), 0.80, Color(0.76, 0.52, 0.34), 0.0026], []],
 	"sea": [[Color(0.55, 0.88, 1.0), 1.25, Color(0.16, 0.42, 0.58), 0.95, Color(0.015, 0.125, 0.20), 0.0135], []],
+	"station": [[Color(0.60, 0.72, 1.0), 0.0, Color(0.27, 0.31, 0.50), 0.92, Color(0.030, 0.040, 0.105), 0.009], []],
+	"ice": [[Color(0.62, 0.78, 1.0), 1.15, Color(0.22, 0.34, 0.66), 0.95, Color(0.045, 0.105, 0.235), 0.0060], []],
 	"guild": [[Color(0.80, 0.90, 1.0), 0.5, Color(0.62, 0.70, 0.86), 0.62, Color(0.05, 0.07, 0.10), 0.0], []],
 	"forge": [[Color(1.0, 0.75, 0.5), 0.35, Color(0.62, 0.52, 0.48), 0.52, Color(0.10, 0.05, 0.03), 0.004], []],
 	"dojo": [[Color(1.0, 0.86, 0.66), 0.9, Color(0.72, 0.66, 0.60), 0.66, Color(0.10, 0.08, 0.06), 0.0], []],
@@ -38,6 +41,8 @@ const SKY := {"metro": [Vector3(0.85, 0.36, 0.16), Vector3(0.20, 0.17, 0.36), Ve
 	"throne": [Vector3(0.03, 0.008, 0.02), Vector3(0.03, 0.008, 0.02), Vector3(0.02, 0.006, 0.015), Vector3.ZERO, Vector3.ZERO, Vector3.ZERO],
 	"forest": [Vector3(0.22, 0.40, 0.36), Vector3(0.12, 0.28, 0.30), Vector3(0.03, 0.10, 0.15), Vector3(0.42, 0.60, 0.50), Vector3(0.08, 0.17, 0.19), Vector3(0.75, 0.85, 0.45)],
 	"desert": [Vector3(0.98, 0.66, 0.40), Vector3(0.52, 0.50, 0.56), Vector3(0.12, 0.25, 0.48), Vector3(1.0, 0.80, 0.60), Vector3(0.58, 0.46, 0.46), Vector3(1.2, 0.75, 0.35)],
+	"station": [Vector3(0.10, 0.13, 0.30), Vector3(0.05, 0.07, 0.20), Vector3(0.015, 0.02, 0.07), Vector3(0.16, 0.20, 0.42), Vector3(0.03, 0.04, 0.10), Vector3.ZERO],
+	"ice": [Vector3(0.10, 0.22, 0.42), Vector3(0.045, 0.085, 0.24), Vector3(0.008, 0.014, 0.060), Vector3(0.12, 0.20, 0.38), Vector3(0.025, 0.045, 0.12), Vector3.ZERO],
 	"sea": [Vector3(0.012, 0.11, 0.18), Vector3(0.015, 0.17, 0.27), Vector3(0.05, 0.42, 0.56), Vector3(0.03, 0.22, 0.32), Vector3(0.01, 0.12, 0.20), Vector3.ZERO]}
 ## The day of the home city: hour, light, sky, lit windows, stars, moon.
 const DAY := [
@@ -84,14 +89,20 @@ func _ready() -> void:
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.tonemap_mode = Environment.TONE_MAPPER_ACES
 	env.tonemap_white = 5.0
-	env.glow_intensity = 0.6
+	env.glow_intensity = 0.85
 	env.glow_bloom = 0.02
 	env.glow_hdr_threshold = 1.15
 	env.fog_enabled = true
 	env.fog_sky_affect = 0.0
 	env.adjustment_enabled = true
-	env.adjustment_contrast = 1.06
-	env.adjustment_saturation = 1.12
+	env.adjustment_contrast = 1.12
+	env.adjustment_saturation = 1.16
+	var g := Gradient.new() # shade leans to blue and violet, light stays clean
+	g.offsets = PackedFloat32Array([0.0, 0.12, 0.35, 0.70, 1.0])
+	g.colors = PackedColorArray([Color(0.004, 0.004, 0.016), Color(0.090, 0.098, 0.165), Color(0.325, 0.335, 0.395), Color(0.705, 0.700, 0.715), Color(1, 1, 1)])
+	var gt := GradientTexture1D.new()
+	gt.gradient = g
+	env.adjustment_color_correction = gt
 	var we := WorldEnvironment.new()
 	we.environment = env
 	add_child(we)
@@ -100,7 +111,7 @@ func _ready() -> void:
 	sun.look_at_from_position(Vector3(-0.85, 0.75, 0.42), Vector3.ZERO)
 	fill.light_cull_mask = 2
 	fill.light_color = Color(0.72, 0.80, 1.0)
-	fill.light_energy = 1.5
+	fill.light_energy = 2.3
 	fill.shadow_enabled = false
 	add_child(fill)
 	gate = Gate.new()
@@ -179,9 +190,9 @@ func _mood(k: float) -> void:
 	if b.is_empty():
 		b = a
 	sun.light_color = a[0].lerp(b[0], k)
-	sun.light_energy = lerpf(a[1], b[1], k)
+	sun.light_energy = lerpf(a[1], b[1], k) * 1.12
 	env.ambient_light_color = a[2].lerp(b[2], k)
-	env.ambient_light_energy = lerpf(a[3], b[3], k)
+	env.ambient_light_energy = lerpf(a[3], b[3], k) * (1.15 if map_name == "metro" else 0.80) # deep shade, crisp light
 	env.fog_light_color = a[4].lerp(b[4], k)
 	env.fog_density = lerpf(a[5], b[5], k)
 	sky.set_shader_parameter("wound", 0.0 if map.GATE_CALM else k)
@@ -290,6 +301,7 @@ func spawn() -> Transform3D:
 func arrival() -> Transform3D:
 	for e in exits():
 		if e.to == came_from and e.has("out"):
+			map.focus(e.out.origin, Vector3.ZERO) # the ceiling there may differ
 			return e.out
 	return spawn()
 
@@ -405,6 +417,7 @@ func light_warp(i: int) -> bool:
 ## The place beside stone i. Only stones that have been lit can be used.
 func warp_to(i: int) -> Transform3D:
 	sound.play("warp", finds.warps[i].pos)
+	map.focus(finds.out_of(i).origin, Vector3.ZERO)
 	return finds.out_of(i)
 
 ## Everything found so far, for the save file. Call load_found before load_map.

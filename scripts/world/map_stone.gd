@@ -70,7 +70,7 @@ func _turn(m: Array, p: Vector3, prof: Array, seg: int, col: Color, kind := STON
 			var v := Vector3(sin(b), 0, cos(b))
 			var y0 := Vector3(0, prof[i].y, 0)
 			var y1 := Vector3(0, prof[i + 1].y, 0)
-			_quad(m, p + u * prof[i].x + y0, p + u * prof[i + 1].x + y1, p + v * prof[i + 1].x + y1, p + v * prof[i].x + y0, col, kind, j * TAU * maxf(prof[i].x, prof[i + 1].x) / seg)
+			_quad(m, p + u * prof[i].x + y0, p + u * prof[i + 1].x + y1, p + v * prof[i + 1].x + y1, p + v * prof[i].x + y0, col, kind, (j + 1) * TAU * maxf(prof[i].x, prof[i + 1].x) / seg)
 
 func _spin(p: Vector3, a: float) -> Transform3D:
 	return Transform3D(Basis(Vector3.UP, a), p)
@@ -139,6 +139,33 @@ func _stem(pts: Array, r: float, parent: Node3D = self) -> MeshInstance3D:
 	mi.mesh = st.commit()
 	parent.add_child(mi)
 	return mi
+
+## A tuft of crystals, about two metres high.
+static func _crystal_mesh(n := 6, side := 5) -> Mesh:
+	var st := _start()
+	for i in n:
+		var a := i * 2.4
+		var lean := 0.0 if i == 0 else 0.32 + 0.12 * (i % 3)
+		var h := 2.1 if i == 0 else 1.5 - 0.13 * i
+		var r := h * 0.15
+		var axis := Vector3(sin(a) * lean, 1.0, cos(a) * lean).normalized()
+		var x := axis.cross(Vector3(0.2, 0.1, 0.97)).normalized()
+		var z := x.cross(axis)
+		var o := Vector3(sin(a), 0, cos(a)) * (0.0 if i == 0 else 0.22)
+		for j in side:
+			var u := x * cos(j * TAU / side) + z * sin(j * TAU / side)
+			var v := x * cos((j + 1) * TAU / side) + z * sin((j + 1) * TAU / side)
+			var top := o + axis * h
+			var k := h * 0.72
+			for t in [[o + u * r * 0.75, o + axis * k + u * r, o + axis * k + v * r, 0.0, k / h, k / h], [o + u * r * 0.75, o + axis * k + v * r, o + v * r * 0.75, 0.0, k / h, 0.0], [o + axis * k + u * r, top, o + axis * k + v * r, k / h, 1.0, k / h]]:
+				var nn: Vector3 = (t[2] - t[0]).cross(t[1] - t[0]).normalized()
+				if nn.dot(u + v) < 0.0:
+					nn = -nn
+				for q in 3:
+					st.set_uv(Vector2(0, t[3 + q]))
+					st.set_normal(nn)
+					st.add_vertex(t[q])
+	return _end(st)
 
 static func _torch_mesh() -> Mesh:
 	var st := _start()

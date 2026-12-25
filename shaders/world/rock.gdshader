@@ -1,6 +1,7 @@
 shader_type spatial;
 // The mountain under the castle. UV = metres along the cliff and height, or the place on a flat floor.
 // COLOR = tint of this floor of the castle.
+#include "res://shaders/world/toon.gdshaderinc"
 uniform sampler2D stone : source_color, repeat_enable, filter_linear_mipmap;
 uniform sampler2D noise : repeat_enable, filter_linear_mipmap;
 varying vec3 cc;
@@ -25,7 +26,8 @@ void fragment() {
 		float r3 = texture(noise, UV * vec2(0.50, 0.28)).r;
 		float crack = smoothstep(0.0, 0.06, abs(r2 - 0.5));
 		float t = (0.14 + r1 * r2) * (0.55 + 0.9 * r3) * mix(0.55, 1.0, crack);
-		c = t * mix(vec3(0.30, 0.27, 0.36), cc, 0.50) * 1.12;
+		t *= brush(texture(noise, UV * vec2(0.05, 0.021)).r);
+		c = t * mix(vec3(0.30, 0.27, 0.36), cc, 0.50) * 0.92;
 		EMISSION = t * (vec3(1.0, 0.20, 0.03) * exp(-max(hi + 4.0, 0.0) * 0.075) + cc * 0.075);
 	}
 	ALBEDO = c;
