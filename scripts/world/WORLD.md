@@ -2,6 +2,7 @@
 
 สร้างครั้งเดียว `var w := World.new(); add_child(w)` แล้ว `w.load_map("metro")` รอ `map_ready`
 ตัวละครและศัตรูทุกตัวตั้ง `layers = 3` เพื่อรับไฟส่องตัวละคร
+กล้องต้องมองไกล `far = 1100` ไม่อย่างนั้นเมืองไกล ภูเขา และแสงเหนือจะหาย
 
 ## ทุกเฟรม
 - `focus(pos, vel)` ตำแหน่งผู้เล่น (คน รถ และละอองในอากาศตามจุดนี้)
@@ -14,6 +15,7 @@ metro (เมืองหลัก) | ดันเจี้ยน `World.DUNGEON
 ภายในอาคาร: guild, forge, dojo | vault (ห้องลับ แยกหีบตามดันเจี้ยน) | ชื่อไทยอยู่ใน `World.NAMES`
 
 ## ประตูและเมือง
+- ประตูกลับในดันเจี้ยนเปิดเองเมื่อโหลดเสร็จ ไม่ต้องเรียก `set_gate`
 - `set_gate(true, "forest")` เปิด/ปิด, `gate_pos()` จุดที่มอนสเตอร์ออก, `targets()` จุดที่มอนสเตอร์บุก
 - คนหนีและรถหายเองเมื่อประตูเปิด กลับมาเองเมื่อปิด
 - `strike(pos, size)` ตอนมอนสเตอร์ทุบเมือง, `damage()` จุดที่ยังพัง, `mend()` หรือ `mend(i)` ซ่อม
@@ -25,7 +27,7 @@ metro (เมืองหลัก) | ดันเจี้ยน `World.DUNGEON
 - castle: `open_floor(n)` หลังล้มบอสชั้นล่าง (n = 1-5), `spawn_at(n)`, `floor_of(y)`, `floor_count()`, `isles()`
 
 ## ของที่ค้นพบ
-- `near_chest(pos)` -> i หรือ -1, `open_chest(i)` -> 0 ไม้ 1 เงิน 2 ทอง (-1 = เปิดแล้ว), signal `chest_opened`
+- `near_chest(pos)` -> i หรือ -1, `open_chest(i)` -> 0 ไม้ 1 เงิน 2 ทอง (-1 = เปิดแล้ว), signal `chest_opened(map_name, i, kind)`
 - `near_warp(pos)`, `light_warp(i)`, `warps()[i].on`, `warp_to(i)` -> Transform3D
 - บันทึกเกม: `found()` เก็บลงเซฟ, `load_found(d)` ก่อน `load_map`
 - `spots()` ในอาคาร: [{pos, name}] เช่น "ตีบวกอาวุธ", "รับภารกิจ", "เรียนท่าดาบ"

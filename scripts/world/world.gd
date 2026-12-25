@@ -111,7 +111,7 @@ func _ready() -> void:
 	sun.look_at_from_position(Vector3(-0.85, 0.75, 0.42), Vector3.ZERO)
 	fill.light_cull_mask = 2
 	fill.light_color = Color(0.72, 0.80, 1.0)
-	fill.light_energy = 2.3
+	fill.light_energy = 1.6
 	fill.shadow_enabled = false
 	add_child(fill)
 	gate = Gate.new()
@@ -158,6 +158,8 @@ func load_map(n: String) -> void:
 	map.daylight(_night)
 	set_quality(level)
 	ready_now = true
+	if DUNGEONS.has(n) or n == "throne": # the way back always stands open
+		set_gate(true, "castle" if n == "throne" else "metro")
 	chart.draw(self)
 	map_ready.emit(n)
 
