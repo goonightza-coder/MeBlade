@@ -15,7 +15,7 @@ static func metal(col: Color, rough := 1.0, met := 1.0, uv := 2.2) -> StandardMa
 	m.normal_scale = 0.55
 	m.uv1_scale = Vector3.ONE * uv
 	m.cull_mode = BaseMaterial3D.CULL_DISABLED
-	return m
+	return _near(m)
 
 static func cloth(col: Color) -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
@@ -25,7 +25,7 @@ static func cloth(col: Color) -> StandardMaterial3D:
 	m.normal_texture = load("res://assets/tex/cloth_n.png")
 	m.uv1_scale = Vector3.ONE * 5.0
 	m.cull_mode = BaseMaterial3D.CULL_DISABLED
-	return m
+	return _near(m)
 
 static func glow(col: Color, e: float) -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
@@ -33,6 +33,13 @@ static func glow(col: Color, e: float) -> StandardMaterial3D:
 	m.emission_enabled = true
 	m.emission = col
 	m.emission_energy_multiplier = e
+	return _near(m)
+
+## Whoever stands right in front of the camera thins out, so the fight stays in view.
+static func _near(m: StandardMaterial3D) -> StandardMaterial3D:
+	m.distance_fade_mode = BaseMaterial3D.DISTANCE_FADE_PIXEL_DITHER
+	m.distance_fade_min_distance = 2.0
+	m.distance_fade_max_distance = 3.6
 	return m
 
 static func flag(parent: Node3D, xf: Transform3D, w0: float, w1: float, h: float, col: Color, trim: Color, amp: float, ragged := 0.0) -> MeshInstance3D:
@@ -50,6 +57,7 @@ static func flag(parent: Node3D, xf: Transform3D, w0: float, w1: float, h: float
 	mi.material_override = m
 	mi.transform = xf
 	mi.custom_aabb = AABB(Vector3(-2, -h - 1, -2), Vector3(4, h + 2, 4))
+	mi.set_meta("spec", [xf, w0, w1, h, col, trim, amp, ragged])
 	parent.add_child(mi)
 	return mi
 

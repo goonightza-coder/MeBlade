@@ -53,9 +53,15 @@ jobs:
         run: |
           set -euo pipefail
           ~/godot/godot --headless --script res://tools/sim.gd 2>&1 | tee sim.log
-          for m in fresh lose stage=3; do timeout 400 ~/godot/godot --headless --fixed-fps 30 res://tools/play.tscn -- --$m 2>&1 | tee play-$m.log; done
-          ! grep -E "SCRIPT ERROR|: false|GLYPH FAILED|NO BUTTON" sim.log play-*.log
-          grep -q "END mode=4" play-fresh.log && grep -q "END mode=5" play-lose.log && grep -qE "END mode=[45]" play-stage=3.log
+          play() { n=$1; shift; timeout 400 ~/godot/godot --headless --fixed-fps 30 res://tools/play.tscn -- "$@" 2>&1 | tee play-$n.log; }
+          play fresh --fresh
+          play lose --lose --crowd=1
+          play swift --cls=swift --mates=tank --crowd=3
+          play great --cls=great --stage=3 --crowd=1
+          play party --cls=mage --mates=tank,swift,great --crowd=5 --swap
+          ! grep -E "SCRIPT ERROR|: false|GLYPH FAILED|NO BUTTON|TEAM WRONG" sim.log play-*.log
+          grep -q "END mode=4" play-fresh.log && grep -q "END mode=5" play-lose.log && grep -q "END mode=4" play-party.log
+          for n in swift great; do grep -qE "END mode=[45]" play-$n.log; done
       - name: Signing key
         env:
           KS: ${{ secrets.KEYSTORE_BASE64 }}

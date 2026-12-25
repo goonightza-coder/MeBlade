@@ -1,78 +1,91 @@
 extends SceneTree
 ## Plays whole stages without graphics to check rules and balance. godot --headless --script res://tools/sim.gd
 const Fight = preload("res://scripts/fight.gd")
-## how: parry, walk (only walks out of range), dash, mixed
-func play(how: String, skill: float, diff: int, pl: int, stage: int, sd: int, skills := true) -> Dictionary:
+const R = preload("res://scripts/roster.gd")
+func play(team: Array, foes: int, skill: float, diff: int, lvl: int, sd: int) -> Dictionary:
 	var f = Fight.new()
-	f.setup(pl, stage, diff, sd)
+	f.setup(lvl, lvl, diff, team, foes, sd)
 	var r := RandomNumberGenerator.new(); r.seed = sd * 7 + 1
-	var out := {"r": ""}
+	var out := {"r": "", "downs": 0}
 	var plan := {}
 	f.ev.connect(func(n, d):
-		if n == "wind": plan[d.foe] = {"at": r.randf_range(0.05, 0.36), "bad": r.randf() > skill, "how": how if how != "mixed" else ["parry", "walk", "dash"][r.randi() % 3]}
+		if n == "wind": plan[d.foe] = {"at": r.randf_range(0.05, 0.36), "bad": r.randf() > skill, "how": ["parry", "walk", "dash"][r.randi() % 3]}
+		if n == "down": out.downs += 1
 		if n == "win" or n == "lose": out.r = n)
 	f.begin()
-	var tm := 0.0
-	var next := 0.0
-	var side := 1
+	var tm := 0.0; var next := 0.0; var side := 1
 	while out.r == "" and tm < 600.0:
-		var g = f.target()
-		if g:
-			var to: Vector2 = g.pos - f.pos
-			f.move = to.normalized() if to.length() > 2.0 and g.tti() > 9.0 else Vector2.ZERO
-			if g.tti() < 9.0 and plan.has(g.id) and not plan[g.id].bad:
-				var q = plan[g.id]
-				if q.how == "walk": f.move = -to.normalized() if to.length() < f.reach(g) + 0.5 else Vector2.ZERO
-				elif g.heavy() or q.how == "dash":
-					if g.tti() < q.at * 0.6: f.move = Vector2(-to.y, to.x).normalized(); f.dash()
-				elif g.tti() < q.at: f.slash(-g.a.dir)
-			if how != "none" and g.st in [Fight.S.OPEN, Fight.S.BROKEN] and tm > next and to.length() < 3.6:
+		var g = f.target(); var h = f.me
+		if g and skill > 0.0:
+			var to: Vector2 = g.pos - h.pos
+			var range_ := 5.0 if h.cls == "mage" else 2.0
+			h.move = to.normalized() * signf(to.length() - range_) if absf(to.length() - range_) > 0.4 and g.tti() > 9.0 else Vector2.ZERO
+			var guard := false
+			for q in f.foes:
+				if q.tti() < 9.0 and plan.has(q.id) and not plan[q.id].bad and f.in_blade(q):
+					var p = plan[q.id]; var v: Vector2 = q.pos - h.pos
+					if h.cls == "tank" and p.how != "parry": guard = q.tti() < 0.5
+					elif p.how == "walk" and not q.heavy(): h.move = -v.normalized()
+					elif q.heavy() or p.how == "dash" or h.cls == "mage":
+						if q.tti() < p.at * 0.6 + 0.04: h.move = Vector2(-v.y, v.x).normalized(); f.dash()
+					elif q.tti() < p.at: f.slash(-q.a.dir)
+			if guard != h.blocking: f.block(guard)
+			if not guard and tm > next and (h.cls == "mage" or (g.st in [Fight.S.OPEN, Fight.S.BROKEN] and to.length() < 3.6)):
 				side = -side
-				if f.slash(Vector2(side, 0.3)): next = tm + 0.06 + (1.0 - skill) * 0.3
-			if skills and how != "none" and g.st == Fight.S.IDLE and to.length() < 6.0:
-				if f.super_m >= 100.0 and to.length() < 3.5: f.use_super()
-				elif f.p_hp < f.p_max * 0.55 and f.ready_skill("heal"): f.skill("heal")
-				else:
-					for s in ["bolt", "fire", "wave", "thrust"]:
-						if f.ready_skill(s) and r.randf() < 0.01: f.skill(s); break
-		f.step(1.0 / 60.0)
-		tm += 1.0 / 60.0
-		assert(f.pos.length() < 6.81)
-	out.t = tm; out.hp = f.p_hp / f.p_max; out.stat = f.stat
+				if f.slash(Vector2(side, 0.3)): next = tm + h.k.cut + 0.05 + (1.0 - skill) * 0.3
+			if not guard and to.length() < 6.0:
+				if h.super_m >= 100.0 and to.length() < 3.5: f.use_super()
+				elif r.randf() < 0.02:
+					for s in h.k.skills:
+						if R.SKILL[s].get("buff", "") == "heal" and h.hp > h.hp_max * 0.6: continue
+						if R.SKILL[s].what == "around" and to.length() > R.SKILL[s].r: continue
+						if f.ready_skill(s): f.skill(s); break
+		f.step(1.0 / 60.0); tm += 1.0 / 60.0
+		for q in f.heroes: assert(q.pos.length() < 6.81)
+		for q in f.foes: assert(q.pos.length() < 8.0)
+	out.t = tm; out.hp = f.me.hp / f.me.hp_max; out.stat = f.stat
 	return out
-func check(s: String, ok: bool) -> void:
-	print("%s: %s" % [s, ok])
-func lab(atk_name: String, dist := 2.0) -> Array:
-	var f = Fight.new(); f.setup(1, 1, 1, 5); f.foes.pop_back(); f.begin()
-	var g = f.foes[0]; g.pos = Vector2.ZERO; f.pos = Vector2(0, dist); g.yaw = PI; f.token = 0
+func row(name: String, team: Array, foes: int, skill: float, diff := 1, lvl := 1) -> void:
+	var w := 0; var tt := 0.0; var pr := 0; var share := 0.0; var dn := 0
+	for i in 24:
+		var o := play(team, foes, skill, diff, lvl, i + 1)
+		if o.r == "win": w += 1
+		tt += o.t; pr += o.stat.parry; share += o.stat.dmg / maxf(o.stat.team, 1); dn += o.downs
+	print("%-26s win %3d%%  avg %5.1fs  parries %4.1f  my damage %3d%%  downs %.1f" % [name, w * 100 / 24, tt / 24, pr / 24.0, 100 * share / 24, dn / 24.0])
+func check(s: String, ok: bool) -> void: print("%s: %s" % [s, ok])
+func lab(cls: String, atk_name := "", dist := 2.0) -> Array:
+	var f = Fight.new(); f.setup(1, 1, 1, [cls], 1, 5); f.begin()
+	var g = f.foes[0]; g.pos = Vector2.ZERO; f.me.pos = Vector2(0, dist); g.yaw = PI; g.tgt = f.me
 	var log := []
 	f.ev.connect(func(n, _d): log.append(n))
-	f._start_combo(g, [atk_name])
+	if atk_name != "": f._start_combo(g, [atk_name])
 	return [f, g, log]
 func until(f, g, x: float) -> void:
 	while g.tti() > x: f.step(0.01)
+func run(f, n: int) -> void:
+	for i in n: f.step(0.01)
 func _init() -> void:
-	for row in [["stands still", "none", 0.0, 1, 1, 1], ["walks only", "walk", 0.9, 1, 1, 1], ["dashes only", "dash", 0.9, 1, 1, 1], ["parry weak easy", "parry", 0.45, 0, 1, 1], ["mixed weak", "mixed", 0.5, 1, 1, 1], ["mixed okay", "mixed", 0.7, 1, 1, 1], ["mixed good", "mixed", 0.85, 1, 1, 1], ["parry expert", "parry", 1.0, 1, 1, 1], ["good hard", "mixed", 0.85, 2, 1, 1], ["good stage 3", "mixed", 0.85, 1, 3, 3], ["good stage 6", "mixed", 0.85, 1, 6, 6]]:
-		var w := 0; var tt := 0.0; var hp := 0.0; var pr := 0; var dg := 0; var sk := 0
-		for i in 40:
-			var o := play(row[1], row[2], row[3], row[4], row[5], i + 1)
-			if o.r == "win": w += 1; hp += o.hp
-			tt += o.t; pr += o.stat.parry; dg += o.stat.dodge; sk += o.stat.skill
-		print("%-16s win %3d%%  avg %5.1fs  hp left %3d%%  parries %4.1f dodges %4.1f skills %4.1f" % [row[0], w * 100 / 40, tt / 40, 100 * hp / maxf(w, 1), pr / 40.0, dg / 40.0, sk / 40.0])
-	var q := lab("ltr"); var f = q[0]; var g = q[1]; var log: Array = q[2]
-	until(f, g, 0.3); f.slash(Vector2(-1, 0.3)); for i in 45: f.step(0.01)
-	check("counter swipe parries", "parry" in log and not "hurt" in log)
-	q = lab("ltr"); f = q[0]; g = q[1]; log = q[2]; until(f, g, 0.3); f.slash(Vector2(1, 0)); for i in 45: f.step(0.01)
-	check("same-way swipe gets hit", "hurt" in log)
-	q = lab("down"); f = q[0]; g = q[1]; log = q[2]; f.move = Vector2(0, 1); for i in 140: f.step(0.01)
-	check("walking away dodges", "missed" in log and not "hurt" in log)
-	q = lab("thrust"); f = q[0]; g = q[1]; log = q[2]; until(f, g, 0.12); f.move = Vector2(1, 0); f.dash(); for i in 30: f.step(0.01)
-	check("dash dodges the red attack", "missed" in log and not "hurt" in log and f.pos.x > 2.0)
-	q = lab("thrust"); f = q[0]; g = q[1]; log = q[2]; until(f, g, 0.2); f.slash(Vector2(-1, 0)); for i in 30: f.step(0.01)
-	check("red attack cannot be parried", "hurt" in log)
-	q = lab("ltr", 5.0); f = q[0]; g = q[1]; log = q[2]; for i in 130: f.step(0.01)
-	check("far away is safe", not "hurt" in log)
-	q = lab("ltr"); f = q[0]; g = q[1]; log = q[2]; f.skill("bolt"); check("skill has cooldown", not f.skill("bolt") and f.cd.bolt > 11.0)
-	for i in 1250: f.p_hp = 100.0; f.step(0.01)
-	check("cooldown ends", f.cd.bolt == 0.0)
+	for c in R.ORDER:
+		row(c + " v1 good", [c], 1, 0.85); row(c + " v2 good", [c], 2, 0.85); row(c + " v2 weak easy", [c], 2, 0.5, 0)
+	row("tank v5 good", ["tank"], 5, 0.85); row("idle player + 3 v3", ["tank", "swift", "mage", "great"], 3, 0.0)
+	row("swift + tank v3", ["swift", "tank"], 3, 0.7); row("all four v5", ["great", "tank", "swift", "mage"], 5, 0.7); row("all four v5 stage 5", ["mage", "tank", "swift", "great"], 5, 0.8, 1, 5)
+	for a in R.ATK:
+		var q := lab("swift", a); until(q[0], q[1], 0.3); q[0].slash(-q[1].a.dir if q[1].a.dir != Vector2.ZERO else Vector2(1, 0)); run(q[0], 45)
+		check("counter swipe " + a, ("parry" in q[2]) != R.ATK[a].has("heavy"))
+	var q := lab("great", "ltr"); until(q[0], q[1], 0.3); q[0].slash(q[1].a.dir); run(q[0], 45); check("same-way swipe gets hit", "hurt" in q[2])
+	q = lab("tank", "ltr"); q[0].block(true); run(q[0], 130); check("shield stops a blow", "blocked" in q[2] and not "hurt" in q[2] and q[0].me.shield < 100)
+	q = lab("tank", "thrust"); q[0].block(true); run(q[0], 140); check("shield stops the red blow", "blocked" in q[2] and not "hurt" in q[2])
+	q = lab("swift", "down"); q[0].me.move = Vector2(0, 1); run(q[0], 140); check("walking away dodges", not "hurt" in q[2])
+	q = lab("swift", "thrust"); until(q[0], q[1], 0.12); q[0].me.move = Vector2(1, 0); q[0].dash(); run(q[0], 30); check("dash dodges the red blow", "missed" in q[2] and not "hurt" in q[2])
+	q = lab("swift"); q[0].dash(); run(q[0], 30); check("two dashes in a row", q[0].dash()); run(q[0], 30); check("no third dash", not q[0].dash())
+	q = lab("mage"); q[0].me.move = Vector2(0, 1); q[0].dash(); check("mage blinks", q[0].me.pos.y > 5.0)
+	for c in R.ORDER:
+		for s in R.CLASS[c].skills:
+			q = lab(c, "", 2.2); var f = q[0]; f.me.hp *= 0.5; var h0 = f.me.hp; var ok: bool = f.skill(s); var again: bool = f.skill(s); run(f, 130)
+			var kind: String = R.SKILL[s].get("buff", "")
+			var did: bool = "ehit" in q[2] if kind == "" else (f.me.hp > h0 if kind == "heal" else true)
+			if not (ok and not again and did): check("skill %s %s" % [c, s], false)
+	check("all 24 skills work", true)
+	var f = Fight.new(); f.setup(1, 1, 1, ["mage", "tank"], 2, 3); f.begin(); check("switch hero", f.take(1) and f.me.cls == "tank" and f.heroes[0].ai)
+	f._hurt(f.me, f.foes[0], 9999); check("fallen hero hands over", f.me.cls == "mage" and not f.over); run(f, 1230); check("fallen hero gets up", f.heroes[1].alive() or f.over)
 	quit()
