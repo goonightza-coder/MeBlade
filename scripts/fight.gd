@@ -43,7 +43,20 @@ class Hero:
 	var blocking := false # the big button is held: shield, counter stance or charging
 	var charge := 0.0
 	var hold_cd := 0.0
-	var skills: Array = []
+	var name := ""
+	var lvl := 1
+	var skills: Array = [] # on the buttons now
+	var plain: Array = [] # on the buttons of the ordinary shape
+	var gods: Array = [] # on the buttons of the god shape
+	var trained := {} # skill -> step
+	var relic := false # wears something of a god
+	var god_t := 0.0
+	var god_m := 0.0
+	var power := 1.0
+	var regen := 0.0
+	var dashes := 1
+	var hits5 := 0
+	var orbit_t := 0.0
 	var crit := 0.05
 	var def := 0.0
 	var haste := 0.0
@@ -97,6 +110,8 @@ class Foe:
 	var far_t := 0.0
 	var burn := 0.0
 	var venom := 0.0
+	var slow := 0.0
+	var mark := 0.0
 	var dot := 0.0
 	var side := 1.0
 	var tgt: Hero = null
@@ -116,7 +131,6 @@ class Foe:
 
 var rng := RandomNumberGenerator.new()
 var diff := 1
-var plvl := 1
 var stage := 1
 var foes: Array[Foe] = []
 var heroes: Array[Hero] = []
@@ -127,6 +141,7 @@ var shots: Array = []
 var bolts: Array = [] # what the foes shoot
 var later: Array = [] # [time, Callable]
 var rule := {} # god, one, cd, sup, calm, foe_hp, foe_dmg: set by the training ground and the admin page
+var minions: Array = [] # raised dead: {pos, yaw, t, by, hit, n, id}
 var decoys: Array = [] # [pos, time left, owner]
 var stat := {"parry": 0, "perfect": 0, "dodge": 0, "hurt": 0, "best": 0, "dmg": 0.0, "team": 0.0, "time": 0.0, "skill": 0}
 
@@ -136,37 +151,45 @@ static func yaw_to(v: Vector2) -> float:
 static func fwd(y: float) -> Vector2:
 	return Vector2(-sin(y), -cos(y))
 
-func setup(player_level: int, stage_no: int, difficulty: int, team: Array, foe_n: int, sd := 0, kit := {}) -> void:
+## team: one kit per hero: {cls, lvl, name, gear, skills, gods, trained, relic}
+func setup(stage_no: int, difficulty: int, team: Array, foe_n: int, sd := 0) -> void:
 	if sd != 0:
 		rng.seed = sd
 	diff = difficulty
-	plvl = player_level
 	stage = stage_no
 	var spots := [Vector2(0, 4.4), Vector2(-1.7, 5.0), Vector2(1.7, 5.0), Vector2(0.2, 5.9)]
-	for cls in team:
+	for q in team:
 		var h := Hero.new()
 		h.id = heroes.size()
-		h.cls = cls
-		h.k = R.CLASS[cls]
+		h.cls = q.cls
+		h.k = R.CLASS[q.cls]
+		h.name = q.get("name", h.k.name)
+		h.lvl = q.get("lvl", 1)
 		h.ai = h.id > 0
-		var q: Dictionary = kit.get(cls, {})
 		var g: Dictionary = q.get("gear", {})
-		h.skills = q.get("skills", h.k.pick)
+		h.plain = q.get("skills", h.k.pick).filter(func(i): return i != "")
+		h.gods = q.get("gods", []).filter(func(i): return i != "")
+		h.skills = h.plain
+		h.trained = q.get("trained", {})
+		h.relic = q.get("relic", false)
 		h.crit += g.get("crit", 0.0) * 0.01
-		h.def = minf(g.get("def", 0.0) * 0.01, 0.5)
-		h.haste = minf(g.get("cd", 0.0) * 0.01, 0.4)
-		h.walk = 1.0 + g.get("walk", 0.0) * 0.01
+		h.def = minf(g.get("def", 0.0) * 0.01, 0.6)
+		h.haste = minf(g.get("cd", 0.0) * 0.01, 0.45)
+		h.walk = 1.0 + minf(g.get("walk", 0.0), 40.0) * 0.01
+		h.power = 1.0 + g.get("pow", 0.0) * 0.01
+		h.regen = g.get("regen", 0.0) * 0.01
 		h.perks = g.get("perks", {})
 		h.gain = 1.25 if h.perks.has("flow") else 1.0
-		h.hp_max = h.k.hp * (1.0 + 0.13 * (plvl - 1)) * (1.0 + g.get("hp", 0.0) * 0.01)
+		h.hp_max = h.k.hp * (1.0 + 0.13 * (h.lvl - 1)) * (1.0 + g.get("hp", 0.0) * 0.01)
 		h.hp = h.hp_max
-		h.atk = h.k.atk * (1.0 + 0.13 * (plvl - 1)) * (1.0 + g.get("atk", 0.0) * 0.01)
+		h.atk = h.k.atk * (1.0 + 0.13 * (h.lvl - 1)) * (1.0 + g.get("atk", 0.0) * 0.01)
 		h.pos = spots[h.id]
-		h.dash_n = h.k.dashes
+		h.dashes = h.k.dashes + (1 if g.get("dash", 0.0) > 0.0 else 0)
+		h.dash_n = h.dashes
 		h.side = 1.0 if h.id % 2 == 0 else -1.0
 		h.think = 0.4 * h.id
-		for s in h.skills:
-			h.cd[s] = 0.0 if h.id == 0 else rng.randf_range(1.0, 6.0)
+		for i in h.plain + h.gods:
+			h.cd[i] = 0.0 if h.id == 0 else rng.randf_range(1.0, 6.0)
 		heroes.append(h)
 	me = heroes[0]
 	var fs := [Vector2(0.4, -3.4), Vector2(-3.6, -0.8), Vector2(3.8, -0.6), Vector2(-1.9, -4.6), Vector2(2.9, -3.4)]
@@ -213,6 +236,8 @@ func standing() -> Array:
 
 func _fill(h: Hero, x: float) -> void:
 	h.super_m = minf(100.0, h.super_m + x * h.gain)
+	if h.relic and h.god_t <= 0.0:
+		h.god_m = minf(100.0, h.god_m + x * 0.7 * h.gain)
 
 func _emit(n: String, h: Hero, f: Foe, d := {}) -> void:
 	d["hero"] = h.id if h else -1
@@ -381,6 +406,16 @@ func dash(h: Hero = null, dir := Vector2.ZERO) -> bool:
 		h.pos = _bound(h.pos + h.dash_dir * 3.4, 0.35)
 	if h.perks.has("shade"):
 		decoys.append([from, 1.6, h])
+	for p in ["foxstep", "shock"]:
+		if h.perks.has(p):
+			for f in alive():
+				if f.pos.distance_to(from) < 2.4:
+					if p == "foxstep":
+						f.burn = 3.0
+					else:
+						_damage(h, f, h.atk * 0.8, "zap")
+						_stagger(h, f, 0.5)
+			_emit("spark", h, null, {"at": from, "kind": p})
 	_emit("dash", h, null, {"dir": h.dash_dir, "from": from})
 	return true
 
@@ -430,7 +465,9 @@ func _release(h: Hero) -> void:
 			s.stun = 0.9
 		if h.perks.has("ember"):
 			s.burn = 4.0
-		_area(h, h.pos, s, "cleave", 0.35 + 0.65 * c)])
+		_area(h, h.pos, s, "cleave", 0.35 + 0.65 * c)
+		if h.perks.has("thunder") and f and f.alive():
+			_area(h, f.pos, R.SKILL.strike, "strike", 0.5 + 0.5 * c)])
 
 ## Swift, struck while in the stance: slips behind the foe and stabs.
 func _riposte(h: Hero, f: Foe) -> void:
@@ -457,9 +494,13 @@ func skill(id: String, h: Hero = null) -> bool:
 		h = me
 	if not ready_skill(id, h):
 		return false
-	var s: Dictionary = R.SKILL[id]
+	var s: Dictionary = R.trained(id, h.trained.get(id, 1))
 	var f := target(h, 9.5)
-	if f == null and s.what in ["rush", "at"]:
+	if s.get("strong", false):
+		for g in alive():
+			if f == null or g.hp > f.hp:
+				f = g
+	if f == null and s.what in ["rush", "at", "line", "chain", "hook", "step"]:
 		return false
 	h.cd[id] = s.cd * (1.0 - h.haste)
 	h.blocking = false
@@ -469,68 +510,201 @@ func skill(id: String, h: Hero = null) -> bool:
 		h.yaw = yaw_to(f.pos - h.pos)
 	var wait: float = s.get("wait", 0.0)
 	var at: Vector2 = f.pos if f else h.pos
+	var hits: int = s.get("hits", 1)
+	var every: float = s.get("every", 0.17)
 	_emit("skill", h, f, {"id": id, "at": at})
+	if s.has("cost"):
+		h.hp = maxf(1.0, h.hp - h.hp_max * s.cost)
+	for b in s.get("self", {}):
+		for q in heroes:
+			if q == h or (s.has("team") and q.alive() and q.pos.distance_to(h.pos) < s.team):
+				q.buff[b] = s.self[b]
+		if b == "wings":
+			h.dash_n = maxi(h.dash_n, 3)
 	match s.what:
 		"rush":
 			h.rush = f
 			h.rush_t = 0.0
 			h.rush_id = id
 		"around":
-			h.busy = wait
-			for i in s.get("hits", 1):
-				later.append([wait + i * 0.17, func(): _area(h, h.pos, s, id)])
+			if not s.get("free", false):
+				h.busy = wait
+			if s.get("taunt", false):
+				for g in alive():
+					g.tgt = h
+			for i in hits:
+				later.append([wait + i * every, func(): _area(h, h.pos, s, id, 1.0, i, hits)])
 		"at":
 			h.busy = minf(wait, 0.4)
+			for i in hits:
+				later.append([wait + i * every, func():
+					if f.alive() and (i == 0 or s.get("follow", false)) and id != "meteor":
+						at = f.pos
+					elif s.get("follow", false):
+						var g := target(h, 9.0)
+						at = g.pos if g else at
+					_area(h, at, s, id, 1.0, i, hits)])
+		"line":
+			h.busy = wait + 0.05
+			later.append([wait, func(): _line(h, s, id)])
+		"chain":
+			h.busy = wait
+			later.append([wait, func(): _leap_bolt(h, f, s, id)])
+		"hook":
+			h.busy = wait + 0.1
+			for g in alive(): # the farthest within reach
+				if g.pos.distance_to(h.pos) < 9.0 and g.pos.distance_to(h.pos) > f.pos.distance_to(h.pos):
+					f = g
 			later.append([wait, func():
-				if s.what == "at" and id != "meteor" and f.alive():
-					at = f.pos
-				_area(h, at, s, id)])
+				if not f.alive() or not h.alive():
+					return
+				var from := f.pos
+				h.yaw = yaw_to(f.pos - h.pos)
+				if not f.k.has("boss"):
+					f.pos = _bound(h.pos + fwd(h.yaw) * (1.3 + f.k.rad), f.k.rad)
+				_emit("area", h, f, {"id": id, "at": f.pos, "r": 1.4, "from": from, "i": 0, "n": 1})
+				_strike(h, f, s, id)])
+		"step":
+			h.safe_t = 0.9
+			h.busy = 0.75
+			var n := 0
+			for g in alive().slice(0, 5):
+				later.append([0.10 + n * 0.13, func():
+					if g.alive() and h.alive():
+						var from := h.pos
+						h.pos = _bound(g.pos + (g.pos - h.pos).normalized() * 1.4, 0.35)
+						h.yaw = yaw_to(g.pos - h.pos)
+						_emit("area", h, g, {"id": id, "at": g.pos, "r": 1.4, "from": from, "i": 0, "n": 1})
+						_strike(h, g, s, id)])
+				n += 1
+		"summon":
+			h.busy = wait
+			later.append([wait, func():
+				for i in s.n:
+					var a: float = h.yaw + PI + (i - (s.n - 1) * 0.5) * 0.9
+					minions.append({"pos": _bound(h.pos + Vector2(sin(a), cos(a)) * 1.9, 0.35), "yaw": h.yaw, "t": s.t + 0.15 * i, "by": h, "hit": 0.8 + 0.2 * i, "n": rng.randi(), "dmg": s.dmg, "bite": 0.0})
+				_emit("area", h, null, {"id": id, "at": h.pos, "r": 2.6, "i": 0, "n": 1})])
 		"shot":
 			h.busy = wait
 			later.append([wait, func():
 				var n: int = s.get("count", 1)
 				var y := yaw_to(f.pos - h.pos) if f and f.alive() else h.yaw
 				for i in n:
-					_shoot(h, y + (i - (n - 1) * 0.5) * 0.22, id, s.speed)])
+					_shoot(h, y + (i - (n - 1) * 0.5) * (0.22 if not s.has("home") else 0.7), id, s.speed)])
 		"buff":
-			match s.buff:
+			match s.get("buff", ""):
+				"":
+					pass
 				"heal":
 					for q in heroes:
 						if q.alive() and q.pos.distance_to(h.pos) < s.team:
-							q.hp = minf(q.hp_max, q.hp + q.hp_max * (0.32 if q == h else 0.24))
+							q.hp = minf(q.hp_max, q.hp + q.hp_max * (0.32 if q == h else 0.24) * (1.0 + 0.08 * (h.trained.get(id, 1) - 1)))
 							_emit("healed", q, null)
 				"clone":
 					decoys.append([h.pos, s.t, h])
-					for g in foes:
-						if g.tgt == h and g.st in [S.IDLE, S.WIND]:
-							g.tgt = h
 				"aegis":
 					for q in heroes:
 						if q == h or (s.has("team") and q.alive() and q.pos.distance_to(h.pos) < s.team):
 							q.buff.aegis = s.t
 				_:
-					h.buff[s.buff] = s.t
+					h.buff[s.buff] = s.t * (1.0 + 0.08 * (h.trained.get(id, 1) - 1))
+	return true
+
+## Everyone in a lane in front of the hero.
+func _line(h: Hero, s: Dictionary, id: String) -> void:
+	if not h.alive() or over:
+		return
+	var d := fwd(h.yaw)
+	_emit("area", h, null, {"id": id, "at": h.pos + d * s.len * 0.5, "r": s.wide, "from": h.pos, "to": h.pos + d * s.len, "i": 0, "n": 1})
+	for f in alive():
+		var v: Vector2 = f.pos - h.pos
+		var x := v.dot(d)
+		if x > -0.3 and x < s.len + f.k.rad and absf(v.cross(d)) < s.wide + f.k.rad:
+			if s.has("push") and not f.k.has("boss"):
+				f.pos = _bound(f.pos + d * minf(s.push * 0.35, s.len + 1.0 - x), f.k.rad)
+			_strike(h, f, s, id)
+			if over:
+				return
+
+func _leap_bolt(h: Hero, f: Foe, s: Dictionary, id: String) -> void:
+	var seen := []
+	var from := h.pos
+	for i in s.n:
+		if f == null or over:
+			return
+		seen.append(f)
+		_emit("area", h, f, {"id": id, "at": f.pos, "r": 1.2, "from": from, "i": i, "n": s.n})
+		from = f.pos
+		var g := f
+		f = null
+		for q in alive():
+			if not q in seen and q != g and q.pos.distance_to(from) < 5.5 and (f == null or q.pos.distance_to(from) < f.pos.distance_to(from)):
+				f = q
+		_strike(h, g, s, id, pow(0.9, i))
+
+## Into the shape of a god: strong for a while, with other skills under the thumb.
+func ascend(h: Hero = null) -> bool:
+	if h == null:
+		h = me
+	if not h.relic or h.god_m < 100.0 or h.god_t > 0.0 or not live or over or not h.alive() or h.rush:
+		return false
+	h.god_m = 0.0
+	h.god_t = R.GOD_T
+	h.safe_t = 1.3
+	h.busy = 0.75
+	h.hurt_t = 0.0
+	h.blocking = false
+	h.pend.clear()
+	h.hp = minf(h.hp_max, h.hp + h.hp_max * 0.25)
+	h.skills = h.gods if not h.gods.is_empty() else h.plain
+	for i in h.gods:
+		h.cd[i] = 0.0
+	_emit("god", h, null, {"on": true})
+	later.append([0.42, func():
+		for f in alive():
+			if f.pos.distance_to(h.pos) < 5.0:
+				if not f.k.has("boss"):
+					f.pos = _bound(f.pos + (f.pos - h.pos).normalized() * 1.4, f.k.rad)
+				_damage(h, f, h.atk * 2.0, "god")
+				_stagger(h, f, 1.0)
+				if over:
+					return])
 	return true
 
 func _shoot(h: Hero, y: float, id: String, speed: float, k := 1.0) -> void:
 	shots.append({"pos": h.pos + fwd(y) * 0.6, "dir": fwd(y), "speed": speed, "t": 0.0, "hit": [], "id": id, "by": h, "k": k, "n": shots.size() + rng.randi()})
 
-func _area(h: Hero, at: Vector2, s: Dictionary, id: String, k := 1.0) -> void:
+func _area(h: Hero, at: Vector2, s: Dictionary, id: String, k := 1.0, i := 0, n := 1) -> void:
 	if not h.alive() or over:
 		return
-	_emit("area", h, null, {"id": id, "at": at, "r": s.r})
+	_emit("area", h, null, {"id": id, "at": at, "r": s.r, "i": i, "n": n})
 	for f in alive():
 		var v: Vector2 = f.pos - at
 		if v.length() > s.r + f.k.rad * 0.5:
 			continue
 		if s.get("front", false) and absf(angle_difference(h.yaw, yaw_to(v))) > 1.3:
 			continue
+		if s.has("pull") and not f.k.has("boss"):
+			var stop: float = 0.4 if s.what == "at" else 1.5
+			if v.length() > stop:
+				f.pos = _bound(at + v.normalized() * maxf(stop, v.length() - s.pull * (0.28 if n > 1 else 1.0)), f.k.rad)
 		_strike(h, f, s, id, k)
+		if over:
+			return
 
 func _strike(h: Hero, f: Foe, s: Dictionary, id: String, k := 1.0) -> void:
-	_damage(h, f, h.atk * s.dmg * k, id)
+	var x: float = h.atk * s.dmg * k * h.power
+	if s.has("exec") and f.hp < f.hp_max * s.exec[0]:
+		x *= s.exec[1]
+	_damage(h, f, x, id)
+	if s.has("drain"):
+		h.hp = minf(h.hp_max, h.hp + minf(x, h.hp_max * 0.5) * s.drain)
 	if not f.alive():
 		return
+	if s.has("mark"):
+		f.mark = s.mark
+	if s.has("slow"):
+		f.slow = s.slow
 	if s.has("burn"):
 		f.burn = s.burn
 	_poise(h, f, s.get("poise", 0.0) * k)
@@ -546,6 +720,9 @@ func use_super(h: Hero = null) -> bool:
 	h.safe_t = 0.7
 	h.blocking = false
 	_emit("super", h, null)
+	if h.perks.has("starheal"):
+		h.hp = minf(h.hp_max, h.hp + h.hp_max * 0.15)
+		_emit("healed", h, null)
 	h.busy = 0.45
 	for f in alive(): # nobody walks out of it
 		if f.pos.distance_to(h.pos) < 7.0 and f.st != S.ROAR:
@@ -590,12 +767,28 @@ func _damage(h: Hero, f: Foe, x: float, kind: String, dir := Vector2.ZERO) -> vo
 	if h:
 		if h.has("rage"):
 			x *= 1.5
+		if h.has("fury"):
+			x *= 1.8
+		if h.has("might"):
+			x *= 1.25
+		if h.god_t > 0.0:
+			x *= 1.25
+		if f.mark > 0.0:
+			x *= 1.35
 		if h.ai:
 			x *= 0.5
 		if rng.randf() < h.crit and kind != "super":
 			x *= 1.7
 			if kind in ["slash", "orb"]:
 				kind = "crit"
+				if h.perks.has("arcing"):
+					for g in alive():
+						if g != f and g.pos.distance_to(f.pos) < 4.0:
+							later.append([0.06, func():
+								if g.alive():
+									_emit("spark", h, g, {"at": g.pos, "from": f.pos, "kind": "arcing"})
+									_damage(h, g, h.atk * 0.8, "zap")])
+							break
 	if f.st == S.ROAR:
 		x *= 0.1
 	if h == me and h and rule.get("one", false):
@@ -607,7 +800,9 @@ func _damage(h: Hero, f: Foe, x: float, kind: String, dir := Vector2.ZERO) -> vo
 	if h:
 		if h == me:
 			stat.dmg += x
-		_fill(h, x * 0.08 / (1.0 + 0.13 * (plvl - 1)))
+		_fill(h, minf(x * 0.08 / (1.0 + 0.13 * (h.lvl - 1)), 12.0))
+		if h.has("drain") and h.alive():
+			h.hp = minf(h.hp_max, h.hp + minf(x * 0.25, h.hp_max * 0.06))
 	_emit("ehit", h, f, {"dmg": x, "kind": kind, "chain": h.chain if h else 0, "dir": dir})
 	if f.hp <= 0.0:
 		_go(f, S.DEAD, 0.0)
@@ -689,7 +884,22 @@ func _cut(h: Hero, f: Foe, v: Vector2, k: float) -> void:
 		kind = "crit"
 	if h.has("poison"):
 		f.venom = 4.0
+	if h.perks.has("foxfire"):
+		f.burn = maxf(f.burn, 2.5)
+	_five(h, f)
 	_damage(h, f, h.atk * m * rng.randf_range(0.93, 1.07), kind, v)
+
+## Some weapons do something at every fifth hit.
+func _five(h: Hero, f: Foe) -> void:
+	if not (h.perks.has("dragon") or h.perks.has("starfall")):
+		return
+	h.hits5 += 1
+	if h.hits5 >= 5:
+		h.hits5 = 0
+		if h.perks.has("dragon"):
+			_shoot(h, yaw_to(f.pos - h.pos), "dragon", R.SKILL.dragon.speed)
+		else:
+			later.append([0.22, func(): _area(h, f.pos, R.SKILL.star, "star")])
 
 func _impact(f: Foe) -> void:
 	var dm: float = f.dmg * f.a.dmg
@@ -739,12 +949,16 @@ func _impact(f: Foe) -> void:
 				if over:
 					return
 			elif h.blocking and h.cls == "tank" and h.shield > 0.0 and absf(angle_difference(h.yaw, yaw_to(f.pos - h.pos))) < 1.5:
-				h.shield = maxf(0.0, h.shield - dm * (2.8 if f.heavy() else 1.9) / (1.0 + 0.08 * (plvl - 1)) * (1.0 - h.def))
+				h.shield = maxf(0.0, h.shield - dm * (2.8 if f.heavy() else 1.9) / (1.0 + 0.08 * (h.lvl - 1)) * (1.0 - h.def))
 				_fill(h, 5.0)
 				if h.shield <= 0.0:
 					h.blocking = false
 				_emit("blocked", h, f, {"broke": h.shield <= 0.0})
 				_poise(h, f, 13.0)
+				if h.perks.has("scales"):
+					_area(h, h.pos, R.SKILL.scales, "scales")
+					if over:
+						return
 				if h.perks.has("mirror"):
 					_damage(h, f, h.atk * 1.3, "mirror")
 					if over:
@@ -767,13 +981,27 @@ func _dodged(h: Hero, f: Foe, poise: float) -> void:
 func _hurt(h: Hero, f: Foe, x: float) -> void:
 	if h.ai:
 		x *= 0.7
-	x *= 1.0 - h.def
+	x *= 1.0 - minf(h.def + (0.3 if h.perks.has("jadeskin") and h.hp < h.hp_max * 0.35 else 0.0), 0.75)
+	if h.has("stone"):
+		x *= 0.5
+	if h.god_t > 0.0:
+		x *= 0.65
+	if h.has("thorn") and f.alive():
+		_emit("spark", h, f, {"at": f.pos, "from": h.pos, "kind": "thorn"})
+		_damage(h, f, maxf(x * 1.5, h.atk * 1.5), "mirror")
+		if over:
+			return
 	if rule.get("god", false):
 		x = 0.0
 	var firm := h.cls == "great" and h.blocking and not f.heavy() # a wind-up is not broken by a light blow
 	if firm:
 		x *= 0.7
 	h.hp = maxf(0.0, h.hp - x)
+	if h.hp <= 0.0 and h.has("scarab"):
+		h.buff.erase("scarab")
+		h.hp = h.hp_max * 0.5
+		h.safe_t = 1.4
+		_emit("rose", h, null)
 	if h.hp <= 0.0 and h.perks.has("phoenix") and not h.rose:
 		h.rose = true
 		h.hp = h.hp_max * 0.35
@@ -804,6 +1032,8 @@ func _hurt(h: Hero, f: Foe, x: float) -> void:
 		h.vel = Vector2.ZERO
 		h.buff.clear()
 		h.rush = null
+		if h.god_t > 0.0:
+			_mortal(h)
 		var left := standing()
 		if left.is_empty():
 			over = true
@@ -821,10 +1051,11 @@ func step(dt: float) -> void:
 	stat.time += dt
 	if rule.get("sup", false):
 		me.super_m = 100.0
+		me.god_m = 100.0
 	if rule.get("cd", false):
 		for q in me.cd:
 			me.cd[q] = minf(me.cd[q], 0.35)
-		me.dash_n = me.k.dashes
+		me.dash_n = me.dashes
 	for q in later.duplicate():
 		q[0] -= dt
 		if q[0] <= 0.0:
@@ -858,12 +1089,18 @@ func step(dt: float) -> void:
 		d[1] -= dt
 		if d[1] <= 0.0:
 			decoys.erase(d)
+	for m in minions.duplicate():
+		_minion(m, dt)
+		if over:
+			return
 	_tokens(dt)
 	for f in foes:
 		if over:
 			return
 		if f.alive():
-			_foe(f, dt)
+			f.slow = maxf(0.0, f.slow - dt)
+			f.mark = maxf(0.0, f.mark - dt)
+			_foe(f, dt * (0.5 if f.slow > 0.0 else 1.0))
 	for f in alive():
 		_keep(f, dt)
 	for a in standing():
@@ -880,8 +1117,46 @@ func step(dt: float) -> void:
 						a.pos = _bound(a.pos - u * 0.5, 0.35)
 						b.pos = _bound(b.pos + u * 0.5, 0.35)
 
+func _mortal(h: Hero) -> void:
+	h.god_t = 0.0
+	h.skills = h.plain
+	_emit("god", h, null, {"on": false})
+
+## One of the raised dead: walks up to the nearest foe and hacks at it.
+func _minion(m: Dictionary, dt: float) -> void:
+	m.t -= dt
+	m.bite = maxf(0.0, m.bite - dt)
+	if m.t <= 0.0:
+		minions.erase(m)
+		_emit("crumble", m.by, null, {"at": m.pos})
+		return
+	var f: Foe = null
+	for g in alive():
+		if f == null or g.pos.distance_to(m.pos) < f.pos.distance_to(m.pos):
+			f = g
+	if f == null or m.t > R.SKILL.g_dead.t - 0.6:
+		return
+	var v: Vector2 = f.pos - m.pos
+	m.yaw = rotate_toward(m.yaw, yaw_to(v), dt * 9.0)
+	if v.length() > f.k.rad + 1.0:
+		m.pos = _bound(m.pos + v.normalized() * 3.3 * dt, 0.3)
+	for o in minions:
+		if o != m and o.pos.distance_to(m.pos) < 0.7:
+			m.pos = _bound(m.pos + (m.pos - o.pos).normalized() * dt * 2.0 + Vector2(0.002, 0), 0.3)
+	m.hit -= dt
+	if m.hit <= 0.0 and v.length() < f.k.rad + 1.5:
+		m.hit = 1.1
+		m.bite = 0.5
+		_damage(m.by, f, m.by.atk * m.dmg * m.by.power, "bone")
+		if f.alive():
+			_poise(m.by, f, 4.0)
+
 func _shot(w: Dictionary, dt: float) -> void:
 	w.t += dt
+	if R.SKILL.get(w.id, {}).has("home"):
+		var g := target(w.by, 12.0) if w.t > 0.25 else null
+		if g:
+			w.dir = w.dir.slerp((g.pos - w.pos).normalized(), minf(1.0, dt * 7.0)).normalized()
 	w.pos += w.dir * w.speed * dt
 	var s: Dictionary = R.SKILL.get(w.id, {"dmg": 1.15, "poise": 3.0})
 	for f in alive():
@@ -895,7 +1170,8 @@ func _shot(w: Dictionary, dt: float) -> void:
 			h.chain_t = 1.4
 			if h == me:
 				stat.best = maxi(stat.best, h.chain)
-			_damage(h, f, h.atk * m * (1.0 + minf(h.chain - 1, 10) * 0.05), "orb")
+			_five(h, f)
+			_damage(h, f, h.atk * m * (1.0 + minf(h.chain - 1, 10) * 0.05) * (1.0 + (h.power - 1.0) * 0.6), "orb")
 			_poise(h, f, 3.0)
 		elif s.has("burst"):
 			_emit("area", h, f, {"id": w.id, "at": w.pos, "r": s.burst})
@@ -918,7 +1194,7 @@ func _shot(w: Dictionary, dt: float) -> void:
 			return
 		if over:
 			return
-	if w.t > 0.95 or w.pos.length() > 9.5:
+	if w.t > (0.95 if w.id != "g_ghost" else 2.2) or w.pos.length() > 9.5:
 		shots.erase(w)
 
 ## A foe's shot: step aside, take it on the shield, or cut it out of the air.
@@ -937,6 +1213,9 @@ func _bolt(w: Dictionary, dt: float) -> void:
 			_dodged(h, w.by, 0.0)
 			continue
 		if h.has("aegis"):
+			_emit("blocked", h, w.by, {"aegis": true})
+		elif h.perks.has("orbit") and h.orbit_t <= 0.0:
+			h.orbit_t = 8.0
 			_emit("blocked", h, w.by, {"aegis": true})
 		elif h.blocking and h.cls == "swift":
 			_emit("deflect", h, w.by, {"at": w.pos})
@@ -971,6 +1250,15 @@ func _hero(h: Hero, dt: float) -> void:
 	h.counter = maxf(0.0, h.counter - dt)
 	h.hold_cd = maxf(0.0, h.hold_cd - dt)
 	h.ward_cd = maxf(0.0, h.ward_cd - dt)
+	h.orbit_t = maxf(0.0, h.orbit_t - dt)
+	if h.regen > 0.0:
+		h.hp = minf(h.hp_max, h.hp + h.hp_max * h.regen * dt)
+	if h.god_t > 0.0:
+		h.god_t -= dt
+		if h.god_t <= 0.0:
+			_mortal(h)
+	elif h.relic:
+		h.god_m = minf(100.0, h.god_m + dt * 1.2)
 	if h.blocking:
 		if h.cls == "swift":
 			h.shield -= dt * 34.0
@@ -986,11 +1274,11 @@ func _hero(h: Hero, dt: float) -> void:
 			var g := target(h, 9.0)
 			if g:
 				_shoot(h, yaw_to(g.pos - h.pos), "shard", R.SKILL.shard.speed)
-	if h.dash_n < h.k.dashes:
-		h.dash_cd -= dt
+	if h.dash_n < h.dashes:
+		h.dash_cd -= dt * (3.0 if h.has("wings") else 1.0)
 		if h.dash_cd <= 0.0:
 			h.dash_n += 1
-			h.dash_cd = h.k.dash_cd if h.dash_n < h.k.dashes else 0.0
+			h.dash_cd = h.k.dash_cd if h.dash_n < h.dashes else 0.0
 	for b in h.buff.keys():
 		h.buff[b] -= dt
 		if h.buff[b] <= 0.0:
@@ -1021,8 +1309,10 @@ func _hero(h: Hero, dt: float) -> void:
 			sp *= 0.45
 		if h.hurt_t > 0.0 or h.busy > 0.0:
 			sp = 0.0
-		if h.has("hide"):
+		if h.has("hide") or h.has("wings"):
 			sp *= 1.25
+		if h.god_t > 0.0:
+			sp *= 1.1
 		h.vel = h.vel.lerp(h.move.limit_length(1.0) * sp, 1.0 - exp(-dt * 14.0))
 	h.pos = _bound(h.pos + h.vel * dt, 0.35)
 	# run where you go, look at the foe when you stop, strike or guard
@@ -1120,7 +1410,9 @@ func _mind(h: Hero, dt: float) -> void:
 	else:
 		# circle toward the foe's back while it is busy with someone else
 		h.move = n * clampf((d - want - 0.5) * 1.2, -1.0, 1.0) + Vector2(-n.y, n.x) * h.side * (0.9 if f.tgt != h else 0.35)
-	if h.super_m >= 100.0 and d < 4.0 and f.st == S.IDLE:
+	if h.relic and h.god_m >= 100.0 and d < 5.0 and ascend(h):
+		pass
+	elif h.super_m >= 100.0 and d < 4.0 and f.st == S.IDLE:
 		use_super(h)
 	elif rng.randf() < dt * 0.55 and h.can_act():
 		var hurt := heroes.any(func(q): return q.alive() and q.hp < q.hp_max * 0.5)
@@ -1128,7 +1420,7 @@ func _mind(h: Hero, dt: float) -> void:
 			if h.cd[id] > 0.0:
 				continue
 			var s: Dictionary = R.SKILL[id]
-			if s.get("buff", "") in ["heal", "aegis"] and not hurt:
+			if (s.get("buff", "") in ["heal", "aegis"] or s.get("self", {}).has("thorn") or s.has("cost") or id == "g_scarab") and not hurt:
 				continue
 			if s.what == "around" and d > s.r:
 				continue

@@ -44,6 +44,66 @@ const SKILL := {
 	"nova": {"burst": 1.9, "dmg": 3.4, "poise": 9.0, "speed": 17.0},
 	"cleave": {"r": 3.5, "front": true, "dmg": 2.6, "poise": 22.0},
 	"shout": {"name": "คำราม", "txt": "คำรามให้ศัตรูรอบตัวมึน", "cd": 16.0, "what": "around", "r": 5.0, "dmg": 0.6, "stun": 1.7, "poise": 12.0, "wait": 0.35},
+	# shield line
+	"judge": {"name": "ดาบพิพากษา", "txt": "ดาบแสงตกใส่ศัตรูทั้งวง", "cd": 14.0, "what": "at", "r": 2.8, "dmg": 5.0, "stun": 0.8, "poise": 30.0, "wait": 0.36},
+	"rock": {"name": "ปราการหิน", "txt": "หินล้อมตัว โดนตีเบาลงครึ่ง 6 วินาที", "cd": 16.0, "what": "around", "r": 2.6, "dmg": 1.5, "poise": 14.0, "wait": 0.2, "self": {"stone": 6.0}},
+	"chain": {"name": "โซ่ดึง", "txt": "ดึงศัตรูตัวไกลเข้ามาจนมึน", "cd": 10.0, "what": "hook", "dmg": 1.8, "stun": 1.2, "poise": 14.0, "wait": 0.22},
+	"taunt": {"name": "ท้าทาย", "txt": "ศัตรูทุกตัวหันมาตีเรา เราแกร่งขึ้น", "cd": 14.0, "what": "around", "r": 9.0, "dmg": 0.2, "poise": 8.0, "wait": 0.25, "taunt": true, "self": {"stone": 4.0}},
+	"thorn": {"name": "เกราะหนาม", "txt": "โดนตีแล้วสะท้อนกลับ 8 วินาที", "cd": 18.0, "what": "buff", "self": {"thorn": 8.0}},
+	"banner": {"name": "ธงศึก", "txt": "ทั้งทีมตีแรงขึ้น 25% 8 วินาที", "cd": 22.0, "what": "buff", "team": 7.0, "self": {"might": 8.0}},
+	# quick line
+	"rain": {"name": "ฝนมีด", "txt": "มีดเงาตกใส่ทั้งวง", "cd": 13.0, "what": "at", "r": 3.0, "dmg": 1.15, "hits": 5, "every": 0.15, "poise": 6.0, "wait": 0.25},
+	"disc": {"name": "วงจักรเงา", "txt": "จักรหมุนรอบตัว เดินไปด้วยได้", "cd": 12.0, "what": "around", "r": 2.9, "dmg": 0.9, "hits": 6, "every": 0.22, "poise": 5.0, "wait": 0.1, "free": true},
+	"step": {"name": "ก้าวพริบตา", "txt": "ฟันศัตรูทุกตัวในพริบตา", "cd": 16.0, "what": "step", "dmg": 3.2, "stun": 0.5, "poise": 14.0},
+	"smoke": {"name": "ระเบิดควัน", "txt": "ศัตรูมึน เราหายตัวชั่วครู่", "cd": 17.0, "what": "around", "r": 3.6, "dmg": 0.4, "stun": 1.7, "poise": 8.0, "wait": 0.12, "self": {"hide": 2.0}},
+	"drain": {"name": "ดูดเลือด", "txt": "ตีแล้วเลือดเพิ่ม 7 วินาที", "cd": 18.0, "what": "buff", "self": {"drain": 7.0}},
+	"mark": {"name": "หมายหัว", "txt": "เป้าโดนตีแรงขึ้น 35% 8 วินาที", "cd": 14.0, "what": "at", "r": 0.9, "dmg": 1.2, "poise": 8.0, "wait": 0.16, "mark": 8.0},
+	# magic line
+	"hole": {"name": "หลุมดำ", "txt": "ดูดศัตรูมารวมกันแล้วระเบิด", "cd": 20.0, "what": "at", "r": 3.8, "dmg": 1.3, "hits": 5, "every": 0.28, "pull": 3.4, "poise": 8.0, "wait": 0.35, "stun": 0.9},
+	"tornado": {"name": "พายุหมุน", "txt": "หอบศัตรูลอยขึ้นจนมึน", "cd": 15.0, "what": "at", "r": 2.7, "dmg": 1.0, "hits": 5, "every": 0.24, "pull": 1.2, "poise": 7.0, "wait": 0.25, "stun": 1.5},
+	"ray": {"name": "ลำแสงดารา", "txt": "ยิงทะลุทุกตัวเป็นเส้น", "cd": 13.0, "what": "line", "len": 9.0, "wide": 1.0, "dmg": 4.8, "poise": 20.0, "wait": 0.25},
+	"chainbolt": {"name": "สายฟ้าลูกโซ่", "txt": "กระโดดใส่ศัตรู 4 ตัว", "cd": 12.0, "what": "chain", "n": 4, "dmg": 3.4, "stun": 0.6, "poise": 14.0, "wait": 0.18},
+	"firewall": {"name": "กำแพงไฟ", "txt": "ไฟขวางทาง เผา 5 วินาที", "cd": 18.0, "what": "at", "r": 2.6, "dmg": 0.75, "hits": 10, "every": 0.5, "burn": 2.0, "poise": 3.0, "wait": 0.25, "stay": true},
+	"slow": {"name": "หยุดเวลา", "txt": "ศัตรูทุกตัวช้าลงครึ่งหนึ่ง 5 วินาที", "cd": 24.0, "what": "around", "r": 14.0, "dmg": 0.3, "poise": 6.0, "wait": 0.3, "slow": 5.0},
+	# great line
+	"erupt": {"name": "ปะทุลาวา", "txt": "ลาวาพุ่งเป็นแนวตรงหน้า", "cd": 14.0, "what": "line", "len": 6.8, "wide": 1.6, "dmg": 4.4, "stun": 0.8, "burn": 3.0, "poise": 24.0, "wait": 0.40},
+	"spin": {"name": "หมุนดาบ", "txt": "หมุนฟันไม่หยุด เดินไปด้วยได้", "cd": 13.0, "what": "around", "r": 3.4, "dmg": 1.15, "hits": 6, "every": 0.20, "poise": 7.0, "wait": 0.12, "free": true},
+	"stab": {"name": "แทงทะลวง", "txt": "แทงทะลุการ์ดจนเสียหลัก", "cd": 9.0, "what": "line", "len": 3.8, "wide": 1.0, "dmg": 4.8, "poise": 46.0, "wait": 0.22},
+	"blood": {"name": "เลือดแลกพลัง", "txt": "เสียเลือด 12% ตีแรงขึ้น 80% 7 วินาที", "cd": 20.0, "what": "buff", "cost": 0.12, "self": {"fury": 7.0}},
+	"execute": {"name": "ฟันสังหาร", "txt": "ศัตรูเลือดน้อยกว่า 35% โดนแรง 2.5 เท่า", "cd": 15.0, "what": "at", "r": 1.6, "dmg": 4.2, "exec": [0.35, 2.5], "poise": 26.0, "wait": 0.26},
+	"pull": {"name": "วังวนดาบ", "txt": "ดูดศัตรูรอบตัวเข้ามาฟัน", "cd": 14.0, "what": "around", "r": 5.0, "dmg": 2.4, "pull": 9.0, "stun": 0.8, "poise": 20.0, "wait": 0.24},
+	# carried all the time
+	"p_hp": {"name": "กายเหล็ก", "txt": "เลือดเพิ่ม 6% ต่อขั้น", "what": "pas", "stat": ["hp", 6.0]},
+	"p_crit": {"name": "ตาเหยี่ยว", "txt": "คริติคอลเพิ่ม 3% ต่อขั้น", "what": "pas", "stat": ["crit", 3.0]},
+	"p_regen": {"name": "ฟื้นตัว", "txt": "เลือดค่อยๆ เพิ่มตลอดเวลา", "what": "pas", "stat": ["regen", 0.18]},
+	"p_walk": {"name": "เท้าไว", "txt": "เดินเร็วขึ้น 3% ต่อขั้น", "what": "pas", "stat": ["walk", 3.0]},
+	"p_gold": {"name": "โชคทอง", "txt": "ได้เงินเพิ่ม 10% ต่อขั้น", "what": "pas", "stat": ["gold", 10.0]},
+	"p_cd": {"name": "สมาธิ", "txt": "สกิลพร้อมเร็วขึ้น 3% ต่อขั้น", "what": "pas", "stat": ["cd", 3.0]},
+	"p_res": {"name": "ผิวมังกร", "txt": "ป้องกันเพิ่ม 3% ต่อขั้น", "what": "pas", "stat": ["def", 3.0]},
+	"p_dash": {"name": "พุ่งคู่", "txt": "หลบได้เพิ่ม 1 ครั้ง ขั้นสูงเติมเร็วขึ้น", "what": "pas", "stat": ["dash", 1.0]},
+	# of the gods
+	"g_storm": {"name": "พายุสายฟ้า", "txt": "ฟ้าผ่าทั้งสนาม มึนทุกตัว", "cd": 12.0, "what": "around", "r": 14.0, "dmg": 4.8, "stun": 1.2, "poise": 26.0, "wait": 0.34},
+	"g_spear": {"name": "หอกอัสนี", "txt": "ขว้างหอกทะลุเป็นแนว", "cd": 8.0, "what": "line", "len": 10.0, "wide": 1.2, "dmg": 7.0, "poise": 40.0, "wait": 0.24},
+	"g_tide": {"name": "คลื่นยักษ์", "txt": "ซัดศัตรูกระเด็นไปทั้งแถว", "cd": 10.0, "what": "line", "len": 7.5, "wide": 2.8, "dmg": 4.8, "stun": 1.0, "push": 7.0, "poise": 26.0, "wait": 0.3},
+	"g_whirl": {"name": "น้ำวน", "txt": "ดูดศัตรูจมลงกลางวง", "cd": 12.0, "what": "at", "r": 3.8, "dmg": 1.4, "hits": 6, "every": 0.25, "pull": 3.4, "poise": 8.0, "wait": 0.25, "stun": 1.0},
+	"g_dash": {"name": "พริบตาเทพ", "txt": "หลบได้ 3 ครั้งติด เร็วขึ้น 6 วินาที", "cd": 11.0, "what": "buff", "self": {"wings": 6.0}},
+	"g_sand": {"name": "พายุทะเลทราย", "txt": "ดูดศัตรูเข้ากลาง ตาพร่า", "cd": 12.0, "what": "at", "r": 3.8, "dmg": 1.15, "hits": 6, "every": 0.24, "pull": 2.6, "stun": 1.7, "poise": 8.0, "wait": 0.28},
+	"g_scale": {"name": "ชั่งหัวใจ", "txt": "เลือดน้อยกว่าครึ่ง โดนแรง 2 เท่า", "cd": 9.0, "what": "at", "r": 2.2, "dmg": 4.8, "exec": [0.5, 2.0], "poise": 24.0, "wait": 0.30},
+	"g_sun": {"name": "ดวงตาสุริยะ", "txt": "ดวงอาทิตย์เผาวงกว้างจากฟ้า", "cd": 14.0, "what": "at", "r": 5.0, "dmg": 1.9, "hits": 5, "every": 0.35, "burn": 3.0, "poise": 12.0, "wait": 0.45},
+	"g_scarab": {"name": "ด้วงคืนชีพ", "txt": "ถ้าล้มใน 20 วินาที จะลุกทันที", "cd": 30.0, "what": "buff", "self": {"scarab": 20.0}},
+	"g_gung": {"name": "หอกไม่พลาดเป้า", "txt": "หอกยักษ์ตกใส่ตัวแรงสุด", "cd": 12.0, "what": "at", "strong": true, "r": 2.8, "dmg": 9.5, "stun": 1.5, "poise": 55.0, "wait": 0.60},
+	"g_rune": {"name": "อักษรรูนเยือกแข็ง", "txt": "แช่แข็งศัตรูรอบตัว 3 วินาที", "cd": 14.0, "what": "around", "r": 5.2, "dmg": 2.6, "stun": 3.0, "poise": 14.0, "wait": 0.28},
+	"g_smash": {"name": "ทุบสะเทือนฟ้า", "txt": "ทุบพื้น ล้มทั้งวง", "cd": 10.0, "what": "around", "r": 4.8, "dmg": 6.2, "stun": 1.4, "poise": 46.0, "wait": 0.36},
+	"g_roar": {"name": "ฟ้าคำราม", "txt": "ค้อนเรียกฟ้าผ่ารอบตัวไม่หยุด", "cd": 12.0, "what": "around", "r": 5.6, "dmg": 1.25, "hits": 6, "every": 0.30, "poise": 9.0, "wait": 0.2, "free": true},
+	"g_raven": {"name": "ฝูงอีกา", "txt": "รุมจิกต่อเนื่อง 5 วินาที", "cd": 13.0, "what": "at", "r": 3.0, "dmg": 0.85, "hits": 10, "every": 0.5, "poise": 4.0, "wait": 0.25, "follow": true},
+	"g_dead": {"name": "ปลุกกองทัพกระดูก", "txt": "เรียกโครงกระดูก 5 ตัวมาสู้ 12 วินาที", "cd": 16.0, "what": "summon", "n": 5, "t": 12.0, "dmg": 0.8, "poise": 5.0, "wait": 0.3},
+	"g_reap": {"name": "เคียวเกี่ยววิญญาณ", "txt": "กวาดกว้างตรงหน้า ดูดเลือด", "cd": 8.0, "what": "around", "r": 5.0, "front": true, "dmg": 5.0, "drain": 0.35, "poise": 22.0, "wait": 0.20},
+	"g_fear": {"name": "เสียงกรีดร้อง", "txt": "ศัตรูทุกตัวขวัญหนี 3 วินาที", "cd": 15.0, "what": "around", "r": 9.0, "dmg": 0.8, "stun": 3.0, "poise": 14.0, "wait": 0.30},
+	"g_ghost": {"name": "วิญญาณล้อมตัว", "txt": "กันดาเมจแล้วพุ่งใส่ศัตรู 5 ดวง", "cd": 12.0, "what": "shot", "count": 5, "home": true, "dmg": 2.0, "poise": 8.0, "speed": 9.0, "wait": 0.25, "self": {"aegis": 3.0}},
+	"dragon": {"pierce": true, "dmg": 1.6, "poise": 8.0, "speed": 13.0},
+	"star": {"r": 1.8, "dmg": 2.4, "poise": 10.0},
+	"strike": {"r": 1.4, "dmg": 2.2, "poise": 10.0},
+	"scales": {"r": 2.8, "dmg": 1.0, "poise": 8.0},
 }
 ## Blade directions are how the player sees them on screen, taken from the animation clips.
 ## clip, from = first second used, back = wind-up peak, hit = contact second in the clip
@@ -110,3 +170,42 @@ static func place(stage: int) -> int:
 	return ((stage - 1) / 5) % 3
 ## parry window, wind-up scale, damage scale, foe life scale
 const DIFF := [[0.56, 1.2, 0.5, 0.6], [0.42, 1.0, 1.0, 1.0], [0.30, 0.86, 1.3, 1.1]]
+
+## The skill book: what can be learned, line by line. The last group is carried, not pressed.
+const BOOK := {
+	"tank": ["bash", "charge", "disk", "quake", "wall", "heal", "judge", "rock", "chain", "taunt", "thorn", "banner"],
+	"swift": ["pierce", "storm", "knives", "clone", "poison", "vanish", "rain", "disc", "step", "smoke", "drain", "mark"],
+	"mage": ["fire", "bolt", "ice", "meteor", "barrier", "hole", "tornado", "ray", "chainbolt", "firewall", "slow"],
+	"great": ["sweep", "split", "leap", "wave", "rage", "shout", "erupt", "spin", "stab", "blood", "execute", "pull"],
+	"all": ["p_hp", "p_crit", "p_regen", "p_walk", "p_gold", "p_cd", "p_res", "p_dash"]}
+const TOP := 5 # steps of a skill
+const GOD_T := 20.0 # seconds in the shape of a god
+const GOD := {"zeus": ["เทพกรีก", Color(1.0, 0.84, 0.44)], "ra": ["เทพอียิปต์", Color(1.0, 0.58, 0.22)], "odin": ["เทพนอร์ส", Color(0.50, 0.88, 1.0)], "necro": ["เนโครแมนเซอร์", Color(0.45, 1.0, 0.60)]}
+
+static func line(id: String) -> String:
+	if id.begins_with("g_"):
+		return "god"
+	for k in BOOK:
+		if id in BOOK[k]:
+			return k
+	return "all"
+
+static func passive(id: String) -> bool:
+	return id.begins_with("p_")
+
+## A skill as strong as it has been trained.
+static func trained(id: String, lvl: int) -> Dictionary:
+	var s: Dictionary = SKILL[id].duplicate()
+	var n := clampi(lvl, 1, TOP) - 1
+	if s.has("dmg"):
+		s.dmg *= 1.0 + 0.12 * n
+	if s.has("cd"):
+		s.cd *= 1.0 - 0.03 * n
+	return s
+
+static func skill_cost(id: String, lvl: int) -> int:
+	return [20000, 40000, 80000, 160000, 320000][clampi(lvl, 0, 4)]
+
+## Hero level a step asks for.
+static func skill_need(id: String, lvl: int) -> int:
+	return 1 + lvl * 3
