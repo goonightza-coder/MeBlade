@@ -961,6 +961,8 @@ func _stage_menu(dt: float) -> void:
 	var gear := hud.page == "gear"
 	var make := hud.page == "make"
 	key.visible = team or gear or make
+	key.light_color = Color(1.0, 0.93, 0.85)
+	key.position = Vector3(-1.9, 3.0, 3.6)
 	key.light_energy = 5.0 if gear else (1.7 if make else 3.0)
 	var lead := "h%d" % sv.lead
 	for k in show:
@@ -1047,6 +1049,13 @@ func _sync(dt: float) -> void:
 			sm.set_shader_parameter("arc", fight.arc(f))
 			sm.set_shader_parameter("col", Color(1.0, 0.12, 0.06) if f.heavy() else Color(1.0, 0.66, 0.25))
 			sm.set_shader_parameter("fill", clampf(1.0 - f.tti() / maxf(f.dur + Fight.STRIKE_T, 0.1), 0.0, 1.0) if f.st == Fight.S.WIND else 1.0)
+	# whoever is in the shape of a god is lit from the side of the player's eyes
+	var gl := fight.me.god_t > 0.0 and not over
+	key.visible = gl
+	if gl:
+		key.light_color = Fx.More.OF[hero.get_meta("god", "zeus")][0].lerp(Color.WHITE, 0.45)
+		key.light_energy = 3.2 * minf(1.0, fight.me.god_t)
+		key.position = hero.position + Vector3(sin(cam_yaw), 0, cos(cam_yaw)) * 2.6 + Vector3(0, 3.0, 0)
 	_shots(dt)
 	_dead(dt)
 	_decoy(dt)

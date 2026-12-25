@@ -344,9 +344,11 @@ func gear() -> void:
 	h.txt(Vector2(X, y + 56), Gear.TIER[it[2]][0] + ("  " + R.GOD[Gear.RELIC[id][0]][0] if Gear.RELIC.has(id) else "") + ("  ใส่แล้วเป็น" + R.CLASS[it[1]].name if it[1] != "" else ""), 17, Color(tc, 0.9))
 	y += 64
 	var ln := Gear.lines(id, maxi(lvl, 0))
+	if Gear.RELIC.has(id):
+		ln = ["   ".join(ln)]
 	var low := y
 	for j in ln.size():
-		h.txt(Vector2(X, y + 22 + j * 25), ln[j], 19, PALE if j < it[4].size() else GOLD)
+		h.txt(Vector2(X, y + 22 + j * 25), ln[j], 19, PALE if j < it[4].size() or Gear.RELIC.has(id) else GOLD)
 		low = y + 22 + j * 25
 	if h.main.trial != "" and not id in have:
 		var old := ""
@@ -365,20 +367,20 @@ func gear() -> void:
 		h.g_show = clampi(h.g_show, 0, sk.size() - 1)
 		var cur: String = sk[h.g_show]
 		var room := S.end.y - 74 - y
-		var vh := clampf(room - 66, 90.0, W * 0.44)
-		var vw := minf(vh * 16.0 / 9.0, W * 0.62)
+		var vh := clampf(room - 32, 90.0, W * 0.44)
+		var vw := minf(vh * 16.0 / 9.0, W * 0.60)
 		vh = vw * 9.0 / 16.0
 		h.clip_box(cur, Rect2(X, y, vw, vh), tc)
 		var tx := X + vw + 14
-		h.txt(Vector2(tx, y + 18), "ร่างเทพได้", 15, Color(PALE, 0.7))
-		fold(Vector2(tx, y + 38), Gear.RELIC[id][3], 16, S.end.x - tx, tc.lightened(0.25))
+		h.txt(Vector2(tx, y + 14), "ร่างเทพได้", 15, Color(PALE, 0.7))
+		fold(Vector2(tx, y + 35), Gear.RELIC[id][3], 16, S.end.x - tx, tc.lightened(0.25))
 		for j in sk.size():
-			var r := Rect2(tx, y + 70 + j * 50, S.end.x - tx, 46)
+			var r := Rect2(tx, y + 62 + j * 50, S.end.x - tx, 46)
 			h.btn["gv_%d" % j] = r
 			h.draw_rect(r, Color(tc, 0.20 if j == h.g_show else 0.05))
 			h.draw_rect(r.grow(-1), Color(tc, 0.9 if j == h.g_show else 0.3), false, 2.0)
 			orb(sk[j], r.position + Vector2(24, 23), 19)
-			h.txt(r.position + Vector2(50, 29), R.SKILL[sk[j]].name, 16)
+			h.txt(r.position + Vector2(50, 29), R.SKILL[sk[j]].name, 18)
 		h.txt(Vector2(X, y + vh + 22), "%s: %s" % [R.SKILL[cur].name, R.SKILL[cur].txt], 17, PALE)
 	var b := S.end.y - 62
 	if lvl < 0:

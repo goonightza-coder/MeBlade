@@ -236,6 +236,7 @@ func pages() -> void: ## everything that gold can do, the training ground, the a
 	for t in ["swift", "mage", "great", "outfit", "jewel", "god", "tank"]:
 		tap("sh_" + t); await frames(3)
 		var id: String = g.hud.more.goods()[-1]; var had: int = sv.gold
+		if not g.hud.btn.has("si_" + id): tap("s_leaf"); await frames(3)
 		tap("si_" + id); await frames(3); await shot("shop_" + t); tap("buy"); await frames(3)
 		must("buy " + id, sv.own.has(id) and sv.gold == had - G.price(id))
 	tap("wear_shop"); await frames(3); must("wear from shop", "tank_w_n" in G.worn_list(sv.heroes[0].worn))

@@ -22,6 +22,11 @@ func whirl(at: Vector3, r0: float, r1: float, c: Array, dur: float, spin: float,
 	e.turn = spin
 	e.still = true
 
+## A pillar of light laid down: seen well from behind, where a flat line would be on edge.
+func lance(a: Vector3, b: Vector3, r: float, c: Array, dur: float, wait := 0.0) -> void:
+	var d := b - a
+	fx.put("tube", "beam", Transform3D(Basis(Quaternion(Vector3.UP, d.normalized())) * Basis.from_scale(Vector3(r, d.length(), r)), a), c, dur, Vector4(3, 0.6, 0, 0), wait)
+
 func glyphs(at: Vector3, r: float, c: Array, dur := 1.8, n := 3) -> void:
 	for i in n:
 		fx.sigil(at + Vector3(0, 0.02 * i, 0), r * [1.0, 0.66, 0.36][i], c, dur, [8.0, 6.0, 4.0][i])
@@ -128,7 +133,14 @@ func cast(id: String, r: Node3D, yaw: float, at: Vector3) -> bool:
 			if id == "taunt":
 				fx.shock(o, 7.0, fx.RED, 0.8, 0.12)
 				fx.flash(o + Vector3(0, 1.9, 0), 1.8, fx.RED, 0.35, 6.0)
-		"chain": fx.sigil(o, 1.3, GOLD, 0.6, 4.0)
+		"chain":
+			fx.dim(0.45, 0.7)
+			fx.sigil(o, 1.6, GOLD, 0.8, 4.0)
+			var e := at + Vector3(0, 1.15, 0)
+			lance(hand, e, 0.16, GOLD, 0.8)
+			for k in 12:
+				fx.put("floor", "shock", Transform3D(Basis((e - hand).normalized(), PI / 2 * (k % 2)) * Basis(Vector3.RIGHT, PI / 2) * Basis.from_scale(Vector3.ONE * 0.30), hand.lerp(e, (k + 0.5) / 12.0)), GOLD, 0.8, Vector4(0.35, 1, 0, 0), 0.015 * k)
+			fx.flash(e, 2.0, GOLD, 0.4, 8.0, 0.18)
 		"thorn", "banner", "blood", "drain":
 			var c: Array = {"thorn": [Color(1.0, 0.55, 0.45), Color(0.6, 0.05, 0.10)], "banner": GOLD}.get(id, fx.RED)
 			fx.dim(0.5, 0.7)
@@ -182,7 +194,11 @@ func cast(id: String, r: Node3D, yaw: float, at: Vector3) -> bool:
 			fx.smoke(o + Vector3(0, 0.3, 0), "ring", 26, 3.4, 1.9, Color(0.20, 0.17, 0.24), 1.8)
 			fx.smoke(o + Vector3(0, 1.0, 0), "ball", 14, 2.0, 1.7, Color(0.24, 0.20, 0.30), 1.6)
 			fx.flash(o + Vector3(0, 0.8, 0), 1.8, fx.VIOLET, 0.25)
-		"mark": fx.streak(hand, at + Vector3(0, 1.2, 0), 0.25, fx.RED, 0.35)
+		"mark":
+			fx.dim(0.5, 0.7)
+			for k in 2:
+				fx.streak(hand, at + Vector3(0, 1.2, 0), [0.7, 0.25][k], fx.RED, 0.45)
+			fx.sigil(at, 1.8, fx.RED, 1.4, 4.0)
 		"hole":
 			fx.dim(1.0, 2.0)
 			glyphs(at, 3.8, fx.VIOLET, 2.0)
@@ -355,8 +371,6 @@ func hit(id: String, r: Node3D, yaw: float, at: Vector3, rad: float, d: Dictiona
 				fx.crack(o, 2.6, GOLD, 2.0)
 				fx.smoke(o, "ring", 10, 2.4, 1.1, Color(0.42, 0.34, 0.28), 1.1)
 		"chain":
-			for k in 3:
-				fx.streak(o + up, from + up, [0.5, 0.26, 0.12][k], GOLD, 0.45)
 			for k in 7:
 				fx.put("floor", "shock", Transform3D(Basis(Vector3.RIGHT, PI / 2 * (k % 2)) * Basis.from_scale(Vector3.ONE * 0.24), (o + up).lerp(from + up, (k + 1) / 8.0)), GOLD, 0.45, Vector4(0.3, 1, 0, 0))
 			fx.shock(at, 1.8, GOLD, 0.45)
@@ -380,7 +394,8 @@ func hit(id: String, r: Node3D, yaw: float, at: Vector3, rad: float, d: Dictiona
 		"mark":
 			fx.sigil(at, 1.1, fx.RED, 7.8, 4.0)
 			fx.flash(at + Vector3(0, 1.3, 0), 1.7, fx.RED, 0.4, 4.0)
-			fx.put("floor", "sigil", Transform3D(Basis(Vector3.RIGHT, PI / 2) * Basis.from_scale(Vector3.ONE * 0.7), at + Vector3(0, 1.4, 0)), fx.RED, 0.9, Vector4(4, 1, 0, 0))
+			for k in 3:
+				fx.put("floor", "sigil", Transform3D(Basis(Vector3.RIGHT, PI / 2) * Basis.from_scale(Vector3.ONE * (0.55 + 0.35 * k)), at + Vector3(0, 1.4, 0.6)), fx.RED, 1.2, Vector4([4, 3, 8][k], 1, 0, 0))
 		"hole":
 			fx.sparks(at + Vector3(0, 1.4, 0), "ball", 10, 2.4, fx.VIOLET, 0.5, 0.4)
 			if last:
@@ -393,8 +408,18 @@ func hit(id: String, r: Node3D, yaw: float, at: Vector3, rad: float, d: Dictiona
 			var c: Array = fx.ICE if id == "ray" else ZEUS
 			var a := from + Vector3(0, 1.35, 0) + (to - from).normalized() * 0.8
 			var b := to + Vector3(0, 1.1, 0)
+			for k in 3:
+				lance(a, b, [0.95, 0.55, 0.26][k], fx.BLUE if k == 0 and id == "ray" else c, [0.75, 0.85, 0.95][k])
 			for k in 4:
-				fx.streak(a, b, [2.6, 1.6, 0.9, 0.45][k], fx.BLUE if k == 0 and id == "ray" else c, 0.75)
+				var q := a.lerp(b, 0.15 + 0.25 * k)
+				fx.put("floor", "shock", Transform3D(Basis(Quaternion(Vector3.UP, (b - a).normalized())) * Basis.from_scale(Vector3.ONE * (1.3 + 0.2 * k)), q), c, 0.6, Vector4(0.22, 1, 0, 0), 0.05 * k)
+			fx.flash(b, 3.0, c, 0.5, 9.0)
+			for k in 6:
+				var q := from.lerp(to, (k + 1.2) / 6.6)
+				fx.crack(q, 0.9 + 0.1 * k, c, 1.8, 0.04 * k)
+				fx.beam(q, 0.42 + 0.05 * k, 2.4 + 0.35 * k, c, 0.7, 0.0, 0.04 * k)
+				if id == "g_spear":
+					fx.bolt(q + Vector3(randf_range(-0.7, 0.7), 6.0, 0), q, 0.34, fx.BOLT, 0.45, 0.04 * k)
 			if id == "g_spear":
 				var e := things("w_spear_z", Transform3D(Basis(Quaternion(Vector3.UP, (b - a).normalized())) * Basis.from_scale(Vector3.ONE * 1.6), a), [Color(1.0, 0.95, 0.7), ZEUS[0]], 0.42, 2.4)
 				e.v = (b - a) / 0.34
@@ -436,8 +461,10 @@ func hit(id: String, r: Node3D, yaw: float, at: Vector3, rad: float, d: Dictiona
 			fx.rocks(from + f * len * 0.5, 30, 6.8, 0.16, c[0], 1.3, 1.6)
 			fx.light(from + f * len * 0.5 + Vector3(0, 1.8, 0), c[0], 15.0)
 		"stab":
+			for k in 2:
+				lance(from + up, to + up, [0.55, 0.22][k], fx.FIRE, 0.55)
 			for k in 3:
-				fx.streak(from + up, to + up, [1.3, 0.7, 0.3][k], fx.FIRE, 0.4)
+				fx.put("floor", "shock", Transform3D(Basis(Quaternion(Vector3.UP, (to - from).normalized())) * Basis.from_scale(Vector3.ONE * (1.5 - 0.3 * k)), (from + up).lerp(to + up, 0.35 + 0.25 * k)), fx.FIRE, 0.5, Vector4(0.25, 1, 0, 0), 0.04 * k)
 			fx.flash(to + up, 1.7, fx.FIRE, 0.3, 6.0)
 			fx.sparks(to + up, "ball", 20, 2.6, fx.FIRE, 0.5, 0.6)
 		"execute", "g_scale":

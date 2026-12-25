@@ -81,6 +81,16 @@ func run() -> void:
 	rest(); f.foes[0].pos = Vector2(0, -2.0); var id: String = f.me.k.skills[0]; t(2, spot(id), true); t(3, spot(f.me.k.skills[1]), true); t(2, spot(id), false); t(3, spot(f.me.k.skills[1]), false); await frames(1)
 	say("tapping two buttons together still works", n("skill") == 1)
 	rest(); t(4, spot("block"), true); await frames(5); say("big button raises the shield", f.me.blocking); t(4, spot("block"), false); await frames(2); say("and lowers it", not f.me.blocking)
+	await frames(30); rest(); f.foes[0].pos = Vector2(0, -2.0); press("attack"); await frames(3); say("attack button: one tap one cut", n("slash") == 1 and n("dash") == 0)
+	await frames(30); rest(); f.foes[0].pos = Vector2(0, -2.0); t(5, spot("attack"), true); await frames(45); var many: int = n("slash"); t(5, spot("attack"), false); say("held it goes on", many >= 3); await frames(30); say("and stops with the finger", n("slash") <= many + 1)
+	rest(); t(1, J, true); m(1, J + Vector2(90, 0)); await frames(3); press("dodge"); await frames(2); say("dodge button goes where the stick points", away(R)); t(1, J, false); await frames(20)
+	rest(); f.foes[0].pos = Vector2(0, -2.0); await frames(2); press("dodge"); await frames(2); say("without the stick it goes away from the foe", n("dash") == 1 and got.filter(func(x): return x[0] == "dash")[0][1].y > 0.85); await frames(20)
+	rest(); f.me.pos = Vector2(0, 3.0); t(1, J, true); m(1, J + Vector2(0, -90)); f.foes[0].pos = Vector2(0, -6.0); t(5, spot("attack"), true); await frames(20); say("walks and cuts at once", n("slash") >= 1 and g.joy_on and f.me.vel.length() > 0.5); t(5, spot("attack"), false); t(1, J, false)
+	f.me.relic = true; f.me.god_m = 100.0; g.sv.heroes[0].worn.weapon = "spear_z"; g.sv.own.spear_z = 0; f.me.gods = ["g_storm", "g_spear"]
+	for k in f.me.gods: f.me.cd[k] = 0.0
+	await frames(3); rest(); press("god"); await frames(3); say("god button changes the shape and the skills", f.me.god_t > 19.0 and f.me.skills == f.me.gods and g.men[0].rig.get_meta("parts").body == "o_m_zeus")
+	await frames(40); rest(); f.foes[0].pos = Vector2(0, -2.0); press("g_storm"); await frames(3); say("god skill works", n("skill") == 1)
+	f.me.god_t = 0.05; await frames(6); say("and it ends", f.me.god_t <= 0.0 and not "g_storm" in f.me.skills and g.men[0].rig.get_meta("parts").body == "o_m_tank_c")
 	await frames(30); rest(); t(2, A, true); await drag([[2, A]], R); t(2, A, false); t(2, A, true); await drag([[2, A]], -R); t(2, A, false)
 	say("fingers leave no trace", g.touches.is_empty())
 	get_tree().quit()

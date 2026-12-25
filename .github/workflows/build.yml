@@ -64,10 +64,12 @@ jobs:
           play pages --pages
           play revive --revive --crowd=3 --cls=great --stage=7
           play boss --cls=great --stage=10 --crowd=1 --rich=l
+          play gods --cls=swift --god=khopesh+neck_ra+ring_raven+ear_soul+brace_hermes --crowd=4 --stage=5
+          play spear --cls=tank --god=spear_z --mates=mage --crowd=3 --stage=4
           play party --cls=mage --mates=tank,swift,great --crowd=5 --swap --rich=r
           ! grep -E "SCRIPT ERROR|: false|GLYPH FAILED|NO BUTTON|TEAM WRONG|GEAR WRONG|PAGE WRONG" sim.log play-*.log
           grep -q "END mode=4" play-fresh.log && grep -q "END mode=5" play-lose.log && grep -q "END mode=4" play-party.log && grep -q "END mode=4" play-revive.log
-          for n in swift great boss pages; do grep -qE "END mode=[45]" play-$n.log; done
+          for n in swift great boss pages gods spear; do grep -qE "END mode=[45]" play-$n.log; done
       - name: Signing key
         env:
           KS: ${{ secrets.KEYSTORE_BASE64 }}

@@ -231,7 +231,7 @@ def neck_skull(F):
 ALLG = ['spear_z', 'shield_z', 'trident', 'khopesh', 'gungnir', 'hammer', 'scythe', 'neck_ra', 'ring_scarab', 'ring_raven', 'brace_hermes', 'ear_soul', 'neck_skull']
 for k in ALLG: setattr(items, k, globals()[k])
 # ------------------------------------------------------------------ parts of a god's body
-def headband(F, o, el0=26, lift=6, off=.018, n=60):
+def headband(F, o, el0=26, lift=6, off=.022, n=60):
     c0 = np.array([0, o.ey + .004, o.ez + .078]); a = np.linspace(0, TAU, n, endpoint=False); el = np.deg2rad(el0 + lift * np.cos(a)); r_, d = F.sph(c0, np.stack([a] * 5), np.stack([el] * 5), smooth=2.); r_ = np.maximum(r_[2], .082) + off; return a, c0 + d[2] * r_[:, None], d[2]
 def head_zeus(F, m, h, o):
     m.tag = 'keep'; a, p, d = headband(F, o, 24, 8, .020)

@@ -2,7 +2,7 @@ extends RefCounted
 ## Daily tasks and lasting goals. Everything is counted in one tally; a day remembers where the tally stood in the morning.
 const Gear = preload("res://scripts/gear.gd")
 const DAY := {"win": [3, "ชนะ %d ด่าน", 40000], "parry": [20, "ปัดป้อง %d ครั้ง", 30000], "skill": [30, "ใช้สกิล %d ครั้ง", 30000], "kill": [10, "ล้มศัตรู %d ตัว", 30000], "forge": [3, "ตีบวก %d ครั้ง", 20000]}
-const LIFE := {"win": ["ชนะสะสม", [5, 25, 100]], "parry": ["ปัดป้องสะสม", [50, 300, 1000]], "kill": ["ล้มศัตรูสะสม", [20, 200, 1000]], "boss": ["ล้มบอส", [1, 5, 20]], "stage": ["ปลดล็อกถึงด่าน", [6, 16, 31]], "best": ["ตีบวกสูงสุด", [5, 7, 10]], "items": ["มีของสะสม", [15, 28, 41]]}
+const LIFE := {"win": ["ชนะสะสม", [5, 25, 100]], "parry": ["ปัดป้องสะสม", [50, 300, 1000]], "kill": ["ล้มศัตรูสะสม", [20, 200, 1000]], "boss": ["ล้มบอส", [1, 5, 20]], "stage": ["ปลดล็อกถึงด่าน", [6, 16, 31]], "best": ["ตีบวกสูงสุด", [5, 7, 10]], "items": ["มีของสะสม", [15, 40, 69]]}
 const PAY := [50000, 250000, 1000000]
 
 static func today(sv: Dictionary) -> void:
