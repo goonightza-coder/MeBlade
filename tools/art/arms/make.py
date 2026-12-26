@@ -164,6 +164,16 @@ def shell(A,B,r0,r1,a0,a1,col,edge,n=4,m=9,t=.008,lip=.012,face=(0,0,-1),pts=Non
     T=np.array(grid(n,m));g=np.array([1. if i in(0,n-1) or j in(0,m-1) else 0. for i in range(n) for j in range(m)]);T=out(P,T,lambda c:c-A-((c-A)@d)[:,None]*d);M.add(P,T,col,g=g*.0,crease=50);M.add(Q,T[:,::-1],col,b=.7)
     R_=[P[i*m+0] for i in range(n)]+[P[(n-1)*m+j] for j in range(1,m)]+[P[i*m+m-1] for i in range(n-2,-1,-1)]+[P[j] for j in range(m-2,0,-1)];R_=np.array(R_+[R_[0]]);return M+tube(R_,.0065,edge,5,cap=False)
 def limb(o):return o # readability
+def sleeve(t0,t1,r0,r1,c,c2,e,pts=None):
+    """a guard closed all round the forearm, close to the sleeve, with a second plate on its outer side"""
+    d=WR-EL;at=lambda t:EL+d*t;M=shell(at(t0),at(t1),r0,r1,-pi,pi,c,e,5,17,face=(.6,.5,.35),t=.006,lip=.004);l=t1-t0;k=lambda t:r0+(r1-r0)*(t-t0)/l
+    a,b=t0+l*.10,t0+l*.74;return M+shell(at(a),at(b),k(a)+.013,k(b)+.013,-.80,.80,c2,e,4,9,face=(.6,.5,.35),t=.006,lip=.002,pts=pts or(lambda x,y:.22*y*(1-2*abs(x-.5))))
+def dome(col,edge,r,w=1.75,h=.052,n=5,m=11):
+    """closes the shoulder above the first plate"""
+    d=OUTW;f=V(.75,.62,0);f=f-d*(f@d);f/=np.linalg.norm(f);s=np.cross(d,f);A=SH-OUTW*.040;P=[]
+    for u in np.linspace(0,1,n):
+        for b in np.linspace(-w,w,m):P.append(A-d*h*sin(u*pi/2)+(cos(b)*f+sin(b)*s)*max(r*cos(u*pi/2),.004))
+    P=np.array(P);T=np.array(grid(n,m));T=out(P,T,lambda c:c-(A+d*.05));M=Mesh();M.add(P,T,col,crease=60);M.add(P-(P-A)*.05,T[:,::-1],col,b=.7);return M
 def pair(f):
     """a piece for the right side and its mirror for the left"""
     M=Mesh()
@@ -174,14 +184,15 @@ on=lambda o,b:Mesh().put(o,bone=Bn[b])
 OUTW=(EL-SH)/np.linalg.norm(EL-SH) # down the arm
 def layers(n,col,edge,r=.118,grow=.010,w=1.75,step=.042,pts=None):
     """overlapping plates over the shoulder, the lowest first"""
-    M=Mesh();up=V(.62,.75,0)
+    M=dome(col,edge,r+grow*n*.6+.004,w)
     for i in range(n):
         a=SH+OUTW*(-.045+step*i);M+=shell(a,a+OUTW*.075,r+grow*(n-i)*.6,r+grow*(n-i)*.9,-w,w,col if i%2==0 else col,edge,3,11,face=(.75,.62,0),pts=pts)
     return M
 def top(k=.0):return SH+V(.055,.105,0)+V(.02,.03,0)*k
 def armour(n):
     s=Mesh();q=Mesh() # s: one side, q: the middle
-    fore=lambda c='main',e='trim',r=.082,pts=None:on(shell(EL+(WR-EL)*.18,EL+(WR-EL)*.86,r+.010,r-.004,-1.25,1.25,c,e,4,9,face=(.6,.5,.35),pts=pts),'fa_r')
+    of={'lion':0,'tort':0,'zeus':0,'odin':0,'magma':1,'tiger':1,'moth':1,'bird':1,'lotus':2,'drag':2,'ra':2,'death':2}[n] # who wears it: 0 the sleeve with plates, 1 a narrow sleeve, 2 also a wide one, which begins to open half way down
+    fore=lambda c='main',e='trim',pts=None:on(sleeve(*[(.10,.70,.088,.078),(.08,.72,.076,.062),(-.02,.30,.078,.078)][of],c,'main2' if c!='main2' else 'main',e,pts),'fa_r')
     shin=lambda c='main',e='trim',pts=None:on(shell(KN+V(0,-.02,0),KN+(AN-KN)*.80,.098,.076,-1.15,1.15,c,e,4,9,pts=pts),'sn_r')
     tas=lambda c='main',e='trim',l=.24,w=.085,a=.95:on(shell(V(.03,.985,.0),V(.055,.985-l,.0),.205,.245,a-.52,a+.52,c,e,4,7,face=(0,0,-1),pts=lambda x,y:-.16*y*(2*abs(x-.5))**2),'pelvis')
     tip=lambda x,y:.26*y*(1-2*abs(x-.5)) # plates that run out in a point
@@ -231,10 +242,11 @@ def armour(n):
         s+=arm(dragon(),.092,SH+V(.10,.125,-.055),rot('y',-.55)@rot('x',.1))+fore('main','trim')+shin('main','trim')+tas('main','trim',.27)+tas('main2','trim',.18,a=.05)
         q+=gorget()+crest(Mesh().put(dragon(),M=rot('x',.35)),.058,-.200,1.37)+buckle(plate(oval(1,1,18),.18,'trim',.15)+ball(.55,'glow',10,7).move(0,0,-.2),.045)+collar('main','trim')
     elif n=='tiger':
+        s+=on(dome('main','trim',.134),'ua_r')
         for i in range(3):s+=on(shell(SH+OUTW*(-.055+.05*i),SH+OUTW*(.035+.05*i),.128-.007*i,.142-.007*i,-1.6,1.6,('main','main2','main')[i],'trim',3,9,face=(.75,.62,0),pts=lambda x,y:.5*y*(1-2*abs(x-.5))),'ua_r')
         for i in range(3):z=-.055+.05*i;s+=on(tube(bez(SH+V(.06,.115,z),SH+V(.13,.19,z*1.3),SH+V(.22,.20,z*1.6),SH+V(.27,.13,z*1.7),n=8),[.022,.019,.012,.001],'steel',6),'ua_r')
         s+=arm(tiger(),.090,SH+V(.075,.095,-.085),rot('y',-.45))+fore('main','trim',pts=tip)+shin('main','trim',tip)+tas('main','trim',.24)
-        for i in range(3):s+=on(tube(bez(EL+(WR-EL)*.75+V(.05,.06+.0*i,.03-.03*i),EL+(WR-EL)*1.0+V(.06,.05,.03-.035*i),EL+(WR-EL)*1.25+V(.045,.03,.03-.035*i),n=6),[.011,.009,.001],'steel',5),'fa_r')
+        for i in range(3):s+=on(tube(bez(EL+(WR-EL)*.62+V(.038,.045,.025-.026*i),EL+(WR-EL)*.95+V(.050,.045,.026-.030*i),EL+(WR-EL)*1.22+V(.040,.028,.026-.030*i),n=6),[.011,.009,.001],'steel',5),'fa_r')
         q+=gorget()+crest(bolt(),.075,-.232)+buckle(tiger(),.062)+collar('main2','trim')
     elif n=='zeus':
         s+=on(layers(3,'trim','trim',r=.118),'ua_r')
@@ -243,6 +255,7 @@ def armour(n):
         for i in range(5):s+=on(leaf(bez((.035+.045*i,1.0,-.20+.035*i),(.04+.055*i,.88,-.235+.045*i),(.045+.06*i,.76,-.225+.05*i),n=5),[.022,.026,.020,.014],'main' if i%2 else 'main2',up=(.1+.2*i,0,-1),thick=.005,rim='trim'),'pelvis')
         q+=gorget('trim','main')+crest(bolt(),.080,-.232)+buckle(sun('trim','glow',10),.055)+collar('main','trim')
     elif n=='ra':
+        s+=on(dome('trim','trim',.142,1.7),'ua_r')
         for j in range(3):s+=on(shell(SH+OUTW*(-.05+.045*j),SH+OUTW*(.03+.045*j),.134-.006*j,.146-.006*j,-1.7,1.7,('trim','main','main2')[j],'trim',3,11,face=(.75,.62,0)),'ua_r')
         for i in range(6):s+=on(leaf(bez(SH+V(.06,.12,-.02),SH+V(.13+.012*i,.17-.012*i,-.02+.012*i),SH+V(.23+.004*i,.26-.055*i,-.02+.03*i),n=6),[.012,.022,.020,.002],('trim','main','main2')[i%3],up=(-.3,.6,-.8),thick=.005),'ua_r')
         s+=fore('trim','main2')+shin('trim','main2')+tas('main','trim',.24)
@@ -262,6 +275,9 @@ def armour(n):
         for i in range(4):
             q+=on(mirror(tube(bez((.012,1.40-.045*i,-.222),(.085,1.405-.045*i,-.205),(.150-.008*i,1.37-.045*i,-.12),(.165-.010*i,1.34-.045*i,-.04),n=9),[.012,.012,.010,.002],'bone',6)),'chest')
         q+=on(tube([(0,1.43,-.222),(0,1.23,-.222)],[.016,.013],'bone',6),'chest')+buckle(skull(),.085,-.19)+collar('main','bone')
+    small={'moth':.86,'bird':.86,'lotus':.80,'drag':.80,'ra':.88,'death':.88}.get(n,1.) # slighter shoulders for slighter sleeves
+    for p in s.L:
+        if p['bone']==Bn['ua_r']:p['P']=SH+(p['P']-SH)*small
     q+=on(sign(motif(n),{'lion':.115,'moth':.150,'drag':.115,'bird':.115,'tiger':.12,'death':.14,'ra':.13}.get(n,.125),(0,1.285,.150),pi),'chest') # the sign on the back
     return pair(s)+q
 # ---------------------------------------------------------------- what floats behind the back when a set is whole (bone: chest)
