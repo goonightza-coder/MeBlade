@@ -20,6 +20,7 @@ var to := ""
 var open := false
 var k := 0.0 # 0 closed .. 1 open
 var rift := ShaderMaterial.new()
+var hole := MeshInstance3D.new()
 var crack := ShaderMaterial.new()
 var storm := ShaderMaterial.new()
 var shards: Array = []
@@ -35,14 +36,13 @@ func _ready() -> void:
 	for q in [[rift, "rift"], [crack, "crack"], [storm, "vortex"]]:
 		q[0].shader = load("res://shaders/world/%s.gdshader" % q[1])
 		q[0].set_shader_parameter("noise", n)
-	var m := MeshInstance3D.new()
 	var qm := QuadMesh.new()
 	qm.size = Vector2(W, H)
-	m.mesh = qm
-	m.material_override = rift
-	m.position.y = H * 0.46
-	m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(m)
+	hole.mesh = qm
+	hole.material_override = rift
+	hole.position.y = H * 0.46
+	hole.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(hole)
 	var pm := PlaneMesh.new()
 	pm.size = Vector2.ONE * W * 2.6
 	ground.mesh = pm
@@ -142,6 +142,16 @@ func set_quality(level: int) -> void:
 	embers.emitting = level > 0
 
 ## True while the look of the world has to follow.
+## The gate never stands between the camera and the one who is played: just arrived, or fighting with the back to it.
+func clear_view(eye: Vector3, who: Vector3) -> void:
+	var a := eye.z - position.z
+	var b := who.z - position.z
+	var hide := a * b < 0.0 and absf(a) < 9.0 and absf(b) < 9.0 and absf(eye.x - position.x) < W * scale.x
+	hole.visible = not hide
+	embers.visible = not hide
+	for s in shards:
+		s[0].visible = not hide
+
 func tick(dt: float) -> bool:
 	var was := k
 	k = move_toward(k, 1.0 if open else 0.0, dt / T_OPEN)

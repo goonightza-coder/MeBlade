@@ -133,6 +133,17 @@ func _stair() -> void:
 			_plain(m, _spin(q, b), Vector3(0.18, 1.2, 0.18), Color(0.24, 0.15, 0.09), WOOD)
 
 func _shrines() -> void:
+	var g := on(-62, -71.5) - Vector3(0, 0.8, 0) # a grave of the old ones; its door is the hidden way
+	var h := _part(g)
+	_box(h, _spin(g, 0.0), Vector3(7.6, 6.4, 6.0), pale * 0.62, [STONE, STONE, STONE, STONE], STONE)
+	solids.add(g + Vector3(0, 3.2, 0), Vector3(7.6, 6.4, 6.0))
+	for q in [-1.0, 1.0]:
+		_box(h, _spin(g + Vector3(3.3 * q, 0, 3.2), 0.12 * q), Vector3(1.7, 6.8, 1.6), pale * 0.72, [STONE, STONE, STONE, STONE], STONE)
+		_box(h, _spin(g + Vector3(3.3 * q, 2.4, 3.3), 0.12 * q), Vector3(0.3, 2.4, 1.62), lit * 0.8, [LIGHT, -1.0, -1.0, -1.0], -1.0)
+		solids.add(g + Vector3(3.3 * q, 3.4, 3.2), Vector3(1.8, 6.8, 1.7))
+	_box(h, _spin(g + Vector3(0, 6.2, 1.6), 0.05), Vector3(10.4, 1.5, 6.4), pale * 0.66, [STONE, STONE, STONE, STONE], STONE)
+	solids.add(g + Vector3(0, 6.95, 1.6), Vector3(10.4, 1.5, 6.4))
+	_door(on(-62, -68.42), 0.0, "vault", Color(0.45, 1.0, 0.55))
 	for q in [Vector2(9, 32), Vector2(-9, 32), Vector2(10, 14), Vector2(-10, 14), Vector2(6.4, 100), Vector2(-6.4, 100), Vector2(17, -14), Vector2(-17, -14)]: # old gate posts
 		var p := on(q.x, q.y) - Vector3(0, 0.4, 0)
 		var m := _part(p)
@@ -178,6 +189,7 @@ func build() -> void:
 	_sow(_crown(), cr, leaf, 330.0)
 	_sow(_cap(), caps, leaf, 170.0, true)
 	await get_tree().process_frame
+	_hang_doors(Color(0.17, 0.21, 0.17, 0.0))
 	_undergrowth()
 	for i in roots_at.size():
 		_seal(i, _spirit(), 3.6, 0.55)
@@ -317,7 +329,10 @@ func _undergrowth() -> void:
 	var l := []
 	for p in _scatter(520, 6, 128, 0.2, 0.5):
 		l.append([Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * rng.randf_range(0.7, 1.7)), p - Vector3(0, 0.05, 0)), Color(1, 1, 1).lerp(Color(1.25, 1.1, 0.55), rng.randf())])
-	_sow(_fern(12, 1.25, Color(0.13, 0.27, 0.07)), l, leaf, 62.0)
+	var low := ShaderMaterial.new()
+	low.shader = leaf.shader
+	low.set_shader_parameter("shy", 6.2)
+	_sow(_fern(12, 1.25, Color(0.13, 0.27, 0.07)), l, low, 62.0)
 	l = []
 	var h := []
 	for p in _scatter(150, 6, 126, 0.0, 0.4):
@@ -326,7 +341,7 @@ func _undergrowth() -> void:
 		l.append([Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * s), p), c])
 		if s > 1.6:
 			h.append([Transform3D(Basis.from_scale(Vector3.ONE * s * 2.4), p + Vector3(0, s * 0.6, 0)), Color.WHITE])
-	_sow(_shroom(), l, leaf, 95.0)
+	_sow(_shroom(), l, low, 95.0)
 	var by := {}
 	for q in h:
 		_put(by, q[0].origin, q)

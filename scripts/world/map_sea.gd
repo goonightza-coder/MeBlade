@@ -228,6 +228,7 @@ func build() -> void:
 	still.shader = leaf.shader
 	still.set_shader_parameter("wind", 0.06)
 	still.set_shader_parameter("through", 0.9)
+	still.set_shader_parameter("shy", 5.6)
 	_sow(_branch(), corals[0], still, 75.0)
 	_sow(_fan(), corals[1], still, 75.0)
 	_sow(_pipes(), corals[2], still, 75.0)

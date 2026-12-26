@@ -12,7 +12,7 @@
 
 ## แผนที่
 metro (เมืองหลัก) | ดันเจี้ยน `World.DUNGEONS`: station, tale, forest, ice, desert, sea, castle | throne
-ภายในอาคาร: guild, forge, dojo | vault (ห้องลับ แยกหีบตามดันเจี้ยน) | ชื่อไทยอยู่ใน `World.NAMES`
+ภายในอาคาร: guild, forge, dojo | vault (ห้องลับ มีในทุกดันเจี้ยน แยกหีบตามดันเจี้ยน) | ชื่อไทยอยู่ใน `World.NAMES`
 
 ## ประตูและเมือง
 - ประตูกลับในดันเจี้ยนเปิดเองเมื่อโหลดเสร็จ ไม่ต้องเรียก `set_gate`
