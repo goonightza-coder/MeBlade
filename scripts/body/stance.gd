@@ -50,6 +50,7 @@ var kind := ""
 var w := 0.0 # how much of the pose is ours, the rest is the clip
 var gust := Vector4.ZERO # for the cloth, see shaders/people/flow.gdshaderinc
 var foot := [Vector3.ZERO, Vector3.ZERO] # how far the feet are from where they rest: what is under them goes along
+var nose := 0.0 # how far what carries one points up: one leans against it and stays over the feet, never back
 var _t := 0.0
 var _ix := {}
 ## springs: [value, speed]. The later ones are softer and swing a little past the end
@@ -70,8 +71,8 @@ func tick(dt: float, on: bool, speed: float, curve: float, up: float) -> void:
 	w = move_toward(w, 1.0 if on else 0.0, dt * 2.8)
 	var to := Vector3(clampf(speed, 0.0, 1.0), clampf(curve, -1.0, 1.0), clampf(up, -1.0, 1.0))
 	_spring(_hip, to, 0.75, 0.85, dt)
-	_spring(_chest, _hip[0], 0.90, 0.60, dt)
-	_spring(_arms, _chest[0], 0.80, 0.50, dt)
+	_spring(_chest, to, 1.05, 0.72, dt) # the chest goes first, so that the head is never left behind
+	_spring(_arms, _chest[0], 0.95, 0.55, dt)
 	_spring(_cloth, to, 0.85, 0.42, dt)
 
 static func turned(yaw: float, pitch := 0.0, roll := 0.0) -> Basis: # yaw to the right, then bent forward and to the side as seen along the flight
@@ -95,13 +96,21 @@ func bend(o: Dictionary, sh_w: float, fa: float) -> void:
 	hip += Vector3(0.035 * h.y + 0.012 * b3, 0.010 * b1 - 0.025 * absf(h.y) - 0.03 * h.z, 0.010 * b2)
 	var B := {}
 	B.pelvis = _mix(P.pelvis, Q.pelvis, h.x, 0.14 * h.y + 0.02 * b3, 0.012 * b1, 0.10 * h.y + 0.018 * b1)
-	var chest := _mix(P.chest, Q.chest, c.x, 0.16 * c.y + 0.03 * b2, 0.018 * b2 - 0.08 * c.z, -0.06 * c.y - 0.020 * b1)
-	var head := _mix(P.head, Q.head, a.x, 0.26 * h.y + 0.04 * b3, 0.02 * b3 - 0.16 * c.z, -0.05 * a.y)
+	var chest := _mix(P.chest, Q.chest, c.x, 0.16 * c.y + 0.03 * b2, 0.018 * b2 + 0.03 * maxf(c.z, 0.0) * h.x - 0.06 * minf(c.z, 0.0), -0.06 * c.y - 0.020 * b1)
+	var head := _mix(P.head, Q.head, c.x, 0.26 * h.y + 0.04 * b3, 0.02 * b3 - 0.07 * c.z, -0.05 * a.y)
 	# what the recorded person does on top of standing still
 	var was: Basis = Basis(o.q[_ix.chest] as Quaternion)
 	var face: Basis = Basis(o.q[_ix.head] as Quaternion)
-	B.chest = chest * _rest(was, _mean.get(kind, [Basis(), Basis()])[0], 1.6)
-	B.head = head * _rest(face, _mean.get(kind, [Basis(), Basis()])[1], 1.2)
+	B.chest = chest * _rest(was, _mean.get(kind, [Basis(), Basis()])[0], lerpf(1.6, 0.45, clampf(c.x, 0.0, 1.0))) # racing it is held still
+	B.head = head * _rest(face, _mean.get(kind, [Basis(), Basis()])[1], lerpf(1.2, 0.45, clampf(c.x, 0.0, 1.0)))
+	var up := maxf(nose, 0.0)
+	if up > 0.001:
+		var R := Basis(Vector3.RIGHT, -up)
+		if kind in ["sword", "board", "skate"]:
+			hip = R * (hip - Vector3(0, up * 0.24, 0)) # the knees give, both feet stay down
+			B.pelvis = R * (B.pelvis as Basis)
+		B.chest = R * (B.chest as Basis)
+		B.head = R * (B.head as Basis)
 	var root := Transform3D(B.pelvis, hip)
 	var body := Transform3D(B.chest, hip + (B.pelvis as Basis).slerp((B.chest as Basis).orthonormalized(), 0.4) * Vector3(0, 0.15, 0))
 	var back := was.inverse()

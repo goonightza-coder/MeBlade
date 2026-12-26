@@ -927,6 +927,20 @@ func fly() -> void:
 	check("rises", g.me.position.y > y0 + 8.0)
 	stick(Vector2(0.25, -1)); await frames(40); await snap("sky2"); await frames(30)
 	check("flies fast", Vector2(g.me.vel.x, g.me.vel.z).length() > 12.0)
+	var tilt: float = g.eye.tilt # racing and climbing: the head is never left behind the hips
+	for t in [0.0, 0.3, 0.5]:
+		stick(Vector2(0, -1))
+		var least := 9.0
+		for i in 60:
+			g.eye.tilt = t
+			await frames(1)
+			var r = g.show_.hero.rig
+			if i > 25: least = minf(least, ((r.b["head"].global_transform * Vector3(0, 0.12, 0)) - r.b["pelvis"].global_position).dot(g.Battle.fwd(g.me.yaw)))
+		check("the head stays over the hips at tilt %.1f (%.2f)" % [t, least], least > 0.0)
+	stick(Vector2.ZERO)
+	g.eye.tilt = tilt
+	g.me.put(g.me.position, g.me.yaw)
+	await frames(20)
 	await tap("attack"); await frames(8); await snap("sky3")
 	check("throws light from the air", seen.has("air_cut"))
 	await tap("dodge"); await frames(6); await snap("sky4")
