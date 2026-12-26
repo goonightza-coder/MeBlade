@@ -48,7 +48,7 @@ jobs:
           ls -la shots
           git config user.name ci; git config user.email ci@users.noreply.github.com
           git worktree add -q --orphan -b pictures "$RUNNER_TEMP/p"
-          for f in shots/*.png; do convert "$f" -quality 85 "$RUNNER_TEMP/p/$(basename "${f%.png}").jpg"; done
+          cp shots/*.png "$RUNNER_TEMP/p/"
           cd "$RUNNER_TEMP/p" && git add -A && git commit -qm "Pictures drawn by Godot $GODOT" && git push -q -f origin pictures
       - name: Signing key
         env:
