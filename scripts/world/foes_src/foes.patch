@@ -1,5 +1,5 @@
 diff --git a/scripts/body/people.gd b/scripts/body/people.gd
-index 0323b01..550b328 100644
+index 0323b01..4f7d5e6 100644
 --- a/scripts/body/people.gd
 +++ b/scripts/body/people.gd
 @@ -39,6 +39,7 @@ static func _ready_info() -> void:
@@ -15,12 +15,25 @@ index 0323b01..550b328 100644
  	else:
  		r = _frame("f_" + kind)
 -	var b := _part("res://assets/foes/f_%s.res" % kind, [_foes[kind]])
-+	var b := _part(h.get("dir", "res://assets/foes/") + "f_%s.res" % kind, [_foes[kind]])
++	var b := _part(preload("res://scripts/world/foes.gd").file(kind, h), [_foes[kind]])
  	_wear(r, b, h.bind)
  	if h.has("beast") or h.scale > 1.4: # wings and horns reach far
  		b.custom_aabb = AABB(Vector3(-1.8, -0.4, -1.8), Vector3(3.6, 3.4, 3.6))
+diff --git a/scripts/play/battle.gd b/scripts/play/battle.gd
+index 4ad96d2..e32bf9b 100644
+--- a/scripts/play/battle.gd
++++ b/scripts/play/battle.gd
+@@ -247,7 +247,7 @@ func add_foe(kind: String, at: Vector3, lv := 1) -> Foe:
+ 	_n += 1
+ 	f.id = _n
+ 	f.kind = kind
+-	f.k = S.FOE[kind]
++	f.k = S.FOE[kind] if S.FOE.has(kind) else preload("res://scripts/world/foes.gd").GUARD[kind]
+ 	f.lv = lv
+ 	f.boss = f.k.has("boss")
+ 	f.still = f.k.has("still")
 diff --git a/scripts/play/skills.gd b/scripts/play/skills.gd
-index a8e77d1..e40ac7a 100644
+index a8e77d1..2d6e8d1 100644
 --- a/scripts/play/skills.gd
 +++ b/scripts/play/skills.gd
 @@ -140,52 +140,55 @@ const ATK := {
@@ -96,7 +109,49 @@ index a8e77d1..e40ac7a 100644
  	"station": {"lv": 1, "foes": ["rider", "rider", "ticket"], "boss": "b_station", "col": Color(0.42, 0.70, 1.0)}, "tale": {"lv": 4, "foes": ["puppet", "bramble", "puppet"], "boss": "b_tale", "col": Color(1.0, 0.40, 0.75)},
 -	"forest": {"lv": 7, "foes": ["wolf", "ent", "wolf"], "boss": "b_forest", "col": Color(0.50, 1.0, 0.50)}, "ice": {"lv": 10, "foes": ["icewolf", "frost", "icewolf"], "boss": "b_ice", "col": Color(0.62, 0.90, 1.0)},
 -	"desert": {"lv": 13, "foes": ["mummy", "scorp", "mummy"], "boss": "b_desert", "col": Color(1.0, 0.75, 0.32)}, "sea": {"lv": 16, "foes": ["jelly", "crab", "jelly"], "boss": "b_sea", "col": Color(0.35, 0.90, 1.0)},
-+	"forest": {"lv": 7, "foes": ["wolf", "ent", "wolf"], "boss": "b_forest", "col": Color(0.50, 1.0, 0.50)}, "ice": {"lv": 10, "foes": ["icewolf", "icebear", "icewolf"], "boss": "b_ice", "col": Color(0.62, 0.90, 1.0)},
++	"forest": {"lv": 7, "foes": ["wolf", "ent", "wolf"], "boss": "b_forest", "col": Color(0.50, 1.0, 0.50)}, "ice": {"lv": 10, "foes": ["icewolf", "icebear", "frost"], "boss": "b_ice", "col": Color(0.62, 0.90, 1.0)},
 +	"desert": {"lv": 13, "foes": ["catstone", "scorp", "mummy"], "boss": "b_desert", "col": Color(1.0, 0.75, 0.32)}, "sea": {"lv": 16, "foes": ["seaguard", "jelly", "crab"], "boss": "b_sea", "col": Color(0.35, 0.90, 1.0)},
  	"castle": {"lv": 19, "foes": ["stalker", "brute", "witch"], "boss": "b_gate", "col": Color(1.0, 0.34, 0.22)}, "throne": {"lv": 31, "foes": [], "boss": "b_demon", "col": Color(1.0, 0.22, 0.20)}}
  const LORDS := ["b_gate", "b_lava", "b_grave", "b_storm", "b_raven"] # of the five floors of the castle
+diff --git a/scripts/play/story.gd b/scripts/play/story.gd
+index 9233fe3..740c68c 100644
+--- a/scripts/play/story.gd
++++ b/scripts/play/story.gd
+@@ -3,6 +3,7 @@ extends RefCounted
+ ## seals keep its lord, in the castle a lord keeps every floor. Hands out the rewards.
+ const S = preload("res://scripts/play/skills.gd")
+ const P = preload("res://scripts/play/profile.gd")
++const Guard = preload("res://scripts/world/foes.gd")
+ enum { CALM, ALARM, RAID, WON, QUIET }
+ var main: Node
+ var state := QUIET
+@@ -52,7 +53,16 @@ func _fill(map: String) -> void:
+ 			w().open_floor(n)
+ 	for n in w().floor_count():
+ 		var k := 0
++		var post: Dictionary = Guard.posts(w(), map, n)
++		for i in post: # the first lords, met on the way
++			var f = b.add_foe(post[i], w().camps(n)[i], pf.dungeon_lv(map, n))
++			f.tag = -1
++			f.yaw = _toward(f.pos, w().spawn_at(n).origin)
++			w().guards.append(f.home)
+ 		for p in w().camps(n):
++			if post.has(k):
++				k += 1
++				continue
+ 			for i in (3 if k % 3 != 2 else 4):
+ 				var a: float = TAU * i / 3.0 + k
+ 				var q: Vector3 = w().push(p + Vector3(cos(a), 0, sin(a)) * 1.7, 0.6)
+@@ -190,6 +200,12 @@ func _fallen(f) -> void:
+ 		if rng.randf() < 0.10:
+ 			main.found_thing(roll(f.lv, [58, 34, 8, 0, 0]))
+ 		return
++	if f.k.has("guard"): # a good thing and a purse, but the dungeon goes on
++		w().guards.erase(f.home)
++		main.gain(60 + 28 * f.lv, 2000 + 700 * f.lv, 5 + f.lv / 3, "ล้มผู้พิทักษ์")
++		main.found_thing(roll(f.lv, [0, 45, 43, 12, 0]))
++		main.keep()
++		return
+ 	# a lord
+ 	var loot := [roll(f.lv, [0, 45, 45, 10, 0]), roll(f.lv, [0, 30, 48, 20, 2])]
+ 	var own: Array = P.Sets.SET.keys().filter(func(q): return P.Sets.SET[q].from == here and P.Sets.SET[q].g < 4) # the lord keeps the set of its place

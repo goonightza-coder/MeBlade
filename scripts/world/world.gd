@@ -74,6 +74,7 @@ var level := 1
 var ready_now := false
 var finds := Finds.new()
 var sound := Sound.new()
+var guards: Array = [] # where guardians still stand: set by the game, shown on the small map
 var chart := Chart.new()
 var came_from := "metro"
 var hour := 17.8 # time of day in the city, 0..24
@@ -148,6 +149,7 @@ func load_map(n: String) -> void:
 	sky.set_shader_parameter("tidy", 1.0 if pure else 0.0)
 	env.adjustment_color_correction = null if pure else _grade
 	solids.clear()
+	guards.clear()
 	gate.open = false
 	gate.k = 0.0
 	gate.visible = false
@@ -469,7 +471,7 @@ func mend(i := -1) -> void:
 			map.wreck.mend(i)
 
 # ---------------------------------------------------------------- the small map
-## [{pos, kind, name}]; kind: gate, door, root, boss, chest, warp, fire
+## [{pos, kind, name}]; kind: gate, door, root, boss, guard, chest, warp, fire
 func marks() -> Array:
 	var o := []
 	if map == null:
@@ -484,6 +486,8 @@ func marks() -> Array:
 			o.append({"pos": roots()[i], "kind": "root", "name": ""})
 	if map.has_method("boss_pos"):
 		o.append({"pos": boss_pos(), "kind": "boss", "name": ""})
+	for q in guards:
+		o.append({"pos": q, "kind": "guard", "name": ""})
 	for c in finds.chests:
 		if not c.open:
 			o.append({"pos": c.pos, "kind": "chest", "name": ""})
