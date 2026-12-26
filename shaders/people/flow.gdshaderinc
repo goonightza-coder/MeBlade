@@ -8,13 +8,13 @@ float flow(inout vec3 p, inout vec3 n, vec2 h) {
 	float in_ = step(1.0, h.y); // the lining stays inside
 	float side = sin(h.y * 6.2832 - gust.y);
 	float loose = mix(0.10, 1.0, smoothstep(0.10, 0.80, back));
-	float beat = sin(TIME * 9.0 - h.x * 4.2 + side * 1.3) * 0.60 + sin(TIME * 13.7 - h.x * 6.0 + side * 2.0) * 0.40;
-	float a = loose * (1.0 - 0.09 * in_) * (gust.x * mix(0.55, 1.0, h.x) + beat * 0.16 * h.x * min(gust.x * 1.6, 1.0));
+	float beat = sin(TIME * 5.2 - h.x * 3.6 + side * 1.4) * 0.62 + sin(TIME * 8.3 - h.x * 5.4 + side * 2.2) * 0.38;
+	float a = loose * (1.0 - 0.09 * in_) * (gust.x * mix(0.55, 1.0, h.x) + beat * 0.21 * h.x * min(gust.x * 1.6, 1.0));
 	vec2 o = p.yz - gust.zw;
 	float c = cos(a), s = sin(a);
 	p.yz = gust.zw + vec2(o.x * c + o.y * s, o.y * c - o.x * s);
 	n.yz = vec2(n.y * c + n.z * s, n.z * c - n.y * s);
 	p.x *= 1.0 - 0.07 * in_ * h.x;
-	p.x += side * back * 0.10 * h.x * min(gust.x, 1.0) + sin(TIME * 5.3 - h.x * 3.0) * 0.045 * h.x * loose * min(gust.x, 1.0);
+	p.x += side * back * 0.10 * h.x * min(gust.x, 1.0) + sin(TIME * 3.1 - h.x * 2.6) * 0.055 * h.x * loose * min(gust.x, 1.0);
 	return 0.5 + 0.5 * in_;
 }

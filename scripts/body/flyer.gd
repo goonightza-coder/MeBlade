@@ -7,7 +7,7 @@ const KIND := {
 	"shield": {"name": "โต้โล่", "pose": "board", "tip": 0.05, "speed": 14.5, "turn": 5.0, "climb": 8.0, "txt": "นิ่งที่สุด เลี้ยวง่าย"},
 	"staff": {"name": "ขี่ไม้เท้า", "pose": "seat", "tip": 0.04, "speed": 16.0, "turn": 3.4, "climb": 13.0, "txt": "ขึ้นลงเร็ว"},
 	"twin": {"name": "เหยียบมีดคู่", "pose": "skate", "tip": 0.06, "speed": 20.0, "turn": 4.2, "climb": 8.0, "txt": "พุ่งเร็ว"},
-	"wing": {"name": "กางปีก", "pose": "wing", "tip": 1.0, "speed": 19.0, "turn": 3.8, "climb": 14.0, "txt": "บินขึ้นเร็ว มือว่าง"}}
+	"wing": {"name": "กางปีก", "pose": "wing", "tip": 0.55, "speed": 19.0, "turn": 3.8, "climb": 14.0, "txt": "บินขึ้นเร็ว มือว่าง"}}
 const WINGS := {"zeus": "ปีกสายฟ้า", "sea": "ครีบวารี", "isis": "ปีกฟาโรห์", "raven": "ปีกอีกา", "storm": "ปีกอัสนี", "bone": "ปีกกระดูก"}
 
 ## Hangs it under the feet or on the back. Gives back what has to be freed again.

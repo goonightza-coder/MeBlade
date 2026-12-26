@@ -59,7 +59,8 @@ func ride(on: bool, how := {}) -> void:
 		stance.kind = how.get("pose", "board")
 		rig.post = func(o): stance.bend(o, rig.sh_w, rig.wr_len + 0.02)
 		rig.heading = 0.0
-		rig.play_clip("Idle_Loop", true, 1.0, 0.0, 9.0)
+		Stance.learn()
+		rig.play_clip(Stance.CLIP[stance.kind], true, 0.85, 0.0, 9.0)
 
 func act(clip: String, secs: float, speed := 1.0, start := 0.0, flow := 15.0, cancel := 0.0) -> void:
 	rig.play_clip(clip, false, speed, start, flow)
