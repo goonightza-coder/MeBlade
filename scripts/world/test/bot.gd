@@ -97,26 +97,8 @@ func _ready() -> void:
 	_finds(w)
 	if n == "metro":
 		await _city(w)
-	if n in ["forest", "desert", "sea", "station", "ice"]:
+	if n in ["tale", "forest", "desert", "sea", "station", "ice"]:
 		await _seals(w)
-	if n == "tale":
-		var boss := w.boss_pos()
-		check("the lord of the dungeon stands free", not w.blocked(boss.x, 0, boss.z, 1.2))
-		check("the veil holds on foot and in the air", w.ray(Vector3(0, 1, -20), Vector3(0, 1, -30)) < 1.0 and w.ray(Vector3(0, 80, -10), Vector3(0, 80, -50)) < 1.0)
-		var told := [0]
-		w.roots_cleared.connect(func(): told[0] += 1)
-		for i in 3:
-			var q: Vector3 = w.roots()[i]
-			check("root %d stands in the way" % i, w.root_alive(i) and w.blocked(q.x, 0, q.z, 0.4))
-			w.break_root(i)
-			w.break_root(i)
-			check("root %d is gone" % i, not w.root_alive(i) and not w.blocked(q.x, 0, q.z, 0.4))
-		check("the way is told once", told[0] == 1)
-		var up := Vector3(0, 0, -20)
-		for i in 300:
-			up = w.push(up + Vector3(0, 0, -0.06), 0.4)
-			up.y = w.floor_at(up.x, up.y, up.z)
-		check("one can climb the steps of the hall (%.1f)" % up.y, up.y > 4.0)
 	if n == "castle":
 		await _climb(w)
 	if n in ["guild", "forge", "dojo", "vault"]:

@@ -11,6 +11,7 @@ var prop := ShaderMaterial.new()
 var halo := ShaderMaterial.new()
 const Decor = "res://scripts/world/decor.gd"
 const Grass = preload("res://scripts/world/grass.gd")
+const Shapes = preload("res://scripts/world/form.gd")
 var grass: Grass # a carpet that follows the hero, where a map wants one
 var rich: Array = [] # [tree with leaves, plain tree] of one square
 var ranged: Array = [] # things that show from afar only on good phones
@@ -38,6 +39,63 @@ func _grow(bark: Color, c1: Color, c2: Color) -> void:
 	for c in fine:
 		rich.append([_ranged(_many(t_close, fine[c]), 0.0, 66.0, true), _ranged(_many(t_near, fine[c]), 66.0, 105.0, true)])
 		_ranged(_many(t_far, fine[c]), 105.0, 330.0, false)
+
+## The stuff of crowns, shrubs and ivy.
+func _leaf_material(bloom: Vector3, shine := 0.06) -> ShaderMaterial:
+	var l := ShaderMaterial.new()
+	l.shader = load("res://shaders/world/foliage.gdshader")
+	l.set_shader_parameter("leaves", load("res://assets/world/leaves.png"))
+	l.set_shader_parameter("noise", load("res://assets/world/fx_noise.png"))
+	l.set_shader_parameter("bloom", bloom)
+	l.set_shader_parameter("shine", shine)
+	return l
+
+## Soft round trees near by, a handful of cards far away. d = square -> transforms.
+func _groves(d: Dictionary, leaf: Material, tile: int, c1: Color, c2: Color, bark := Color(0.30, 0.21, 0.17), slim := false) -> void:
+	var near_ := _soft_tree(leaf, tile, c1, c2, bark, true, slim)
+	var far_ := _soft_tree(leaf, tile, c1, c2, bark, false, slim)
+	var fine := {}
+	for c in d:
+		for x in d[c]:
+			var k := Vector2i(floori(x.origin.x / 46.0), floori(x.origin.z / 46.0))
+			if not fine.has(k):
+				fine[k] = []
+			fine[k].append(x)
+	for c in fine:
+		var a := _many(near_, fine[c])
+		a.material_override = null
+		var b := _many(far_, fine[c])
+		b.material_override = null
+		rich.append([_ranged(a, 0.0, 66.0, true), _ranged(b, 66.0, 420.0, false)])
+
+func _soft_tree(leaf: Material, tile: int, c1: Color, c2: Color, bark: Color, fine: bool, slim := false) -> ArrayMesh:
+	var m := Shapes.lists()
+	var w := func(l: Array, a: float, b: float): Shapes.sweep(m, l, [Vector2(a, a), Vector2((a + b) * 0.5, (a + b) * 0.5), Vector2(b, b)], Vector3(0, 0.1, 1), bark, Shapes.PLAIN, 6 if fine else 3, 2.0)
+	w.call([Vector3(0, -0.2, 0), Vector3(0.12, 1.4, 0.05), Vector3(0.0, 2.9, 0.1)], 0.62, 0.34)
+	if fine and not slim:
+		w.call([Vector3(0, 2.2, 0.1), Vector3(-0.7, 3.2, 0.4), Vector3(-1.5, 4.2, 0.6)], 0.30, 0.12)
+		w.call([Vector3(0, 2.4, 0.1), Vector3(0.8, 3.3, -0.2), Vector3(1.5, 4.3, -0.5)], 0.30, 0.12)
+		w.call([Vector3(0, 2.8, 0.1), Vector3(0.1, 3.8, 0.0), Vector3(0.0, 5.0, 0.0)], 0.32, 0.12)
+	var mt := ShaderMaterial.new()
+	mt.shader = load("res://shaders/world/form.gdshader")
+	mt.set_shader_parameter("noise", load("res://assets/world/fx_noise.png"))
+	var me := Shapes.mesh(m, mt)
+	var g := Shapes.lists()
+	if slim: # a tall flame of leaves
+		for q in ([[1.9, 0.95, 9], [3.4, 1.05, 10], [5.0, 0.92, 9], [6.6, 0.68, 8], [8.0, 0.40, 6]] if fine else [[2.6, 0.9, 4], [5.0, 0.8, 4], [7.3, 0.45, 3]]):
+			Shapes.puff(g, Vector3(0, q[0], 0), Vector3(q[1], 1.2, q[1]), q[2], 1.5 if fine else 2.5, tile, c1, c2, 0.3)
+	elif fine:
+		for q in [[Vector3(0, 5.5, 0), Vector3(1.9, 1.35, 1.8), 18], [Vector3(-1.7, 4.5, 0.6), Vector3(1.35, 0.95, 1.3), 12], [Vector3(1.7, 4.6, -0.5), Vector3(1.4, 1.0, 1.3), 12], [Vector3(0.3, 4.2, 1.5), Vector3(1.2, 0.85, 1.1), 10], [Vector3(-0.2, 4.3, -1.5), Vector3(1.2, 0.85, 1.1), 10]]:
+			Shapes.puff(g, q[0], q[1], q[2], 1.95, tile, c1, c2, 0.6)
+	else:
+		Shapes.puff(g, Vector3(0, 4.9, 0), Vector3(2.5, 1.6, 2.3), 13, 3.2, tile, c1, c2, 0.4)
+	var a := []
+	a.resize(Mesh.ARRAY_MAX)
+	for q in [[Mesh.ARRAY_VERTEX, 0], [Mesh.ARRAY_NORMAL, 1], [Mesh.ARRAY_COLOR, 2], [Mesh.ARRAY_TEX_UV, 3], [Mesh.ARRAY_TEX_UV2, 4], [Mesh.ARRAY_INDEX, 5]]:
+		a[q[0]] = g[q[1]]
+	me.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a)
+	me.surface_set_material(1, leaf)
+	return me
 
 func _light_lamps(lamp: Mesh, at: Vector3, size: float, c: Color) -> void:
 	var quad := QuadMesh.new()
@@ -285,6 +343,45 @@ func _hang_doors(frame := Color(0.10, 0.11, 0.14, 0.0)) -> void:
 
 func camps(_floor := 0) -> Array:
 	return []
+
+func _show(me: Mesh, shade: bool, where: Node3D = self) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	mi.mesh = me
+	if not shade:
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	where.add_child(mi)
+	return mi
+
+## Three rings of mountains, bluer the further away.
+func _ridges(mt: Material, foot := -8.0, low_ := [Color(0.13, 0.30, 0.20), Color(0.22, 0.40, 0.48), Color(0.36, 0.52, 0.68)], high_ := [Color(0.28, 0.46, 0.22), Color(0.34, 0.52, 0.58), Color(0.62, 0.74, 0.86)]) -> void:
+	var fn := FastNoiseLite.new()
+	fn.seed = 8
+	fn.frequency = 0.0032
+	fn.fractal_type = FastNoiseLite.FRACTAL_RIDGED
+	fn.fractal_octaves = 4
+	for row in 3: # one ring of hills per row, bluer the further away
+		var h := Shapes.lists()
+		var r: float = [610.0, 790.0, 980.0][row]
+		var tall: float = [54.0, 130.0, 230.0][row]
+		var low: Color = low_[row]
+		var hi: Color = high_[row]
+		var seg := 120
+		for i in seg + 1:
+			var a := TAU * (i % seg) / seg
+			var y := maxf(0.0, fn.get_noise_2d(sin(a) * r + row * 900.0, cos(a) * r) * 0.62 + 0.40) * tall
+			for k in 3:
+				var u := k / 2.0
+				var d := r - 46.0 * (1.0 - u)
+				h[0].append(Vector3(sin(a) * d, foot + y * pow(u, 0.8), cos(a) * d))
+				h[1].append(Vector3(-sin(a) * 0.75 + fn.get_noise_2d(i * 60.0, row * 50.0 + k * 40.0) * 0.9, 0.7, -cos(a) * 0.75 + fn.get_noise_2d(i * 71.0, row * 50.0 + 9.0) * 0.9).normalized())
+				h[2].append(Shapes.ink(low.lerp(hi, u), Shapes.PLAIN))
+				h[3].append(Vector2.ZERO)
+				h[4].append(Vector2.ZERO)
+		for i in seg:
+			for k in 2:
+				var b := i * 3 + k
+				h[5].append_array(PackedInt32Array([b, b + 3, b + 1, b + 1, b + 3, b + 4]))
+		_show(Shapes.mesh(h, mt), false)
 
 ## How well grass grows here, 0..1.
 func turf(_x: float, _z: float) -> float:

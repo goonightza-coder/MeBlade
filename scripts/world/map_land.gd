@@ -25,6 +25,7 @@ var finds: Array = []
 var stones: Array = []
 var motes := GPUParticles3D.new()
 var land := ShaderMaterial.new()
+var land_look := "res://shaders/world/land.gdshader"
 var _h := PackedFloat32Array()
 var _road := PackedFloat32Array()
 
@@ -90,7 +91,7 @@ func _on_road(x: float, z: float, more := 0.0) -> bool:
 	return false
 
 func _earth(noise: Texture2D) -> void:
-	land.shader = load("res://shaders/world/land.gdshader")
+	land.shader = load(land_look)
 	land.set_shader_parameter("noise", noise)
 	land.set_shader_parameter("stone", load("res://assets/world/stone_a.png"))
 	var n := HALF * 2 + 1

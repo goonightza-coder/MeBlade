@@ -2,7 +2,7 @@ shader_type spatial;
 render_mode cull_disabled, shadows_disabled;
 // Grass that walks along with the hero. UV.y = height in the blade, UV.x = 1 on the petals of a flower.
 // INSTANCE_CUSTOM: r = shade of this tuft, g = colour of its flower, b = has a flower.
-#include "res://shaders/world/toon.gdshaderinc"
+#include "res://shaders/world/soft.gdshaderinc"
 uniform sampler2D noise : repeat_enable, filter_linear;
 uniform vec3 root = vec3(0.06, 0.12, 0.03);
 uniform vec3 tip = vec3(0.30, 0.46, 0.12);
