@@ -1,7 +1,6 @@
 extends Node3D
-## The dungeon gate: a torn archway that stands on the ground, black shards round it, cracked ground and a storm above.
+## The dungeon gate: a torn archway that stands on the ground, cracked ground and a storm above.
 ## Nobody has to fly to go in: its foot is on the floor and as wide as its middle.
-const Kit = preload("res://scripts/world/kit.gd")
 const W := 22.0
 const H := 35.0
 const FOOT := 0.6 # the picture reaches a little into the ground, so that no slope shows a gap
@@ -25,7 +24,6 @@ var rift := ShaderMaterial.new()
 var hole := MeshInstance3D.new()
 var crack := ShaderMaterial.new()
 var storm := ShaderMaterial.new()
-var shards: Array = []
 var lamp := OmniLight3D.new()
 var sky_node := MeshInstance3D.new()
 var ground := MeshInstance3D.new()
@@ -60,32 +58,12 @@ func _ready() -> void:
 	sky_node.position.y = 175
 	sky_node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(sky_node)
-	_shards()
 	lamp.omni_range = 38.0
 	lamp.position = Vector3(0, H * 0.35, 7)
 	lamp.shadow_enabled = false
 	add_child(lamp)
 	_embers()
 	visible = false
-
-func _shards() -> void:
-	var b := StandardMaterial3D.new()
-	b.albedo_color = Color(0.035, 0.025, 0.040)
-	b.roughness = 0.35
-	var r := RandomNumberGenerator.new()
-	r.seed = 6
-	for i in 20: # over the arch and down both sides
-		var a := lerpf(-0.72, PI + 0.72, i / 19.0) + r.randf_range(-0.05, 0.05)
-		var s := r.randf_range(0.6, 1.5) * H * 0.10
-		var kit := Kit.new()
-		kit.lathe(b, Transform3D.IDENTITY, [Vector2(0.02, -s), Vector2(s * 0.36, -s * 0.2), Vector2(s * 0.30, s * 0.3), Vector2(0.02, s * 1.7)], 5)
-		var at := Vector3((cos(a) if a > 0.0 and a < PI else signf(cos(a))) * W * 0.53, H * 0.44 + sin(a) * H * 0.55, r.randf_range(-1.0, 1.0))
-		if at.y < 5.0: # nothing may hang where people walk in
-			continue
-		var m := kit.commit(self, false)
-		m.basis = Basis(Vector3(0, 0, 1), a - PI / 2 + r.randf_range(-0.5, 0.5))
-		m.position = at
-		shards.append([m, at, r.randf() * TAU])
 
 func _embers() -> void:
 	embers.amount = 40
@@ -154,8 +132,6 @@ func clear_view(eye: Vector3, who: Vector3) -> void:
 	var hide := a * b < 0.0 and absf(a) < 9.0 and absf(b) < 9.0 and absf(eye.x - position.x) < W * scale.x
 	hole.visible = not hide
 	embers.visible = not hide
-	for s in shards:
-		s[0].visible = not hide
 
 func tick(dt: float) -> bool:
 	var was := k
@@ -168,10 +144,6 @@ func tick(dt: float) -> bool:
 	ground.scale = Vector3.ONE * maxf(e, 0.01)
 	sky_node.scale = Vector3.ONE * maxf(e, 0.01) * _far
 	lamp.light_energy = 7.0 * e * (0.9 + 0.1 * sin(_t * 7.0))
-	for s in shards:
-		var out: Vector3 = s[1]
-		s[0].position = Vector3(0, H * 0.46, 0).lerp(out, e) + Vector3(0, sin(_t * 0.9 + s[2]) * 0.35, 0)
-		s[0].scale = Vector3.ONE * maxf(e, 0.01)
 	if k <= 0.0:
 		visible = false
 	return k != was
