@@ -59,6 +59,8 @@ func stand(q: Dictionary, god := {}, armed := true, face := false, fly := {}) ->
 			add_child(base)
 			mount = Flyer.put(fly, act.rig, base) + [base]
 			act.ride(true, Flyer.KIND[fly.kind])
+			act.stance.w = 1.0
+			act.air = Vector3(0.7, 0, 0)
 	_was = q
 	return get_texture()
 

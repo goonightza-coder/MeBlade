@@ -1,13 +1,13 @@
 extends RefCounted
 ## What carries one through the air: the blade, the shield or the staff that is worn, or wings that come with a jewel or a weapon of the gods.
 const People = preload("res://scripts/body/people.gd")
-## kind: name, clip while flying, how far the body is turned to the side, metres a second, how fast it turns, how fast it climbs, what is said about it
+## kind: name, how the body holds itself (stance.gd), how much the whole of it tips forward at full speed, metres a second, how fast it turns, how fast it climbs, what is said about it
 const KIND := {
-	"blade": {"name": "ขี่ดาบ", "clip": "Idle_FoldArms_Loop", "side": 1.0, "speed": 17.0, "turn": 3.2, "climb": 9.0, "txt": "สมดุลทุกด้าน"},
-	"shield": {"name": "โต้โล่", "clip": "Sword_Idle", "side": 1.0, "speed": 14.5, "turn": 5.0, "climb": 8.0, "txt": "นิ่งที่สุด เลี้ยวง่าย"},
-	"staff": {"name": "ขี่ไม้เท้า", "clip": "Idle_Torch_Loop", "side": 1.0, "speed": 16.0, "turn": 3.4, "climb": 13.0, "txt": "ขึ้นลงเร็ว"},
-	"twin": {"name": "เหยียบมีดคู่", "clip": "Sword_Idle", "side": 0.0, "speed": 20.0, "turn": 4.2, "climb": 8.0, "txt": "พุ่งเร็ว"},
-	"wing": {"name": "กางปีก", "clip": "Jump_Loop", "side": 0.0, "speed": 19.0, "turn": 3.8, "climb": 14.0, "txt": "บินขึ้นเร็ว มือว่าง"}}
+	"blade": {"name": "ขี่ดาบ", "pose": "board", "tip": 0.05, "speed": 17.0, "turn": 3.2, "climb": 9.0, "txt": "สมดุลทุกด้าน"},
+	"shield": {"name": "โต้โล่", "pose": "board", "tip": 0.05, "speed": 14.5, "turn": 5.0, "climb": 8.0, "txt": "นิ่งที่สุด เลี้ยวง่าย"},
+	"staff": {"name": "ขี่ไม้เท้า", "pose": "seat", "tip": 0.04, "speed": 16.0, "turn": 3.4, "climb": 13.0, "txt": "ขึ้นลงเร็ว"},
+	"twin": {"name": "เหยียบมีดคู่", "pose": "skate", "tip": 0.06, "speed": 20.0, "turn": 4.2, "climb": 8.0, "txt": "พุ่งเร็ว"},
+	"wing": {"name": "กางปีก", "pose": "wing", "tip": 1.0, "speed": 19.0, "turn": 3.8, "climb": 14.0, "txt": "บินขึ้นเร็ว มือว่าง"}}
 const WINGS := {"zeus": "ปีกสายฟ้า", "sea": "ครีบวารี", "isis": "ปีกฟาโรห์", "raven": "ปีกอีกา", "storm": "ปีกอัสนี", "bone": "ปีกกระดูก"}
 
 ## Hangs it under the feet or on the back. Gives back what has to be freed again.
@@ -36,14 +36,14 @@ static func put(f: Dictionary, r: Node3D, under: Node3D) -> Array:
 				m.position = -(m.basis * mid) + Vector3(0, -0.05, -0.02)
 			"twin":
 				z = 1.35
-				m.transform = Transform3D(Basis(Vector3.UP, [-0.10, 0.12][i]) * Basis(Vector3.RIGHT, -PI / 2) * Basis.from_scale(Vector3(z * 1.5, z, z)), Vector3([-0.17, 0.17][i], -0.03, [0.55, 0.40][i]))
+				m.transform = Transform3D(Basis(Vector3.UP, [0.05, -0.05][i]) * Basis(Vector3.RIGHT, -PI / 2) * Basis.from_scale(Vector3(z * 1.5, z, z)), Vector3([-0.15, 0.15][i], -0.02, [0.42, 0.60][i]))
 			"staff":
 				z = 2.3 / long
 				m.transform = Transform3D(Basis(Vector3.RIGHT, -PI / 2) * Basis.from_scale(Vector3(z * 1.2, z, z * 1.2)), Vector3.ZERO)
-				m.position = Vector3(0.02, -0.05, 0.0) - m.basis.y.normalized() * (b[0].y + long * 0.42) * z
+				m.position = Vector3(0.0, 0.575, 0.0) - m.basis.y.normalized() * (b[0].y + long * 0.42) * z
 			_:
 				z = 2.0 / long
-				m.transform = Transform3D(Basis(Vector3.RIGHT, -PI / 2) * Basis.from_scale(Vector3(z * 1.35, z, z)), Vector3(0.05, -0.04, 0.0))
+				m.transform = Transform3D(Basis(Vector3.RIGHT, -PI / 2) * Basis.from_scale(Vector3(z * 1.75, z, z)), Vector3(0.02, -0.055, 0.0))
 				m.position.z = (b[0].y + long * 0.5) * z
 		under.add_child(m)
 		o.append(m)

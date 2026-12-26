@@ -44,19 +44,21 @@ func arm(on: bool, now := false) -> void:
 	rig.staff = 1.0 if on and kind == "mage" else 0.0
 	rig.carry(People.POSE.get(kind, []) if on else [], now)
 
-var side := 0.0 # 1 while standing on the sword
+const Stance = preload("res://scripts/body/stance.gd")
+var stance := Stance.new()
+var air := Vector3.ZERO # while flying: speed 0..1, the curve, up or down
 
-var board := 1.0 # 1 stands sideways, 0 looks ahead
 func ride(on: bool, how := {}) -> void:
-	board = how.get("side", 1.0)
 	riding = on
 	lock = 0.0
 	next = []
 	People.show_arms(rig, armed and not on)
 	rig.carry(People.POSE.get(kind, []) if armed and not on else [])
 	if on:
+		stance.kind = how.get("pose", "board")
+		rig.post = func(o): stance.bend(o, rig.sh_w, rig.wr_len + 0.02)
 		rig.heading = 0.0
-		rig.play_clip(how.get("clip", "Idle_FoldArms_Loop"), true, 1.0, 0.0, 9.0)
+		rig.play_clip("Idle_Loop", true, 1.0, 0.0, 9.0)
 
 func act(clip: String, secs: float, speed := 1.0, start := 0.0, flow := 15.0, cancel := 0.0) -> void:
 	rig.play_clip(clip, false, speed, start, flow)
@@ -120,12 +122,11 @@ func tick(dt: float, v: Vector2, yaw: float) -> void:
 			rig.loco(v, _rest(), dt)
 		else:
 			rig.heading = lerpf(rig.heading, 0.0, 1.0 - exp(-dt * 14.0))
-	side = lerpf(side, board if riding else 0.0, 1.0 - exp(-dt * 9.0))
-	if riding: # sideways on the blade like on a board, the chest and the eyes ahead
-		rig.heading = -0.85 * side
+	if riding: rig.heading = 0.0
+	if riding or stance.w > 0.0: stance.tick(dt, riding, air.x, air.y, air.z)
 	if spin > 0.0:
 		spin = maxf(0.0, spin - spin_v * dt)
-	rig.rotation.y = yaw + spin + 0.62 * side
+	rig.rotation.y = yaw + spin
 	if hop_t >= 0.0:
 		hop_t += dt
 		var u := clampf(hop_t / hop_d, 0.0, 1.0)

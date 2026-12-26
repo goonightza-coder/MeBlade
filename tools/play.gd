@@ -826,6 +826,7 @@ func ride() -> void:
 	g.set_process(true)
 
 func fly() -> void:
+	g.prof.wear(g.prof.add(g.prof.thing("weapon", 1, 1, g.prof.cls))); g.changed() # plain things do not carry
 	await go(arg.get("sky", "metro"))
 	g.become("aria", "swift")
 	g.story.t = 999.0

@@ -19,6 +19,7 @@ var held := 1.0 # how much of the walking speed is left while something else goe
 var riding := false
 var climb := 0.0 # -1 .. 1, from the keys
 var landing := false
+var curve := 0.0 # how hard one turns in the air, right is positive
 var lean := Node3D.new()
 var _dash := Vector3.ZERO
 var _dash_t := 0.0
@@ -157,5 +158,6 @@ func _fly(stick: Vector2, cam: Vector2, dt: float, world: Node3D) -> void:
 	if flat.length() > 0.8:
 		yaw = lerp_angle(yaw, atan2(-vel.x, -vel.z), 1.0 - exp(-dt * 5.0))
 	var turn := angle_difference(before, yaw) / maxf(dt, 0.001)
-	var to := Vector3(clampf(vel.y * 0.022 - flat.length() * 0.012, -0.45, 0.45), 0, clampf(turn * 0.24, -0.6, 0.6))
+	var to := Vector3(clampf(vel.y * 0.022 - flat.length() / fly.speed * fly.get("tip", 0.05), -1.05, 0.45), 0, clampf(turn * 0.24, -0.6, 0.6))
+	curve = clampf(-turn * 0.45, -1.0, 1.0)
 	lean.rotation = lean.rotation.lerp(to, 1.0 - exp(-dt * 6.0))

@@ -113,6 +113,7 @@ func tick(dt: float) -> void:
 		hero.arm(armed)
 	var v: Vector3 = me.vel
 	var loc := v.rotated(Vector3.UP, -me.yaw)
+	if me.riding: hero.air = Vector3(Vector2(v.x, v.z).length() / me.fly.speed, me.curve, v.y / 9.0)
 	hero.tick(dt, Vector2(loc.x, -loc.z) if me.on_floor and not me.dashing() else Vector2.ZERO, me.yaw)
 	_mates(dt)
 	_bones(dt)
