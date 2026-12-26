@@ -49,8 +49,8 @@ void fragment() {
 		float tw = fwidth(t.x);
 		vec2 tf = abs(fract(t) - 0.5);
 		float ht = mix(fract(sin(dot(floor(t), vec2(12.9898, 78.233))) * 43758.5453), 0.5, smoothstep(0.3, 0.9, tw));
-		vec3 pale = mix(vec3(0.34, 0.35, 0.38), vec3(0.46, 0.46, 0.47), ht);
-		vec3 slate = mix(vec3(0.085, 0.10, 0.14), vec3(0.12, 0.14, 0.19), ht);
+		vec3 pale = mix(vec3(0.185, 0.195, 0.225), vec3(0.265, 0.27, 0.29), ht);
+		vec3 slate = mix(vec3(0.050, 0.062, 0.095), vec3(0.075, 0.090, 0.130), ht);
 		c = pale;
 		c = mix(c, slate, step(18.0, r) * step(r, 22.0)); // a dark ring
 		float star = abs(fract(an / TAU * 8.0) - 0.5) * 2.0; // and a star of eight points
