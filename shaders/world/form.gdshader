@@ -153,7 +153,9 @@ void fragment() {
 		c = cc.rgb * 0.55;
 		float core = smoothstep(0.35, 0.65, a);
 		e = (cc.rgb * (0.16 + 0.42 * core) + r * (0.04 + 0.50 * fres) + vec3(0.55, 0.85, 1.0) * crack * 0.22) * mix(1.0, 0.6, night);
-		e = mix(e, vec3(0.62, 0.72, 0.88), smoothstep(0.80, 0.97, n3.y) * snow);
+		float lies = smoothstep(0.80, 0.97, n3.y) * snow;
+		c = mix(c, mossy * 0.9, lies);
+		e = mix(e, mossy * 0.22, lies);
 		ROUGHNESS = 0.15;
 		SPECULAR = 0.7;
 	} else if (k > 0.45 && k < 0.55) { // round tiles

@@ -1,6 +1,7 @@
 extends "res://scripts/world/map_fair.gd"
 ## Dungeon: the plain of the ice beasts. No house, no wall: snow to the horizon, frozen lakes, herds that wander,
-## and giants of ice that once were alive. A way winds round the white mountain to its flat top, where the lord waits.
+## giants of ice that once were alive, cliffs of ice that lean over the snow, and one that still breathes: a glacier
+## on four legs. A way winds round the white mountain to its flat top, where the lord waits.
 const Beasts = preload("res://scripts/world/beasts.gd")
 const GATE := Vector3(0, 1.6, 112)
 const SUN := Vector3(-0.80, 0.55, 0.52)
@@ -8,11 +9,13 @@ const LAKE := Vector3(50, 56, 23) # x, z, radius
 const POND := Vector3(-40, 84, 11)
 const PEAK := Vector2(0, -58)
 const HIGH := 58.0
-const ICE := Color(0.12, 0.46, 0.96)
-const LILAC := Color(0.42, 0.32, 0.98)
-const SNOW := Color(0.70, 0.76, 0.88)
+const ICE := Color(0.13, 0.46, 0.72)
+const LILAC := Color(0.16, 0.68, 0.82) # the ice where it is thin
+const SNOW := Color(0.64, 0.74, 0.86)
+const TITAN := Vector3(-38, 44.5, 9.0) # x, z, size
 var herds: Array = [] # [multimesh, animals, home, radius, waddles, room]
 var hero := Vector3.ZERO
+var rich_air: Array = [] # mist, only where the phone can bear it
 
 static func _slope(d: float) -> float: # height of the mountain by distance from its middle
 	return 4.5 + (HIGH - 4.5) * (1.0 - smoothstep(12.0, 62.0, d))
@@ -57,6 +60,7 @@ func plan(s: Solids) -> void:
 	lord = on(PEAK.x, PEAK.y)
 	roots_at = [on(80, 14), on(-72, 44), on(-76, -28)]
 	_giants_of_ice(way)
+	_cliffs()
 	_den(on(-30, -4))
 	_summit()
 	_fence()
@@ -83,14 +87,19 @@ func _legs(p: Vector3, yaw: float, l: Array, r: float, h: float) -> void:
 		solids.post(o - Vector3(0, 3, 0), r, h + 3.0)
 
 func _giants_of_ice(way: Array) -> void:
-	# a mammoth stands over the way; one walks between its legs
-	var p := on(-5, 60)
-	var s := 6.0
-	_giant(Beasts.mammoth(Beasts.GLOW), p - Vector3(0, 0.6, 0), 0.0, s, ICE)
-	_legs(p, 0.0, [Vector2(0.86, 1.0) * s, Vector2(-0.86, 1.0) * s, Vector2(0.86, -1.4) * s, Vector2(-0.86, -1.4) * s], 0.32 * s, 9.0)
-	solids.add(p + Vector3(0, 2.75 * s, -0.2 * s), Vector3(1.9 * s, 1.9 * s, 3.8 * s))
-	solids.add(p + Vector3(0, 3.4 * s, 2.0 * s), Vector3(1.4 * s, 1.8 * s, 1.5 * s))
-	glows.append(Transform3D(Basis.from_scale(Vector3.ONE * 5.0), p + Vector3(0, 3.2 * s, 2.8 * s)))
+	# the living one: it stands beside the plain, and the way to the west leads between its legs
+	var p := on(TITAN.x, TITAN.y)
+	var s := TITAN.z
+	_legs(p, 0.32, [Vector2(1.05, 1.08) * s, Vector2(-1.05, 1.08) * s, Vector2(0.95, -1.42) * s, Vector2(-0.95, -1.42) * s], 0.33 * s, 1.8 * s)
+	var b := Basis(Vector3.UP, 0.32)
+	solids.add(p + b * Vector3(0, 2.95 * s, -0.25 * s), Vector3(2.3 * s, 2.3 * s, 4.1 * s), 0.32)
+	solids.add(p + b * Vector3(0, 2.9 * s, 2.45 * s), Vector3(1.4 * s, 1.5 * s, 1.2 * s), 0.32)
+	for q in [Vector2(1.05, 1.08), Vector2(-1.05, 1.08), Vector2(0.95, -1.42), Vector2(-0.95, -1.42)]:
+		var o := p + b * (Vector3(q.x, 0, q.y) * s)
+		homes.append([o.x, o.z, 0.33 * s + 2.4])
+	for q in [Vector3(0.36, 3.02, 2.85), Vector3(-0.36, 3.02, 2.85)]:
+		glows.append(Transform3D(Basis.from_scale(Vector3.ONE * 3.2), p + b * (q * s)))
+	glows.append(Transform3D(Basis.from_scale(Vector3.ONE * 22.0), p + b * (Vector3(0, 4.2, 0.6) * s)))
 	# a whale that froze as it leapt out of the lake
 	var w := Vector3(LAKE.x + 3.0, height(LAKE.x, LAKE.y) + 5.0, LAKE.y - 3.0)
 	_giant(Beasts.whale(Beasts.GLOW), w, -0.9, 3.0, ICE.lerp(LILAC, 0.25), -0.92)
@@ -121,13 +130,14 @@ func _giants_of_ice(way: Array) -> void:
 		_giant(Beasts.owl(), Vector3(o.x, y + 2.5, o.z), atan2(-out.x, -out.y), 1.9, ICE.lerp(LILAC, 0.5 * (i % 4) / 3.0))
 		solids.post(Vector3(o.x, y - 5.0, o.z), 1.4, 10.6)
 		glows.append(Transform3D(Basis.from_scale(Vector3.ONE * 3.4), Vector3(o.x, y + 5.0, o.z)))
-	for i in 7: # tusks of ice bend over the way
-		var z: float = [100.0, 91.0, 82.0, 38.0, 30.0, 22.0, 6.0][i]
-		var c := Vector2([0.0, 0.0, -0.6, -5.0, -2.0, 1.0, 8.0][i], z)
+	for i in 5: # tusks of ice bend over the way
+		var z: float = [82.0, 38.0, 30.0, 22.0, 6.0][i]
+		var c := Vector2([-0.6, -5.0, -2.0, 1.0, 8.0][i], z)
 		for q in [-1.0, 1.0]:
 			var o := on(c.x + 7.4 * q, c.y)
 			var h := 8.5 + 1.6 * sin(i * 2.0)
-			Form.sweep(_of(stone, o), [o - Vector3(0, 1.5, 0), o + Vector3(1.3 * q, h * 0.42, 0), o + Vector3(0.2 * q, h * 0.82, 0), o + Vector3(-3.2 * q, h * 1.05, 0)], [Vector2.ONE * 1.9, Vector2.ONE * 1.5, Vector2.ONE * 0.9, Vector2.ONE * 0.05], Vector3(0.1, 0, 1), Color(0.30, 0.62, 1.0), Form.ICE, 8, 2.0)
+			var t := Beasts._bow([o - Vector3(0, 1.5, 0), o + Vector3(1.3 * q, h * 0.42, 0), o + Vector3(0.2 * q, h * 0.82, 0), o + Vector3(-3.2 * q, h * 1.05, 0)], [1.9, 1.5, 0.9, 0.05])
+			Form.sweep(_of(stone, o), t[0], t[1].map(func(v): return Vector2(v, v)), Vector3(0.1, 0, 1), Color(0.10, 0.38, 0.56), Form.ICE, 8, 2.0)
 			solids.post(o - Vector3(0, 2, 0), 1.0, h * 0.7 + 2.0)
 
 func _den(p: Vector3) -> void: # a cave in a mound; the hidden way
@@ -167,6 +177,69 @@ func _summit() -> void:
 			size.append(Vector2(3.6 + 1.6 * sin(k * 1.7 + i), 1.5))
 		if pts.size() > 2:
 			Form.sweep(_of(stone, pts[0]), pts, size, Vector3(sin(a), 0.6, cos(a)), Color(0.50, 0.76, 1.0), Form.ICE, 8, 2.4)
+
+# ---------------------------------------------------------------- the cliffs
+## A tongue of ice that rose out of the ground and leans over the snow; its edge drips with icicles. yaw = where it points.
+func _tongue(p: Vector3, yaw: float, s: float) -> void:
+	var xf := _at(p, yaw)
+	var pts := []
+	for q in [Vector3(0, -5, -12), Vector3(0, 6, -9.5), Vector3(0, 15, -4), Vector3(0.5, 21.5, 4), Vector3(0.8, 24.5, 13), Vector3(0.4, 24, 22), Vector3(-0.4, 21.5, 30), Vector3(-0.8, 19.8, 35)]:
+		pts.append(xf * (q * s))
+	var size := [Vector2(20, 11), Vector2(18, 11), Vector2(15.5, 9.5), Vector2(13.5, 7.5), Vector2(11, 5.4), Vector2(7.6, 3.6), Vector2(3.6, 1.8), Vector2(0.3, 0.2)].map(func(v): return v * s)
+	var m := _of(stone, p)
+	var dark := Color(0.040, 0.20, 0.33)
+	Form.sweep(m, pts, size, xf.basis * Vector3(0, 0.5, -1), dark, Form.ICE, 9, 3.0)
+	var r := RandomNumberGenerator.new()
+	r.seed = int(p.x * 7.0 + p.z)
+	for i in 22: # it broke in slabs that all point the same way
+		var u := r.randf_range(0.6, 5.6)
+		var k := int(u)
+		var c: Vector3 = (pts[k] as Vector3).lerp(pts[k + 1], u - k)
+		var w: Vector2 = (size[k] as Vector2).lerp(size[k + 1], u - k)
+		var dir: Vector3 = (pts[k + 1] - pts[k]).normalized()
+		var side: Vector3 = xf.basis.x
+		var up := side.cross(dir)
+		up = up if up.dot(xf.basis * Vector3(0, 1, -0.5)) > 0.0 else -up
+		var a := r.randf_range(-1.9, 1.9)
+		var o := c + side * sin(a) * w.x * 0.44 + up * cos(a) * w.y * 0.42
+		var b := Basis(side, dir, side.cross(dir)) * Basis(Vector3(0, 0, 1), r.randf_range(-0.22, 0.22)) * Basis(Vector3(1, 0, 0), r.randf_range(-0.25, 0.10))
+		_shard(m, Transform3D(b * Basis.from_scale(Vector3(1.0, 1.0, 0.45)), o - dir * 3.0 * s), r.randf_range(1.2, 2.6) * s, r.randf_range(7.0, 13.0) * s, dark.lerp(LILAC, r.randf() * 0.65), Form.ICE, 5)
+	for i in 36: # icicles
+		var u := r.randf_range(2.4, 6.6)
+		var k := int(u)
+		var c: Vector3 = (pts[k] as Vector3).lerp(pts[k + 1], u - k)
+		var w: Vector2 = (size[k] as Vector2).lerp(size[k + 1], u - k)
+		var e := (-1.0 if i % 2 else 1.0) * r.randf_range(0.55, 1.0)
+		var o := c + xf.basis.x * e * w.x * 0.46 - Vector3(0, w.y * 0.42 * sqrt(maxf(0.0, 1.0 - e * e)) - 0.3, 0)
+		var h := r.randf_range(1.6, 8.0) * s * (1.0 if i % 4 else 1.4)
+		_shard(m, Transform3D(Basis(Vector3(1, 0, 0), PI), o), 0.055 * h + 0.10, h, LILAC.lerp(Color(0.55, 0.86, 0.95), r.randf()), Form.ICE, 4)
+	solids.add(xf * (Vector3(0, 6, -9) * s), Vector3(17, 26, 12) * s, yaw)
+	for q in [[Vector3(0, 19, 0.6), Vector3(14, 9, 7)], [Vector3(0.6, 24, 9.2), Vector3(12, 7, 10)], [Vector3(0.5, 24, 19.3), Vector3(8, 4.5, 10)]]:
+		var o: Vector3 = xf * (q[0] * s)
+		if absf(Vector2(o.x, o.z).length() - limit) > 11.0: # nobody gets wedged between the ice and the end of the world
+			solids.add(o, q[1] * s, yaw)
+	homes.append([p.x, p.z, 11.0 * s])
+
+## Plates of ice pushed over each other.
+func _shelf(p: Vector3, r: float, n: int) -> void:
+	var m := _of(stone, p)
+	var y := -1.4
+	for i in n:
+		var a := rng.randf() * TAU
+		var w := r * lerpf(1.0, 0.45, float(i) / n)
+		var t := rng.randf_range(0.5, 1.1)
+		var xf := Transform3D(Basis(Vector3(sin(a), 0, cos(a)), rng.randf_range(0.03, 0.13)) * Basis(Vector3.UP, a), p + Vector3(sin(a) * r * 0.22, y, cos(a) * r * 0.22))
+		Form.loft(m, xf, [[0.0, w * 0.86, w * 0.52], [t * 0.7, w, w * 0.62], [t, w * 0.95, w * 0.58]], 7, Color(0.085, 0.36, 0.52).lerp(LILAC, 0.5 * rng.randf()), Form.ICE)
+		y += t * 0.80
+	solids.post(p - Vector3(0, 2, 0), r * 0.62, 2.0 + maxf(0.4, y))
+	homes.append([p.x, p.z, r * 0.62 + 1.6])
+
+func _cliffs() -> void:
+	for q in [[-27, 101, 1.15, 0.72], [33, 92, -1.45, 0.80], [104, 90, -2.25, 1.35], [-100, 26, 1.35, 1.15], [104, -16, -1.75, 1.15], [-66, -66, 0.75, 1.05], [62, -78, -0.55, 1.10], [-103, 96, 2.35, 1.30]]:
+		_tongue(on(q[0], q[1]), q[2], q[3])
+	for q in [[LAKE.x - 25.0, LAKE.y + 8.0, 6.0, 5], [LAKE.x + 23.0, LAKE.y - 13.0, 7.5, 6], [LAKE.x + 4.0, LAKE.y + 26.0, 5.0, 4], [POND.x + 13.0, POND.y - 7.0, 4.2, 4], [18, 30, 4.4, 4], [-22, 14, 5.0, 5], [60, -8, 6.0, 5], [-94, -8, 6.0, 5]]:
+		if not _on_road(q[0], q[1], q[2] * 0.8):
+			_shelf(on(q[0], q[1]), q[2], q[3])
 
 # ---------------------------------------------------------------- what lives here
 func _snowfield() -> void:
@@ -217,6 +290,21 @@ func _wake() -> void:
 	var bm := ShaderMaterial.new()
 	bm.shader = load("res://shaders/world/beast.gdshader")
 	bm.set_shader_parameter("noise", load("res://assets/world/fx_noise.png"))
+	bm.set_shader_parameter("veins", 0.30)
+	bm.set_shader_parameter("frost", 0.75)
+	var tm: ShaderMaterial = bm.duplicate()
+	for q in [["wind", 0.10], ["breath", 0.035], ["veins", 0.0], ["frost", 0.80]]:
+		tm.set_shader_parameter(q[0], q[1])
+	var o := on(TITAN.x, TITAN.y) - Vector3(0, 0.4, 0)
+	var t := _many(Form.mesh(Beasts.titan()), [[Transform3D(Basis(Vector3.UP, 0.32).scaled(Vector3.ONE * TITAN.z), o), Color(0, 0.3, 0, 0)]], tm, Color.WHITE)
+	var fur := _many(Form.mesh(Beasts.coat), [[Transform3D(Basis(Vector3.UP, 0.32).scaled(Vector3.ONE * TITAN.z), o), Color(0, 0.3, 0, 0)]], tm, Color.WHITE)
+	Beasts.coat = []
+	for q in [t, fur]:
+		q.custom_aabb = AABB(o - Vector3(40, 5, 55), Vector3(80, 75, 110))
+		add_child(q)
+	fur.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	for q in [tm, bm, fm, land]:
+		q.set_shader_parameter("dusk", Vector3(0.70, 0.90, 1.0))
 	for h in herds:
 		var l := []
 		for q in h[1]:
@@ -224,7 +312,7 @@ func _wake() -> void:
 		var n := _many(Form.mesh(h[0]), l, bm, Color.WHITE)
 		var c := on(h[2].x, h[2].y)
 		n.custom_aabb = AABB(c - Vector3(h[3] + 8.0, 12, h[3] + 8.0), Vector3(h[3] * 2 + 16.0, 30, h[3] * 2 + 16.0))
-		_ranged(n, 0.0, 190.0 if h[5] > 0.0 else 110.0, true)
+		_ranged(n, 0.0, 190.0 if h[5] > 0.0 else 100.0, h[5] > 0.6) # the small ones cast no shadow
 		h[6] = n
 
 func _stand(q: Dictionary) -> Transform3D:
@@ -281,14 +369,14 @@ func push(p: Vector3, r: float) -> Vector3:
 
 # ---------------------------------------------------------------- building it
 func build() -> void:
-	var noise := _begin(Vector3(1.0, 0.86, 0.90), Vector3(0.24, 0.44, 0.94))
+	var noise := _begin(Vector3(0.62, 0.90, 0.98), Vector3(0.05, 0.20, 0.44))
 	fm.set_shader_parameter("snow", 0.85)
 	fm.set_shader_parameter("mossy", Vector3(SNOW.r, SNOW.g, SNOW.b))
-	for q in [["one", Vector3(0.27, 0.40, 0.66)], ["two", Vector3(0.46, 0.55, 0.74)], ["path", Vector3(0.30, 0.42, 0.68)], ["rock", Vector3(0.13, 0.24, 0.50)], ["sand", Vector3(0.62, 0.68, 0.80)], ["bloom_a", Vector3(0.70, 0.84, 1.0)], ["bloom_b", Vector3(0.74, 0.72, 0.98)]]:
+	for q in [["one", Vector3(0.21, 0.34, 0.50)], ["two", Vector3(0.42, 0.54, 0.66)], ["path", Vector3(0.155, 0.285, 0.43)], ["rock", Vector3(0.040, 0.13, 0.225)], ["sand", Vector3(0.50, 0.61, 0.72)], ["bloom_a", Vector3(0.52, 0.66, 0.78)], ["bloom_b", Vector3(0.46, 0.60, 0.74)]]:
 		land.set_shader_parameter(q[0], q[1])
 	land.set_shader_parameter("trail", 1.0)
 	await get_tree().process_frame
-	var leaf := _leaf_material(Vector3(0.90, 0.88, 1.0), 0.08)
+	var leaf := _leaf_material(Vector3(0.70, 0.86, 1.0), 0.08)
 	await _raise_walls(leaf)
 	_groves(slim, leaf, 0, Color(0.035, 0.17, 0.22), Color(0.74, 0.82, 0.94), Color(0.26, 0.20, 0.20), true)
 	_meadow({"root": Vector3(0.22, 0.36, 0.64), "tip": Vector3(0.46, 0.68, 0.94), "dry": Vector3(0.66, 0.74, 0.96), "bloom_a": Vector3(0.45, 0.85, 1.0), "bloom_b": Vector3(0.75, 0.60, 1.0), "flowers": 0.10, "tall": 0.75, "shine": 0.7})
@@ -300,12 +388,28 @@ func build() -> void:
 	for i in roots_at.size():
 		_seal(i, _circle(ICE, Form.ICE, 4.6, white), 2.6, 0.7)
 	_curtain(noise)
-	_sheet(Vector3.ZERO, Vector2(2200, 2200), Vector3(0.22, 0.56, 0.72), Vector3(0.10, 0.26, 0.56), Vector3(0.92, 0.80, 0.92), Vector3(1.0, 0.84, 0.80))
-	_ridges(fm, -4.0, [Color(0.16, 0.27, 0.54), Color(0.24, 0.32, 0.62), Color(0.42, 0.40, 0.72)], [Color(0.58, 0.68, 0.88), Color(0.64, 0.68, 0.90), Color(0.84, 0.66, 0.84)])
-	_lit(Color(0.50, 0.78, 1.0, 0.30))
-	_shafts([[on(LAKE.x, LAKE.y), 58.0, 15.0], [on(-54, 60), 56.0, 10.0], [on(3, PEAK.y), 60.0, 16.0]], Color(0.20, 0.17, 0.20))
+	_sheet(Vector3.ZERO, Vector2(2200, 2200), Vector3(0.10, 0.36, 0.48), Vector3(0.02, 0.11, 0.24), Vector3(0.42, 0.72, 0.84), Vector3(0.70, 0.95, 1.0))
+	_ridges(fm, -4.0, [Color(0.022, 0.075, 0.16), Color(0.045, 0.14, 0.26), Color(0.10, 0.25, 0.39)], [Color(0.26, 0.41, 0.56), Color(0.25, 0.43, 0.58), Color(0.27, 0.49, 0.63)])
+	_lit(Color(0.40, 0.85, 1.0, 0.30))
+	_mist(noise)
+	_shafts([[on(LAKE.x, LAKE.y), 58.0, 15.0], [on(-54, 60), 56.0, 10.0], [on(3, PEAK.y), 60.0, 16.0]], Color(0.10, 0.18, 0.22))
 	_air(90, Color(0.95, 0.97, 1.0, 0.9), 0.13, Vector3(0.5, -0.9, 0.2), 0.8, 7.0)
 	petals.queue_free()
+
+## Banks of mist at the feet of the mountain, of the cliffs and of the old one.
+func _mist(noise: Texture2D) -> void:
+	var mm := ShaderMaterial.new()
+	mm.shader = load("res://shaders/world/mist.gdshader")
+	mm.set_shader_parameter("noise", noise)
+	for q in [[TITAN.x - 4.0, TITAN.y - 4.0, 46, 11], [-6, 22, 60, 9], [38, -14, 64, 13], [-40, -20, 60, 13], [0, 0, 70, 10], [92, 56, 50, 12], [-92, 40, 54, 13], [LAKE.x, LAKE.y - 18.0, 50, 7], [-86, -40, 56, 14], [84, -50, 60, 15], [18, 66, 40, 6], [-30, 78, 36, 6]]:
+		var m := MeshInstance3D.new()
+		m.mesh = QuadMesh.new()
+		m.material_override = mm
+		m.transform = Transform3D(Basis.from_scale(Vector3(q[2], q[3], 1)), on(q[0], q[1]) + Vector3(0, q[3] * 0.36, 0))
+		m.custom_aabb = AABB(Vector3(-0.5, -0.5, -30), Vector3(1, 1, 60))
+		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(m)
+		rich_air.append(m)
 
 func turf(x: float, z: float) -> float:
 	var y := height(x, z)
@@ -324,6 +428,8 @@ func set_quality(level: int) -> void:
 		q[0].visible = level > 0
 		q[1].visibility_range_begin = 66.0 if level > 0 else 0.0
 	motes.emitting = level > 0
+	for q in rich_air:
+		q.visible = level > 0
 	motes.visible = level > 0
 
 func _lake(noise: Texture2D) -> void:

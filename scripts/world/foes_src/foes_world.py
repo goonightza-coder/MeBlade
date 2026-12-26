@@ -63,12 +63,12 @@ def icebear():
     g.save('icebear',F_,1.10)
 def b_icebeast():
     """the first beast of the plain: fangs like swords, antlers that the northern lights have grown"""
-    g=quad((0,1.12,-.26),(0,1.02,.42),(.20,.18,-.40,.52,1.00,.92),(0,1.24,-.54),(0,1.42,-.80),(0,1.36,-.86),(0,1.08,.70),(0,1.16,1.02),kn=.50,knf=.07,knb=-.13,height=1.9);a=g.at;F=g.F
-    sn=M('dceafa',0,'ffffff',.4);fu=M('a0c4f0',0,'eef7ff',.45);f2=M('5f97d8',0,'c4e6ff',.6);dk=M('142c5c',0,'6caaf0',.7);ic=M('74c4f4',.25,'f4feff',.9);i2=M('2f6cc0',.3,'9cdcff',.8);gl=M('1890e8',0,None,0,'30c8ff',2.4);au=M('20d8a0',0,None,0,'40ffc0',1.8);th=M('eaf6ff',.1,'ffffff',.4);go=M('c8d8ec',.8,'ffffff',.7)
+    g=quad((0,1.18,-.24),(0,1.00,.44),(.27,.20,-.40,.54,1.06,.88),(0,1.26,-.58),(0,1.38,-.88),(0,1.32,-.94),(0,1.04,.72),(0,1.12,1.02),kn=.50,knf=.07,knb=-.13,height=1.9);a=g.at;F=g.F
+    sn=M('dceafa',0,'ffffff',.4);fu=M('a0c4f0',0,'eef7ff',.45);f2=M('5f97d8',0,'c4e6ff',.6);dk=M('142c5c',0,'6caaf0',.7);ic=M('74c4f4',.25,'f4feff',.9);i2=M('2b80b4',.3,'9ce8ff',.8);gl=M('1890e8',0,None,0,'30c8ff',2.4);au=M('20d8a0',0,None,0,'40ffc0',1.8);th=M('eaf6ff',.1,'ffffff',.4);go=M('c8d8ec',.8,'ffffff',.7)
     def f(p):
-        d=smin(.10,ell(p,a['chest']+A(0,-.02,-.10),(.245,.315,.300)),ell(p,a['body']+A(0,.02,.06),(.185,.205,.300)),cap(p,a['chest'],a['body'],.225,.170),cap(p,a['chest']+A(0,.10,-.16),a['head']+A(0,-.02,.05),.215,.115))
+        d=smin(.10,ell(p,a['chest']+A(0,-.02,-.06),(.335,.385,.340)),ell(p,a['chest']+A(0,.27,.04),(.22,.19,.27)),ell(p,a['body']+A(0,.02,.04),(.225,.235,.310)),cap(p,a['chest'],a['body'],.275,.200),cap(p,a['chest']+A(0,.10,-.16),a['head']+A(0,-.02,.05),.215,.115))
         d=smin(.05,d,ell(p,a['head']+A(0,.02,-.01),(.118,.110,.130)));d=smin(.04,d,cap(p,a['head']+A(0,-.005,-.06),a['head']+A(0,-.035,-.225),.082,.062))
-        for i,(u,l,_) in enumerate(g.legs):b=u[1]=='b';d=smin(.06,d,cap(p,a[u]+A(0,.05,.0),a[l],.155 if b else .132,.076),cap(p,a[l],F[i]+A(0,.05,0),.072,.058),ell(p,F[i]+A(0,.012,-.045),(.085,.056,.120)))
+        for i,(u,l,_) in enumerate(g.legs):b=u[1]=='b';d=smin(.06,d,cap(p,a[u]+A(0,.05,.0),a[l],.170 if b else .185,.088 if b else .118),cap(p,a[l],F[i]+A(0,.05,0),.080 if b else .112,.064 if b else .098),ell(p,F[i]+A(0,.012,-.045),(.092,.058,.125) if b else (.125,.066,.150)))
         d=smin(.05,d,cap(p,a['t1'],a['t2'],.060,.045),cap(p,a['t2'],a['t2']+A(0,.12,.28),.045,.030));return d-.009*np.abs(np.sin(p[...,1]*30+p[...,2]*20+3*noise(p,9,1)))*sst(.45,.8,p[...,1])
     al=segs(g,.20,.25,.09,.15);g.seg['t2']=[(a['t2'],a['t2']+A(0,.12,.28),.04)]
     stripe=lambda P,N:np.where((P[:,2]<a['head'][2]-.215)&(np.abs(P[:,1]-a['head'][1])<.05),dk,np.where((P[:,1]<.30),dk,np.where((np.sin(P[:,2]*21+2.2*noise(P,5,4)+P[:,1]*5)>.62)&(P[:,1]>.55)&(P[:,1]<1.42),dk,np.where(noise(P,8,7)-1.0*N[:,1]>.9,f2,fu))))
@@ -76,7 +76,7 @@ def b_icebeast():
         q=P-a['head'];face_=sst(.36,.20,np.linalg.norm(q*A(1,1,.8),axis=1));s_=np.sin(P[:,2]*23+2.2*noise(P,5,4)+P[:,1]*5);ring_=sst(.55,.92,s_)*sst(.55,.8,P[:,1])
         d=.17+.12*sst(.4,1.2,P[:,1])+.55*ring_-.07*sst(.5,.2,P[:,1]);mask=sst(.05,.02,np.abs(q[:,1]-.028))*sst(.02,-.04,q[:,2])*sst(.03,.05,np.abs(P[:,0]))
         return np.clip(d*(1-face_)+.95*face_-.6*mask*face_,.08,1.)
-    co=M('5c98f4',0,'c8e4ff',.5);g.sdf(f,(-.45,-.04,-1.16),(.45,1.68,1.40),.0190,lambda P,N:np.where(np.linalg.norm((P-a['head']-A(0,-.02,.0))*A(1,.9,.95),axis=1)<.29,fu,co),(.045,al),tint=shade)
+    co=M('6f9cc8',0,'d8ecff',.5);g.sdf(f,(-.60,-.04,-1.26),(.60,1.84,1.40),.0190,lambda P,N:np.where(np.linalg.norm((P-a['head']-A(0,-.02,.0))*A(1,.9,.95),axis=1)<.29,fu,co),(.045,al),tint=shade)
     h=a['head'];g.sdf(lambda p:cap(p,h+A(0,-.085,-.05),h+A(0,-.110,-.215),.055,.036),h-A(.08,.18,.28),h+A(.08,.0,.05),.0115,f2,'jaw');g.sdf(lambda p:cap(p,h+A(0,-.060,-.05),h+A(0,-.080,-.205),.042,.030),h-A(.08,.14,.28),h+A(.08,.0,.05),.0110,dk,'jaw',0)
     for sg in(1,-1):
         ball(g,h+A(sg*.066,.040,-.108),(.044,.028,.030),dk,'head',.008,rot((0,0,1),sg*.60));ball(g,h+A(sg*.066,.038,-.126),(.034,.016,.020),gl,'head',.0065,rot((0,0,1),sg*.60));g.tube([h+A(sg*.012,.036,-.160),h+A(sg*.060,.082,-.135),h+A(sg*.122,.140,-.040)],[.012,.027,.007],i2,'head',6,.7)
@@ -98,20 +98,30 @@ def b_icebeast():
         an=r.uniform(-2.75,2.75);u=r.uniform(0,1);c=h*(1-u)+(a['chest']+A(0,.02,-.05))*u;c=c+A(0,0,.05);R=lerp(.115,.235,u);d=A(np.sin(an),np.cos(an),0);p=c+d*R*A(1,1.05,1);L=r.uniform(.24,.40)*(1.15 if abs(an)>1.7 else .95)
         q=g.horn(p,d*.75+A(0,-.15,.85),(d[0]*.1,-.9,.25),L,.044,[fu,sn,f2,sn][i%4],Wm,7,5,flat=.45)
         if i%4==0:g.shard(q[-3],.014,.10,q[-1]-q[-3],[ic,gl][i%8==0],Wm,4,seed=i)
+    Wl=soft(g,.06,al);rr=np.random.default_rng(12)
+    for i in range(330): # a heavy coat, long at the shoulders and the forelegs
+        for _ in range(9):
+            q=A(rr.uniform(-.5,.5),rr.uniform(.35,1.75),rr.uniform(-.80,.80))
+            for _ in range(4):e=.01;gr=nz(A(*[(f((q+d)[None])[0]-f((q-d)[None])[0]) for d in np.eye(3)*e]));q=q-gr*f(q[None])[0]*.9
+            if np.linalg.norm(q-h)>.27 and q[1]>.30:break
+        L=rr.uniform(.13,.24)*(1.35 if q[2]<.0 else .85);d=nz(gr*.40+A(0,-1,.30)+rr.normal(size=3)*.12);sd=nz(np.cross(d,gr))*rr.uniform(.030,.048);mid=q+d*L*.55+gr*.022;end=q+nz(d+A(0,-.35,0))*L
+        g.grid(np.stack([np.stack([q-sd*.9-gr*.01,q-gr*.004,q+sd*.9-gr*.01]),np.stack([mid-sd,mid+gr*.012,mid+sd]),np.stack([end-sd*.04,end+gr*.003,end+sd*.04])]),[co,fu,co,f2][i%4],Wl,closed=False,g=.15,tint=float(shade(q[None])[0])*rr.uniform(.9,1.5)+.05,inside=q-gr)
     W=soft(g,.06,['body','chest','t1'])
-    for i in range(15):
-        u=i/14;sg=(-1)**i;z=lerp(-.20,.74,u);g.shard(A(sg*.045,1.34-.13*u,z),.036,(r.uniform(.24,.38))*(1.1-.35*abs(u-.25)),A(sg*.40,1,.55),[ic,i2,gl][i%3],W,5,seed=i,g=.3)
+    for i in range(15): # a glacier over the shoulders
+        u=i/14;sg=(-1)**i;x=rr.uniform(.02,.20);z=lerp(-.42,.30,u);k=np.exp(-((u-.40)/.33)**2);g.shard(A(sg*x,1.46-.55*x*x-.10*abs(u-.4),z),.052+.030*k,.34+.62*k*rr.uniform(.75,1.1),A(sg*x*2.6,1,.34+.35*u),[ic,i2,ic,gl][i%4],W,6,seed=i+20,g=.35)
+    for i in range(9):
+        u=.45+.55*i/8;sg=(-1)**i;z=lerp(-.20,.74,u);g.shard(A(sg*.045,1.34-.17*u,z),.036,(r.uniform(.24,.38))*(1.1-.35*abs(u-.25)),A(sg*.40,1,.55),[ic,i2,gl][i%3],W,5,seed=i,g=.3)
     for i in range(11): # the end of the tail
         an=i*2.4;t=i/10;p=a['t2']+A(0,.06,.16)+A(0,.06,.13)*t;g.shard(p,.026,.26-.10*t,A(np.sin(an)*.9*(1-t*.6),np.cos(an)*.9*(1-t*.6)+.3,1),[ic,gl,i2][i%3],'t2',5,seed=i,g=.3)
     for k,(u,l,_) in enumerate(g.legs):
         sg=1 if u[2]=='r' else -1;b=u[1]=='b'
-        for j in range(4 if not b else 3):g.shard(a[u]+A(sg*.085,.12-.075*j,.02+.03*j),.046-.005*j,.30-.045*j,A(sg*(.45+.3*j),1-.22*j,.45),[i2,ic][j%2],{u:.7,('chest' if not b else 'body'):.3},5,seed=j+k*5,g=.3)
-        for j in range(3):g.shard(a[l]+A(sg*.01,-.02-.09*j,.045),.020,.15-.02*j,A(sg*.25,.45,1),ic,l,4,seed=j,g=.3)
+        for j in range(4 if not b else 3):g.shard(a[u]+A(sg*(.085 if b else .150),.12-.075*j,.02+.03*j),.046-.005*j,.30-.045*j,A(sg*(.45+.3*j),1-.22*j,.45),[i2,ic][j%2],{u:.7,('chest' if not b else 'body'):.3},5,seed=j+k*5,g=.3)
+        for j in range(3):g.shard(a[l]+A(sg*(.02 if b else .06),-.02-.09*j,.075),.020,.15-.02*j,A(sg*.25,.45,1),ic,l,4,seed=j,g=.3)
         for j in(-1,0,1):g.horn(F[k]+A(j*.038,-.005,-.135),(j*.15,-.12,-1),(0,-.6,0),.115,.018,ic,l,6,5)
     for i in range(9): # light that runs along his sides
         for sg in(1,-1):
-            z=-.10+.085*i;x=np.interp(z,(-.3,.0,.3,.7),(.250,.235,.190,.165));p=A(sg*x,1.02+.05*np.sin(i*1.9),z);g.shard(p-A(0,.05,0),.017,.13,(sg*.05,1,.5),gl if i%2 else au,'body' if z>.1 else 'chest',4,seed=i)
-    g.save('b_ice',B_,2.0)
+            z=-.10+.085*i;x=np.interp(z,(-.3,.0,.3,.7),(.345,.325,.255,.200));p=A(sg*x,1.02+.05*np.sin(i*1.9),z);g.shard(p-A(0,.05,0),.017,.13,(sg*.05,1,.5),gl if i%2 else au,'body' if z>.1 else 'chest',4,seed=i)
+    g.save('b_ice',B_,2.15)
 # ================================================================ the city that fell
 SANDS=lambda P,s=9,k=3:.80+.20*noise(P,s,k)
 def catstone():

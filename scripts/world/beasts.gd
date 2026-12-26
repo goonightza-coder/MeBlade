@@ -68,8 +68,8 @@ static func _eyes(m: Array, p: Vector3, x: float, r: float, c := DARK) -> void:
 
 static func mammoth(eye := GLOW) -> Array:
 	var m := Form.lists()
-	var c := Color(0.12, 0.29, 0.56)
-	var d := Color(0.08, 0.20, 0.42)
+	var c := Color(0.085, 0.105, 0.155)
+	var d := Color(0.050, 0.062, 0.100)
 	_tube(m, [Vector3(0, 2.05, -2.0), Vector3(0, 2.25, -1.5), Vector3(0, 2.45, -0.5), Vector3(0, 2.75, 0.6), Vector3(0, 2.85, 1.3), Vector3(0, 2.75, 1.7)], [0.7, Vector2(1.6, 1.7), Vector2(1.95, 2.1), Vector2(2.0, 2.35), Vector2(1.6, 1.8), 0.9], c, 12)
 	for q in 9: # shaggy skirts
 		var z := -1.5 + q * 0.33
@@ -83,14 +83,194 @@ static func mammoth(eye := GLOW) -> Array:
 		_tube(m, [Vector3(0.62 * s, 3.5, 1.9), Vector3(1.05 * s, 3.2, 1.7), Vector3(1.12 * s, 2.6, 1.65)], [Vector2(0.5, 0.10), Vector2(0.75, 0.12), Vector2(0.25, 0.06)], d, 6, Vector3(1, 0.2, 0.3))
 		_leg(m, Vector3(0.80 * s, 2.0, 0.95), Vector3(0.86 * s, 0, 1.0), 0.80, 0.56, 0.0 if s > 0 else 0.5, c)
 		_leg(m, Vector3(0.78 * s, 1.9, -1.35), Vector3(0.86 * s, 0, -1.4), 0.86, 0.56, 0.5 if s > 0 else 0.0, c)
+	if not fine: # those that live wear a coat
+		for i in m[4].size():
+			m[4][i] = Vector2.ZERO
+		_fur(m, 0, 200, 0.62, 0.24, 5, 0.9, 1.7)
 	_crest(m, [Vector3(0, 3.70, 0.95), Vector3(0, 3.72, 0.35), Vector3(0, 3.48, -0.25), Vector3(0, 3.20, -0.85), Vector3(0, 2.95, -1.4)], 0.95)
 	_tube(m, [Vector3(0, 2.4, -2.0), Vector3(0, 1.7, -2.35), Vector3(0, 1.1, -2.3)], [0.18, 0.12, 0.20], d, 5, Vector3(0, 0.1, 1))
 	_eyes(m, Vector3(0, 3.25, 2.62), 0.46, 0.09, eye)
 	return m
 
+## Locks of fur on whatever the lists hold from "at" on: n of them, as long as l, combed down and back.
+static func _fur(m: Array, at: int, n: int, l: float, w: float, seed_: int, low := -99.0, tip := 1.35) -> void:
+	var r := RandomNumberGenerator.new()
+	r.seed = seed_
+	var tri: PackedInt32Array = PackedInt32Array(m[5]).slice(at)
+	var sum := PackedFloat32Array()
+	var all := 0.0
+	for i in range(0, tri.size(), 3):
+		var c: Color = m[2][tri[i]]
+		var a: Vector3 = m[0][tri[i]]
+		all += 0.0 if c.a > 0.9 or a.y < low else (m[0][tri[i + 1]] - a).cross(m[0][tri[i + 2]] - a).length()
+		sum.append(all)
+	for i in n:
+		var k := mini(sum.bsearch(r.randf() * all), sum.size() - 1) * 3
+		var u := r.randf()
+		var v := r.randf() * (1.0 - u)
+		var p: Vector3 = m[0][tri[k]] * (1.0 - u - v) + m[0][tri[k + 1]] * u + m[0][tri[k + 2]] * v
+		var out: Vector3 = (m[1][tri[k]] as Vector3).normalized()
+		var fall := (out * 0.42 + Vector3(r.randf_range(-0.18, 0.18), -1.0, -0.30 + r.randf_range(-0.2, 0.2)))
+		fall = (fall - out * minf(fall.dot(out) - 0.25, 0.0)).normalized()
+		var side := fall.cross(out).normalized() * w * r.randf_range(0.7, 1.3)
+		var c: Color = m[2][tri[k]] * r.randf_range(0.80, 1.18)
+		var long := l * r.randf_range(0.6, 1.25)
+		var o: int = m[0].size()
+		var mid := p + fall * long * 0.55 + out * w * 0.7
+		var end := p + (fall + Vector3(0, -0.35, 0)).normalized() * long + out * w * 0.2
+		for q in [[p + side * 0.5, 0.0, 0.92], [p - side * 0.5, 0.0, 0.92], [mid + side * 0.42, 0.45, 1.05], [mid - side * 0.42, 0.45, 1.05], [end, 1.0, tip]]:
+			m[0].append(q[0])
+			m[1].append((out + Vector3(0, 0.25, 0)).normalized())
+			m[2].append(Color(c.r * q[2], c.g * q[2], c.b * q[2], Form.PLAIN))
+			m[3].append(Vector2.ZERO)
+			m[4].append(Vector2(q[1] * long, 0))
+		_outward(m, o, out)
+
+## The coat of the old one is a mesh of its own: it needs no shadow.
+static var coat: Array = []
+
+## The oldest of them all. Snow has lain on its back so long that a glacier grew there. Four tusks, a coat to the knees.
+static func titan() -> Array:
+	var m := Form.lists()
+	var c := Color(0.47, 0.60, 0.72)
+	var d := Color(0.24, 0.35, 0.48)
+	var dark := Color(0.115, 0.145, 0.205)
+	_tube(m, [Vector3(0, 1.75, -2.25), Vector3(0, 2.0, -1.75), Vector3(0, 2.25, -0.7), Vector3(0, 2.85, 0.55), Vector3(0, 3.05, 1.25), Vector3(0, 2.75, 1.85)], [0.8, Vector2(1.75, 1.75), Vector2(2.15, 2.15), Vector2(2.50, 2.70), Vector2(2.15, 2.35), 1.1], c, 16)
+	for s in [-1.0, 1.0]:
+		_ball(m, Vector3(0.95 * s, 2.55, 0.95), Vector3(0.62, 0.95, 0.75), c, 12)
+		_ball(m, Vector3(0.80 * s, 1.95, -1.35), Vector3(0.55, 0.80, 0.70), c, 12)
+		_leg(m, Vector3(0.98 * s, 2.2, 0.98), Vector3(1.05 * s, 0, 1.08), 1.05, 0.66, 0.0, d, dark, 0.05)
+		_leg(m, Vector3(0.84 * s, 1.9, -1.35), Vector3(0.95 * s, 0, -1.42), 1.0, 0.62, 0.0, d, dark, -0.10)
+	# a low, heavy head
+	_tube(m, [Vector3(0, 2.95, 1.45), Vector3(0, 2.90, 2.10), Vector3(0, 2.62, 2.75)], [Vector2(1.5, 1.6), Vector2(1.30, 1.45), 0.70], c, 14)
+	_ball(m, Vector3(0, 3.55, 2.02), Vector3(0.52, 0.46, 0.50), d, 12)
+	var hair: int = m[5].size()
+	var nose := _bow([Vector3(0, 2.80, 2.70), Vector3(0, 2.25, 3.12), Vector3(0, 1.50, 3.20), Vector3(0, 0.85, 3.12), Vector3(0, 0.48, 3.30), Vector3(0.10, 0.42, 3.62)], [0.74, 0.56, 0.42, 0.32, 0.24, 0.12])
+	for i in nose[1].size(): # folds of old skin
+		nose[1][i] *= 1.06 if i % 2 else 0.94
+	_tube(m, nose[0], nose[1], dark * 1.5, 11, Vector3(0, 0.1, 1))
+	_ball(m, Vector3(0, 2.98, 2.62), Vector3(0.46, 0.44, 0.28), dark * 1.5, 12) # the dark mask
+	for s in [-1.0, 1.0]:
+		_ball(m, Vector3(0.36 * s, 2.99, 2.68), Vector3(0.17, 0.10, 0.12), dark * 0.6, 9)
+		_light(m, [Vector3(0.265 * s, 2.955, 2.80), Vector3(0.35 * s, 2.985, 2.808), Vector3(0.435 * s, 3.02, 2.765)], [0.012, Vector2(0.062, 0.05), 0.010], Color(0.55, 0.98, 1.0), 6)
+		_tube(m, [Vector3(0.10 * s, 2.98, 2.90), Vector3(0.24 * s, 3.05, 2.90), Vector3(0.44 * s, 3.15, 2.79), Vector3(0.66 * s, 3.18, 2.48)], [0.07, Vector2(0.15, 0.17), Vector2(0.17, 0.16), 0.05], d * 0.8, 7, Vector3(0, 0.1, 1))
+		_tube(m, [Vector3(0.66 * s, 3.35, 1.95), Vector3(1.10 * s, 3.05, 1.80), Vector3(1.22 * s, 2.40, 1.78)], [Vector2(0.5, 0.12), Vector2(0.80, 0.14), Vector2(0.25, 0.06)], d, 7, Vector3(1, 0.2, 0.3))
+		# great tusks, and small ones that point forward
+		var t := _bow([Vector3(0.46 * s, 2.50, 2.72), Vector3(0.92 * s, 1.70, 3.25), Vector3(1.30 * s, 1.18, 4.05), Vector3(1.18 * s, 1.25, 4.95), Vector3(0.68 * s, 1.85, 5.45), Vector3(0.30 * s, 2.50, 5.50)], [0.36, 0.36, 0.31, 0.24, 0.15, 0.02])
+		_tube(m, t[0], t[1], Color(0.34, 0.60, 0.76), 9, Vector3(1, 0.1, 0.1))
+		t = _bow([Vector3(0.30 * s, 2.32, 2.90), Vector3(0.50 * s, 1.95, 3.35), Vector3(0.58 * s, 1.88, 3.85), Vector3(0.52 * s, 2.08, 4.25)], [0.20, 0.18, 0.12, 0.01], 3)
+		_tube(m, t[0], t[1], Color(0.34, 0.60, 0.76), 7, Vector3(1, 0.1, 0.1))
+		for i in 7: # icicles on the tusks
+			var u := (i + 1) / 8.0
+			var p := Vector3(0.86 * s, 1.70, 3.25).lerp(Vector3(1.14 * s, 1.16, 4.85), u) + Vector3(0, -0.22 * sin(u * PI) - 0.10, 0)
+			_tube(m, [p, p - Vector3(0, 0.20 + 0.30 * absf(sin(i * 2.1)), 0)], [0.075, 0.004], Color(0.55, 0.82, 0.95), 4, Vector3(0, 0.1, 1))
+	for i in range(m[4].size()):
+		m[4][i] = Vector2.ZERO
+	var skin: int = m[5].size()
+	_tube(m, [Vector3(0, 2.0, -2.2), Vector3(0, 1.4, -2.6), Vector3(0, 0.8, -2.55)], [0.26, 0.16, 0.26], d, 6, Vector3(0, 0.1, 1))
+	for i in range(m[4].size()):
+		m[4][i] = Vector2.ZERO
+	# the coat: only on what lies before the face in the lists
+	var body := [m[0], m[1], m[2], m[3], m[4], m[5].slice(0, hair)]
+	var had: int = body[5].size()
+	_fur(body, 0, 3000, 0.60, 0.150, 4, 0.75)
+	var skin_end: int = m[5].size()
+	m[5].append_array(body[5].slice(had))
+	for q in [1.0, -1.0]: # a skirt along the belly and a beard
+		for i in 60:
+			var z := lerpf(-1.9, 1.7, i / 59.0)
+			var x: float = q * (1.02 + 0.16 * sin(z * 1.3 + 0.8))
+			var p := Vector3(x, 1.55 + 0.32 * smoothstep(-1.0, 1.2, z), z)
+			var h := 0.85 + 0.35 * absf(sin(i * 1.9))
+			_lock(m, p, p + Vector3(q * 0.10, -h, -0.10), Vector3(0, 0, 0.20), Vector3(q, 0.2, 0), c.lerp(d, 0.5 * absf(sin(i * 2.7))), h)
+	for i in 26:
+		var a := lerpf(-1.25, 1.25, i / 25.0)
+		var p := Vector3(sin(a) * 0.62, 2.35 - 0.10 * cos(a), 2.05 + cos(a) * 0.55)
+		var h := 0.75 + 0.45 * cos(a) + 0.18 * sin(i * 2.3)
+		_lock(m, p, p + Vector3(sin(a) * 0.12, -h, -0.05), Vector3(cos(a), 0, -sin(a)) * 0.17, Vector3(sin(a), 0.1, cos(a)), c.lerp(d, 0.4 * float(i % 3)), h)
+	for i in 34: # a fringe over the brow
+		var a := lerpf(-1.35, 1.35, i / 33.0)
+		var p := Vector3(sin(a) * 0.56, 3.66 - 0.16 * absf(sin(a)), 2.18 + cos(a) * 0.42)
+		var h := 0.50 + 0.20 * absf(sin(i * 2.3)) + 0.25 * absf(sin(a))
+		_lock(m, p, p + Vector3(sin(a) * 0.20, -h, 0.20 * cos(a)), Vector3(cos(a), 0, -sin(a)) * 0.15, Vector3(sin(a), 0.3, cos(a)), c.lerp(d, 0.35 * float(i % 3)), h)
+	coat = [m[0], m[1], m[2], m[3], m[4], m[5].slice(skin_end)]
+	m = [m[0].duplicate(), m[1].duplicate(), m[2].duplicate(), m[3].duplicate(), m[4].duplicate(), m[5].slice(0, skin_end)]
+	# the glacier: spires that lean back, tall over the shoulders, and light under them
+	var r := RandomNumberGenerator.new()
+	r.seed = 11
+	for i in 46:
+		var u := pow(i / 45.0, 0.9)
+		var z := lerpf(1.10, -1.95, u)
+		var x := r.randf_range(-1.0, 1.0) * lerpf(0.95, 0.60, u)
+		var top := lerpf(4.10, 2.75, smoothstep(0.05, 0.85, u)) - 0.42 * x * x - 0.30
+		var h := (0.60 + 2.90 * exp(-pow((u - 0.26) / 0.24, 2.0))) * r.randf_range(0.55, 1.15) * (1.0 - 0.42 * absf(x))
+		var lean := Vector3(x * 0.62, 1.0, -0.50 - 0.35 * u).normalized()
+		var p := Vector3(x, top, z)
+		var side := lean.cross(Vector3(0, 0, 1)).normalized()
+		var bend := Vector3(-x * 0.10, 0.12, 0.10) * h
+		var k := Color(0.30, 0.66, 0.84).lerp(Color(0.13, 0.42, 0.66), r.randf())
+		_ice(m, [p, p + lean * h * 0.40 + bend * 0.3, p + lean * h * 0.78 + bend, p + lean * h + bend * 1.8], [h * 0.15 + 0.12, h * 0.15 + 0.07, h * 0.085, 0.004], side, k)
+	for i in 5:
+		_light(m, [Vector3(0.18 * (i - 2), 3.75, 0.95 - 0.35 * absf(i - 2.0)), Vector3(0.22 * (i - 2), 4.35, 0.62 - 0.35 * absf(i - 2.0))], [0.16, 0.01], Color(0.55, 0.95, 1.0), 5)
+	return m
+
+static func _lock(m: Array, p: Vector3, e: Vector3, side: Vector3, out: Vector3, c: Color, h: float) -> void:
+	var o: int = m[0].size()
+	for q in [[p + side * 0.5, 0.0, 0.85], [p - side * 0.5, 0.0, 0.85], [p.lerp(e, 0.55) + side * 0.45 + out * 0.05, 0.4, 1.0], [p.lerp(e, 0.55) - side * 0.45 + out * 0.05, 0.4, 1.0], [e, 1.0, 1.3]]:
+		m[0].append(q[0])
+		m[1].append(out.normalized())
+		m[2].append(Color(c.r * q[2], c.g * q[2], c.b * q[2], Form.PLAIN))
+		m[3].append(Vector2.ZERO)
+		m[4].append(Vector2(q[1] * h, 0))
+	_outward(m, o, out)
+
+static func _outward(m: Array, o: int, out: Vector3) -> void: # the three faces of a lock, seen from outside
+	for t in [[0, 2, 1], [1, 2, 3], [2, 4, 3]]:
+		var f: Vector3 = (m[0][o + t[1]] - m[0][o + t[0]]).cross(m[0][o + t[2]] - m[0][o + t[0]])
+		m[5].append(o + t[0])
+		m[5].append(o + (t[2] if f.dot(out) > 0.0 else t[1]))
+		m[5].append(o + (t[1] if f.dot(out) > 0.0 else t[2]))
+
+## A smooth line through the points, with its widths.
+static func _bow(pts: Array, w: Array, n := 4) -> Array:
+	var p := []
+	var s := []
+	for i in pts.size() - 1:
+		for k in n:
+			var u := float(k) / n
+			p.append((pts[i] as Vector3).cubic_interpolate(pts[i + 1], pts[maxi(i - 1, 0)], pts[mini(i + 2, pts.size() - 1)], u))
+			s.append(lerpf(w[i], w[i + 1], u))
+	return [p + [pts[pts.size() - 1]], s + [w[w.size() - 1]]]
+
+## A spire with flat faces.
+static func _ice(m: Array, pts: Array, w: Array, side: Vector3, c: Color, n := 5) -> void:
+	for i in pts.size() - 1:
+		var u: Vector3 = (pts[i + 1] - pts[i]).normalized()
+		var a := (side - u * side.dot(u)).normalized()
+		var b := u.cross(a)
+		for j in n:
+			var q := []
+			for t in [[i, j], [i + 1, j], [i + 1, j + 1], [i, j + 1]]:
+				var an: float = TAU * t[1] / n
+				q.append(pts[t[0]] + (a * cos(an) + b * sin(an)) * w[t[0]])
+			var f: Vector3 = (q[2] - q[0]).cross(q[3] - q[1]).normalized()
+			if f.dot(q[0] + q[1] + q[2] + q[3] - (pts[i] + pts[i + 1]) * 2.0) < 0.0:
+				f = -f
+			var o: int = m[0].size()
+			var k := 0.72 + 0.40 * absf(f.dot(Vector3(0.5, 0.6, 0.62))) + 0.25 * i / pts.size()
+			for v in q:
+				m[0].append(v)
+				m[1].append(f)
+				m[2].append(Color(c.r * k, c.g * k, c.b * k, Form.ICE))
+				m[3].append(Vector2.ZERO)
+				m[4].append(Vector2.ZERO)
+			var turn: bool = (q[1] - q[0]).cross(q[2] - q[0]).dot(f) > 0.0
+			for t in ([0, 2, 1, 0, 3, 2] if turn else [0, 1, 2, 0, 2, 3]):
+				m[5].append(o + t)
+
 static func stag(eye := GLOW) -> Array:
 	var m := Form.lists()
-	var c := Color(0.22, 0.44, 0.78)
+	var c := Color(0.15, 0.20, 0.30)
 	_tube(m, [Vector3(0, 1.32, -0.95), Vector3(0, 1.36, -0.65), Vector3(0, 1.30, 0.0), Vector3(0, 1.36, 0.5), Vector3(0, 1.45, 0.80)], [0.18, Vector2(0.52, 0.60), Vector2(0.48, 0.56), Vector2(0.52, 0.72), 0.34], c, 10)
 	_tube(m, [Vector3(0, 1.45, 0.62), Vector3(0, 1.85, 0.92), Vector3(0, 2.25, 1.05)], [Vector2(0.36, 0.50), Vector2(0.27, 0.36), 0.24], c, 8, Vector3(0, 0.3, 1))
 	_ball(m, Vector3(0, 1.62, 0.92), Vector3(0.20, 0.34, 0.20), Color(0.84, 0.90, 0.97), 8) # a mane of rime
@@ -103,6 +283,8 @@ static func stag(eye := GLOW) -> Array:
 		_light(m, a, [0.085, 0.075, 0.06, 0.015])
 		for q in [[1, Vector3(0.22 * s, 3.05, 1.25)], [1, Vector3(0.62 * s, 2.86, 1.15)], [2, Vector3(1.00 * s, 3.45, 0.70)], [2, Vector3(0.40 * s, 3.50, 0.60)]]:
 			_light(m, [a[q[0]], (a[q[0]] as Vector3).lerp(q[1], 0.6) + Vector3(0.05 * s, 0, 0), q[1]], [0.06, 0.045, 0.012])
+	if not fine:
+		_fur(m, 0, 60, 0.28, 0.13, 6, 1.0, 1.7)
 	_crest(m, [Vector3(0, 1.62, 0.25), Vector3(0, 1.58, -0.05), Vector3(0, 1.58, -0.35)], 0.30)
 	_tube(m, [Vector3(0, 1.45, -0.95), Vector3(0, 1.35, -1.15)], [0.14, 0.04], Color(0.88, 0.93, 0.98), 5)
 	_eyes(m, Vector3(0, 2.36, 1.20), 0.125, 0.03, eye)
@@ -118,6 +300,8 @@ static func bear(eye := GLOW) -> Array:
 		_ball(m, Vector3(0.22 * s, 1.60, 1.42), Vector3(0.10, 0.11, 0.06), c * 0.9, 6)
 		_leg(m, Vector3(0.36 * s, 1.0, 0.80), Vector3(0.38 * s, 0, 0.88), 0.46, 0.32, 0.0 if s > 0 else 0.5, c)
 		_leg(m, Vector3(0.36 * s, 0.98, -0.85), Vector3(0.40 * s, 0, -0.90), 0.54, 0.34, 0.5 if s > 0 else 0.0, c)
+	if not fine:
+		_fur(m, 0, 140, 0.32, 0.16, 7, 0.35)
 	_crest(m, [Vector3(0, 1.76, 0.70), Vector3(0, 1.70, 0.35), Vector3(0, 1.64, 0.0), Vector3(0, 1.66, -0.35), Vector3(0, 1.62, -0.7)], 0.55)
 	_eyes(m, Vector3(0, 1.40, 1.72), 0.15, 0.035, eye)
 	return m

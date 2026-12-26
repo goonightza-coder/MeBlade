@@ -12,11 +12,13 @@ vec3 ink(vec3 c, float d, float n) {
 	return c * mix(1.0, 0.72 + 0.28 * smoothstep(0.0, 0.02 + w, d), near);
 }
 
+uniform vec3 dusk = vec3(1.0, 0.76, 0.70); // the colour where light turns into shade
+
 void light() {
 	float nl = dot(NORMAL, LIGHT);
 	float a = LIGHT_IS_DIRECTIONAL ? smoothstep(0.08, 0.85, ATTENUATION) : ATTENUATION;
 	float k = smoothstep(-0.12, 0.62, nl) * a;
-	DIFFUSE_LIGHT += LIGHT_COLOR / PI * k * mix(vec3(1.0, 0.76, 0.70), vec3(1.0), smoothstep(0.0, 0.65, k));
+	DIFFUSE_LIGHT += LIGHT_COLOR / PI * k * mix(dusk, vec3(1.0), smoothstep(0.0, 0.65, k));
 	vec3 h = normalize(LIGHT + VIEW);
 	float g = 1.0 - ROUGHNESS;
 	SPECULAR_LIGHT += LIGHT_COLOR / PI * k * smoothstep(0.30, 0.75, pow(max(dot(NORMAL, h), 0.0), mix(8.0, 220.0, g * g))) * g * g * 0.8;
