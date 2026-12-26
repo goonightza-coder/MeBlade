@@ -47,7 +47,9 @@ jobs:
           timeout 900 xvfb-run -a -s "-screen 0 1300x800x24" ~/godot/godot --rendering-method mobile --rendering-driver vulkan --audio-driver Dummy --resolution 1280x720 --fixed-fps 30 res://tools/shots.tscn -- "$PWD/shots" 2>&1 | grep -E "ERROR|Vulkan" | sort | uniq -c | head -20 || true
           ls -la shots
           git config user.name ci; git config user.email ci@users.noreply.github.com
-          git checkout -q --orphan pictures && git rm -rq --cached . && for f in shots/*.png; do convert "$f" -quality 85 "${f%.png}.jpg"; done; git add -f shots/*.jpg && git commit -qm "pictures" && git push -f origin pictures; git checkout -q -f "$GITHUB_SHA"
+          git worktree add -q --orphan -b pictures "$RUNNER_TEMP/p"
+          for f in shots/*.png; do convert "$f" -quality 85 "$RUNNER_TEMP/p/$(basename "${f%.png}").jpg"; done
+          cd "$RUNNER_TEMP/p" && git add -A && git commit -qm "Pictures drawn by Godot $GODOT" && git push -q -f origin pictures
       - name: Signing key
         env:
           KS: ${{ secrets.KEYSTORE_BASE64 }}
