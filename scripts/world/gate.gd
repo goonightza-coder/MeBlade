@@ -1,8 +1,10 @@
 extends Node3D
-## The dungeon gate: a torn hole in the air, black shards, cracked ground and a storm above it.
+## The dungeon gate: a torn archway that stands on the ground, black shards round it, cracked ground and a storm above.
+## Nobody has to fly to go in: its foot is on the floor and as wide as its middle.
 const Kit = preload("res://scripts/world/kit.gd")
 const W := 22.0
 const H := 35.0
+const FOOT := 0.6 # the picture reaches a little into the ground, so that no slope shows a gap
 const T_OPEN := 2.4
 ## colours of the way to each dungeon: deep, fire, rim, cracks, storm, lamp, sky
 const LOOK := {
@@ -30,6 +32,7 @@ var ground := MeshInstance3D.new()
 var embers := GPUParticles3D.new()
 var calm := false
 var _t := 0.0
+var _far := 1.0 # the storm keeps its size when the gate is smaller
 
 func _ready() -> void:
 	var n: Texture2D = load("res://assets/world/fx_noise.png")
@@ -40,7 +43,7 @@ func _ready() -> void:
 	qm.size = Vector2(W, H)
 	hole.mesh = qm
 	hole.material_override = rift
-	hole.position.y = H * 0.46
+	hole.position.y = H * 0.5 - FOOT
 	hole.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(hole)
 	var pm := PlaneMesh.new()
@@ -71,13 +74,13 @@ func _shards() -> void:
 	b.roughness = 0.35
 	var r := RandomNumberGenerator.new()
 	r.seed = 6
-	for i in 20:
-		var a := TAU * i / 20 + r.randf_range(-0.08, 0.08)
+	for i in 20: # over the arch and down both sides
+		var a := lerpf(-0.72, PI + 0.72, i / 19.0) + r.randf_range(-0.05, 0.05)
 		var s := r.randf_range(0.6, 1.5) * H * 0.10
 		var kit := Kit.new()
 		kit.lathe(b, Transform3D.IDENTITY, [Vector2(0.02, -s), Vector2(s * 0.36, -s * 0.2), Vector2(s * 0.30, s * 0.3), Vector2(0.02, s * 1.7)], 5)
-		var at := Vector3(cos(a) * W * 0.53, H * 0.46 + sin(a) * H * 0.53, r.randf_range(-1.0, 1.0))
-		if at.y < 1.5: # nothing may hang where people walk in
+		var at := Vector3((cos(a) if a > 0.0 and a < PI else signf(cos(a))) * W * 0.53, H * 0.44 + sin(a) * H * 0.55, r.randf_range(-1.0, 1.0))
+		if at.y < 5.0: # nothing may hang where people walk in
 			continue
 		var m := kit.commit(self, false)
 		m.basis = Basis(Vector3(0, 0, 1), a - PI / 2 + r.randf_range(-0.5, 0.5))
@@ -117,6 +120,8 @@ func place(p: Vector3, size: float, quiet: bool) -> void:
 	calm = quiet
 	lamp.omni_range = 38.0 * size
 	sky_node.visible = not calm
+	_far = 1.0 / size
+	sky_node.position.y = 175.0 * _far
 
 func set_open(on: bool, where: String) -> void:
 	if on and where != to:
@@ -161,7 +166,7 @@ func tick(dt: float) -> bool:
 	var e := 1.0 - pow(1.0 - k, 3.0)
 	rift.set_shader_parameter("grow", e)
 	ground.scale = Vector3.ONE * maxf(e, 0.01)
-	sky_node.scale = Vector3.ONE * maxf(e, 0.01)
+	sky_node.scale = Vector3.ONE * maxf(e, 0.01) * _far
 	lamp.light_energy = 7.0 * e * (0.9 + 0.1 * sin(_t * 7.0))
 	for s in shards:
 		var out: Vector3 = s[1]

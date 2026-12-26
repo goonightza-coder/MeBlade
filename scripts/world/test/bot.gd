@@ -109,6 +109,13 @@ func _ready() -> void:
 	for i in 200:
 		w._process(1.0 / 60.0)
 	check("the gate opens", w.gate.visible and w.gate.k == 1.0)
+	for e in w.exits(): # whoever cannot fly walks in: the light starts at the floor, and the middle and both sides take one along
+		if e.pos.distance_to(w.gate.position) < 1.0:
+			var foot: float = w.gate.hole.global_position.y - w.Gate.H * 0.5 * w.gate.scale.y
+			for x in [-0.35, 0.0, 0.35]:
+				var to: Vector3 = e.pos + Vector3(e.size.x * x, 0, 0)
+				var at := _walk(w, w.spawn().origin, to)
+				check("one walks into the gate at %s" % x, w.exit_at(at) != "" and absf(at.y - w.floor_at(at.x, at.y, at.z)) < 0.1 and foot < at.y + 0.05)
 	w.set_gate(false)
 	for i in 200:
 		w._process(1.0 / 60.0)

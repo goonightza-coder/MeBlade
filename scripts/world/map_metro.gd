@@ -8,7 +8,7 @@ const N := 6 # blocks to each side of the square
 const EDGE := 262.0 # how far a person can go
 const TOP := 175.0
 const GATE := Vector3(0, 0, -6)
-const GATE_SCALE := 1.0
+const GATE_SCALE := 0.6
 const GATE_CALM := false # an open gate turns the sky
 const WHITE := Color(0.60, 0.59, 0.57)
 const ROOF := [Color(0.17, 0.27, 0.075), Color(0.47, 0.33, 0.24), Color(0.20, 0.30, 0.085), Color(0.30, 0.38, 0.40), Color(0.44, 0.38, 0.30)]
@@ -681,4 +681,4 @@ func top() -> float:
 
 ## The gate is the only way out, and where it leads is decided when it opens.
 func exits() -> Array:
-	return [{"pos": GATE, "size": Vector3(14.0, 28.0, 1.6), "to": "gate"}] + doors
+	return [{"pos": GATE, "size": Vector3(10.0, 18.0, 1.6), "to": "gate"}] + doors
