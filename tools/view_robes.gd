@@ -54,7 +54,7 @@ func _ready() -> void:
 			for m in r.get_meta("arms"): m.visible = false
 		r.rotation.y = float(Y[i % Y.size()])
 		r.position.x = -(i - (n - 1) * 0.5) * float(o.get("gap", "1.45"))
-		if o.has("float") and r.has_meta("swarm"): # with the arms that hang round him
+		if o.has("float") and r.get_meta("swarm", "") != "": # with the arms that hang round him
 			var q := Flock.new(r.get_meta("swarm"), self)
 			q.t = float(o.float)
 			for j in 40: q.tick(0.02, r.position, r.rotation.y, 1.0, true)

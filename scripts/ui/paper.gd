@@ -8,7 +8,8 @@ const STAMP := Color(0.82, 0.16, 0.14)
 const LEAF := Color(0.10, 0.58, 0.35)
 const GRADE_INK := [Color(0.42, 0.47, 0.58), Color(0.16, 0.48, 0.84), Color(0.76, 0.50, 0.05), Color(0.58, 0.26, 0.84), Color(0.84, 0.22, 0.17)]
 ## the files: page, icon, word, colour
-const FILES := [["gear", "sword", "อุปกรณ์", Color(0.88, 0.48, 0.06)], ["skill", "judge", "สกิล", Color(0.42, 0.30, 0.88)], ["pet", "paw", "ผู้รับใช้", Color(0.06, 0.50, 0.50)], ["quest", "banner", "ภารกิจ", Color(0.10, 0.58, 0.35)], ["map", "p_dash", "แผนที่", Color(0.08, 0.50, 0.78)], ["who", "clone", "ทีม", Color(0.84, 0.26, 0.36)], ["set", "p_cd", "ตั้งค่า", Color(0.36, 0.42, 0.56)], ["shop", "", "ร้านค้า", Color(0.72, 0.36, 0.10)]]
+const FILES := [["gear", "sword", "อุปกรณ์", Color(0.88, 0.48, 0.06)], ["skill", "judge", "สกิล", Color(0.42, 0.30, 0.88)], ["pet", "paw", "ผู้รับใช้", Color(0.06, 0.50, 0.50)], ["quest", "banner", "ภารกิจ", Color(0.10, 0.58, 0.35)], ["map", "p_dash", "แผนที่", Color(0.08, 0.50, 0.78)], ["who", "clone", "ตัวละคร", Color(0.84, 0.26, 0.36)], ["set", "p_cd", "ตั้งค่า", Color(0.36, 0.42, 0.56)], ["shop", "", "ร้านค้า", Color(0.72, 0.36, 0.10)]]
+const KIND_INK := [Color(0.10, 0.58, 0.50), Color(0.90, 0.42, 0.20), Color(0.22, 0.48, 0.90), Color(0.46, 0.36, 0.78)] # of the four kinds of weapons, in the order of skills.gd
 var paper := false
 var accent := Color(0.88, 0.48, 0.06) # the colour of the open file
 
@@ -64,6 +65,28 @@ func stamp(c: Vector2, r: float, s: String, z: int, a := -0.2, col := STAMP) -> 
 	draw_arc(Vector2.ZERO, r - 7, 0, TAU, 40, Color(col, 0.92), 1.5, true)
 	ink(Vector2(0, z * 0.36), s, z, col, 1, true)
 	draw_set_transform(Vector2.ZERO, 0.0)
+## An open book, the sign of a key that waits for a skill.
+func book_sign(c: Vector2, r: float, col: Color, w := 2.5) -> void:
+	for k in [-1.0, 1.0]: draw_polyline(PackedVector2Array([c + Vector2(0, -r * 0.55), c + Vector2(k * r * 0.45, -r * 0.78), c + Vector2(k * r, -r * 0.62), c + Vector2(k * r, r * 0.62), c + Vector2(k * r * 0.45, r * 0.46), c + Vector2(0, r * 0.72)]), col, w, true)
+	draw_line(c + Vector2(0, -r * 0.55), c + Vector2(0, r * 0.72), col, w, true)
+## A skill book lying on the page. on: 0 nobody has it, 1 it can be read, 2 it has been read.
+func tome(r: Rect2, id: String, name_: String, on: int, top := "") -> void:
+	var c := accent if on > 0 else Color(0.62, 0.66, 0.74)
+	var gold := Color(1.0, 0.84, 0.46) if on > 0 else Color(1, 1, 1, 0.50)
+	var b := r.size.x * 0.11
+	draw_rect(Rect2(r.position + Vector2(4, 5), r.size), Color(NAVY, 0.22))
+	poly([r.position, Vector2(r.end.x, r.position.y), r.end, Vector2(r.position.x, r.end.y)], [c.lightened(0.16), c.lightened(0.08), c.darkened(0.22), c.darkened(0.14)])
+	draw_rect(Rect2(r.position, Vector2(b, r.size.y)), c.darkened(0.38))
+	draw_line(Vector2(r.end.x - 1.5, r.position.y + 3), Vector2(r.end.x - 1.5, r.end.y - 3), PAPER, 2.0)
+	var f := Rect2(r.position + Vector2(b * 1.75, r.size.y * 0.06), Vector2(r.size.x - b * 2.6, r.size.y * 0.88))
+	draw_rect(f, gold, false, maxf(1.5, r.size.x * 0.011))
+	var m := Vector2(f.get_center().x, r.position.y + r.size.y * (0.42 if top == "" else 0.47))
+	var h := minf(r.size.x * 0.25, r.size.y * 0.21)
+	if on > 0: draw_colored_polygon(hx(m, h), c.darkened(0.10))
+	super.hexl(m, h, gold, maxf(2.0, r.size.x * 0.016), 1.0)
+	super.ic(id, m, h * 0.52, Color(1, 1, 1, 0.98 if on > 0 else 0.72))
+	ink(Vector2(f.get_center().x, r.position.y + r.size.y * 0.83), name_, int(r.size.x * 0.145), PAPER if on > 0 else Color(1, 1, 1, 0.92), 1, true, f.size.x - 6)
+	if top != "": ink(Vector2(f.get_center().x, r.position.y + r.size.y * 0.175), top, int(r.size.x * 0.145), Color(1, 1, 1, 0.97), 1, false, f.size.x - 6)
 func desk() -> void: # what the files lie on
 	draw_rect(Rect2(Vector2.ZERO, size), DESK)
 	var n := int(size.x / 60.0) + 14

@@ -128,7 +128,7 @@ func _pets() -> void:
 		ink(Vector2(S.end.x - 10, y + 26), "%d วิ" % sk.cd, 16, Color(NAVY, 0.65), 2)
 		para(Rect2(S.position.x + 98, y + 32, rw - 108, 56), sk.txt, 16, Color(PALE, 0.88))
 		y += 97
-	ink(Vector2(R.position.x, y + 20), "พรเมื่อออกมาด้วย (ทั้งทีม)", 17, cc, 0, true)
+	ink(Vector2(R.position.x, y + 20), "พรเมื่อออกมาด้วย", 17, cc, 0, true)
 	var g := PackedStringArray()
 	for x_ in Pets.gifts(beast, lv): g.append("%s +%s%%" % [Pf.WORD.get(x_[0], {"regen": "ฟื้นเลือด"}.get(x_[0], x_[0])), ("%.1f" % x_[1]).trim_suffix(".0") if x_[0] != "regen" else "%.2f" % x_[1]])
 	ink(Vector2(R.position.x, y + 46), "   ".join(g), 18, LEAF, 0, false, rw)

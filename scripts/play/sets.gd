@@ -22,8 +22,10 @@ const PERK_IN := {"weapon": ["ember", "frost", "thunder", "opener", "reaper", "h
 const PERK_FROM := {"weapon": 2, "armor": 2, "neck": 3, "ring": 3, "shield": 3, "ear": 4, "brace": 4} # from which grade on a slot carries one
 
 # ---------------------------------------------------------------- the skills of the weapons
-## how many of the four keys the weapon takes; the others are free for the skill book
-const KEYS := [1, 2, 3, 3, 3]
+## how many of the four keys the weapon takes by its grade; the others are free for skill books
+const KEYS := [0, 2, 3, 3, 3]
+const BIG := 1 # from this grade on a weapon has the big key
+const LAST := 2 # and from this one the finishing move
 const ARTS := {"tank_w_c": ["bash"], "tank_w_r": ["charge", "judge"], "tank_w_l": ["judge", "wall", "chain"], "tank_w_n": ["judge", "banner", "rock", "quake"],
 	"swift_w_c": ["pierce"], "swift_w_r": ["storm", "knives"], "swift_w_l": ["rain", "step", "poison"], "swift_w_n": ["step", "disc", "mark", "clone"],
 	"mage_w_c": ["fire"], "mage_w_r": ["ice", "bolt"], "mage_w_l": ["tornado", "ray", "barrier"], "mage_w_n": ["hole", "chainbolt", "meteor", "slow"],
@@ -47,7 +49,7 @@ static func own(id: String) -> bool: return id.begins_with("w_")
 ## six: what the skill of the weapon turns into; "more" is done after it, everything else takes the place of its numbers.
 const SET := {
 	"lion": {"name": "ราชสีห์สุริยา", "g": 2, "of": ["tank"], "from": "station", "col": ["#efe4cf", "#a81c28", "#e09a22", "#4a1420", "#ff9a1e"], "two": [["def", 4.0], ["hp", 10.0]], "four": [["pow", 8.0], ["gauge", 8.0]], "perk": "giant",
-		"six": {"w_lion1": {"self": {"aegis": 2.0}, "team": 14.0, "more": [[0.12, {"what": "line", "turn": 0.42, "len": 9.0, "wide": 1.5, "dmg": 1.76, "push": 4.0}], [0.12, {"what": "line", "turn": -0.42, "len": 9.0, "wide": 1.5, "dmg": 1.76, "push": 4.0}]]}}, "txt": "ราชสีห์ตะลุย ออกมา 3 ตัว และทั้งทีมได้โล่ 2 วิ"},
+		"six": {"w_lion1": {"self": {"aegis": 2.0}, "team": 14.0, "more": [[0.12, {"what": "line", "turn": 0.42, "len": 9.0, "wide": 1.5, "dmg": 1.76, "push": 4.0}], [0.12, {"what": "line", "turn": -0.42, "len": 9.0, "wide": 1.5, "dmg": 1.76, "push": 4.0}]]}}, "txt": "ราชสีห์ตะลุย ออกมา 3 ตัว และได้โล่ 2 วิ"},
 	"moth": {"name": "ผีเสื้อราตรี", "g": 2, "of": ["swift"], "from": "tale", "col": ["#2c1a60", "#6a36c0", "#6fe3f2", "#150c30", "#d44bff"], "two": [["crit", 4.0], ["walk", 4.0]], "four": [["cdmg", 15.0], ["pow", 4.0]], "perk": "gale",
 		"six": {"w_moth1": {"self": {"hide": 2.0}, "more": [[1.15, {"what": "shot", "count": 10, "home": true, "dmg": 0.44, "speed": 10.0}]]}}, "txt": "ระบำผีเสื้อราตรี ปล่อยผีเสื้อไล่ล่า 10 ตัว แล้วล่องหน 2 วิ"},
 	"lotus": {"name": "บัวหิมะ", "g": 2, "of": ["mage"], "from": "ice", "col": ["#f2f7ff", "#7fb8ea", "#c9d6ea", "#2c5d96", "#3fc4ff"], "two": [["pow", 6.0], ["hp", 8.0]], "four": [["cd", 5.0], ["regen", 0.2]], "perk": "frost",
@@ -63,7 +65,7 @@ const SET := {
 	"tiger": {"name": "พยัคฆ์ขาวประจิม", "g": 3, "of": ["great"], "from": "ice", "col": ["#eef0f6", "#2a2a36", "#8a90a8", "#14141c", "#8a6cff"], "two": [["atk", 9.0], ["crit", 3.0]], "four": [["boss", 12.0], ["brk", 25.0]], "perk": "thunder",
 		"six": {"w_tiger1": {"self": {"might": 6.0}, "more": [[0.8, {"what": "shot", "count": 6, "home": true, "dmg": 0.62, "speed": 17.0, "stun": 0.4}]]}}, "txt": "พยัคฆ์ฉีกฟ้า ดาบลอย 6 เล่มพุ่งตาม และตีแรงขึ้น 25% 6 วิ"},
 	"zeus": {"name": "ราชันโอลิมปัส", "g": 4, "of": ["tank", "great"], "from": "castle", "col": ["#f6f0e2", "#2a56b8", "#f4b83a", "#1a2c66", "#ffd23a"], "two": [["atk", 10.0], ["hp", 14.0]], "four": [["pow", 10.0], ["gauge", 12.0]], "perk": "thunder",
-		"six": {"w_spear": {"self": {"might": 5.0}, "team": 14.0, "more": [[1.3, {"what": "around", "r": 9.0, "dmg": 1.87, "stun": 1.0}]]}, "w_sea": {"self": {"might": 5.0}, "team": 14.0, "more": [[1.6, {"what": "line", "len": 13.0, "wide": 4.0, "dmg": 1.87, "push": 8.0}]]}}, "txt": "ท่าของอาวุธเรียกพายุรอบสุดท้าย และทั้งทีมตีแรงขึ้น 25% 5 วิ"},
+		"six": {"w_spear": {"self": {"might": 5.0}, "team": 14.0, "more": [[1.3, {"what": "around", "r": 9.0, "dmg": 1.87, "stun": 1.0}]]}, "w_sea": {"self": {"might": 5.0}, "team": 14.0, "more": [[1.6, {"what": "line", "len": 13.0, "wide": 4.0, "dmg": 1.87, "push": 8.0}]]}}, "txt": "ท่าของอาวุธเรียกพายุรอบสุดท้าย และตีแรงขึ้น 25% 5 วิ"},
 	"ra": {"name": "สุริยเทพแห่งไนล์", "g": 4, "of": ["mage", "swift"], "from": "desert", "col": ["#1a1c4a", "#12a0a0", "#f2a81c", "#14122a", "#28e6d8"], "two": [["pow", 11.0], ["crit", 5.0]], "four": [["boss", 13.0], ["cdmg", 15.0]], "perk": "phoenix",
 		"six": {"w_wand1": {"more": [[1.0, {"what": "at", "r": 5.5, "hits": 4, "every": 0.22, "dmg": 0.6, "burn": 4.0}]]}, "w_khop": {"more": [[1.25, {"what": "summon", "n": 4, "t": 9.0, "dmg": 0.48}]]}}, "txt": "คทาเรียกดวงอาทิตย์ซ้ำ ดาบเคียวปลุกทหารสุสาน 4 ตน"},
 	"odin": {"name": "ราชันแห่งแอสการ์ด", "g": 4, "of": ["tank", "great"], "from": "castle", "col": ["#2c3850", "#7c8fae", "#b8c4d8", "#161e30", "#48d8ff"], "two": [["def", 8.0], ["atk", 9.0]], "four": [["cd", 10.0], ["brk", 30.0]], "perk": "frost",

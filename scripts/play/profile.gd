@@ -3,6 +3,7 @@ extends RefCounted
 const S = preload("res://scripts/play/skills.gd")
 const Sets = preload("res://scripts/play/sets.gd")
 const Pets = preload("res://scripts/play/pets.gd")
+const Books = preload("res://scripts/play/books.gd")
 const GRADE := ["c", "r", "l", "n", "g"]
 const GNAME := ["ธรรมดา", "หายาก", "ตำนาน", "อภินิหาร", "เทพ"]
 const GCOL := [Color(0.72, 0.76, 0.84), Color(0.42, 0.68, 1.0), Color(1.0, 0.74, 0.30), Color(0.82, 0.45, 1.0), Color(1.0, 0.36, 0.30)]
@@ -29,6 +30,9 @@ const NECKS := [["neck1", "neck2"], ["neck3", "neck4", "neck5"], ["neck6"], ["ne
 const INAME := {"ring1": "แหวนตราทหาร", "ring2": "แหวนเถาวัลย์เงิน", "ring3": "แหวนทับทิมเพลิง", "ring4": "แหวนไพลินเหมันต์", "ring5": "แหวนอสรพิษทอง", "ring6": "แหวนเสี้ยวจันทร์", "ring7": "แหวนปีกพิทักษ์", "ring8": "แหวนเจ้าเมฆา", "ring9": "แหวนมังกรหยก", "ring10": "แหวนแก่นอสนี", "ring_raven": "แหวนอีการาตรี", "ring_scarab": "แหวนด้วงทอง",
 	"neck1": "สร้อยเหรียญป้อม", "neck2": "สร้อยเขี้ยวหมาป่า", "neck3": "สร้อยหยดไพลิน", "neck4": "สร้อยสุริยัน", "neck5": "สร้อยจันทร์เสี้ยว", "neck6": "สร้อยดวงใจป่า", "neck7": "สร้อยหน้ากากจิ้งจอก", "neck8": "สร้อยสายดารา", "neck_ra": "สร้อยเนตรสุริยะ", "neck_skull": "สร้อยหัวกะโหลก",
 	"ear1": "ต่างหูหยก", "ear2": "ต่างหูสายฟ้า", "ear_soul": "ต่างหูตะเกียงวิญญาณ", "brace1": "กำไลดาราล้อม", "brace_hermes": "กำไลปีกวายุ", "spear_z": "หอกอัสนีบาต", "gungnir": "หอกราชันเหนือ"}
+## Weapons: with whom each goes well when nobody has chosen yet; how the skill at arms grows
+const PAIR := {"tank": "great", "swift": "mage", "mage": "swift", "great": "mage"}
+const MASTER := 20 # the highest level of skill at arms
 const CHANCE := [100, 100, 100, 100, 95, 90, 80, 70, 60, 50, 42, 35, 28, 22, 16]
 const BAG := 160
 
@@ -39,9 +43,8 @@ const CREW := 4
 ## a version to try things out starts rich and has the page of the master
 static var trial: bool = not OS.has_feature("store")
 
-var crew: Array = [] # the people of the player, see person()
-var cur := 0 # who is played
-var team: Array = [] # who else comes along: numbers in crew
+var crew: Array = [] # the characters of the player, see person(); one of them is played at a time
+var cur := 0 # which one
 var lv := 1
 var exp := 0
 var gold := 500000 if trial else 3000
@@ -49,7 +52,10 @@ var stones := 300 if trial else 20
 var potions := 10 if trial else 5
 var items: Array = [] # {id, slot, g, lv, up, cls, pic}
 var skill := {} # id -> level
-var known: Array = [] # skills that may be carried
+var known: Array = [] # skills that were learnt from a book
+var books := {} # id -> copies that lie on the shelf
+var want := "" # the book one is looking for
+var want_n := 0 # how many lords have fallen for it
 var cleared := {} # dungeon -> how often
 var castle := 0 # floors that stand open
 var round_ := 0 # how often the last lord has fallen
@@ -57,7 +63,7 @@ var kills := 0
 var best_combo := 0
 var quests: Array = [] # {kind, what, need, have, done}
 var found := {}
-var set_ := {"quality": 1, "music": 0.7, "sound": 0.8, "look": 1.0, "shake": 1.0, "left": false, "swipe": true, "mates": 3}
+var set_ := {"quality": 1, "fps": 60, "music": 0.7, "sound": 0.8, "look": 1.0, "shake": 1.0, "left": false}
 var taught := {} # lessons that are over
 var cheat := {} # what the master has switched on
 var pets := {"wolf": {"lv": 1, "exp": 0}} # the servants one has a contract with
@@ -75,12 +81,10 @@ var worn: Dictionary: # slot or class -> id of the thing
 	get: return crew[cur].worn
 
 func _init() -> void:
-	known = []
-	for c in S.ORDER:
-		known.append_array(S.CLASS[c].pick)
 	crew = [person("kael", "tank", "เคล")]
 	for c in S.ORDER:
-		wear(add(thing("weapon", 0, 1, c)))
+		var t := add(thing("weapon", 0, 1, c))
+		if c in crew[0].arms: wear(t)
 	wear(add(thing("armor", 0, 1)))
 	wear(add(thing("shield", 0, 1)))
 	new_quests()
@@ -88,7 +92,44 @@ func _init() -> void:
 # ---------------------------------------------------------------- people
 static func person(who_: String, cls_: String, name_: String) -> Dictionary:
 	return {"who": who_, "cls": cls_, "name": name_, "hc": -1, "iris": -1, "skin": -1, "tall": 0.0, "wide": 0.0, "m": {},
+		"arms": [cls_, PAIR[cls_]], "cut": cls_, "fav": cls_, "mast": {}, # the two kinds of weapons, cls is the one in the hand; the cut of the coat; the kind that is learnt fastest
 		"st": {"str": 0, "vit": 0, "agi": 0, "int": 0, "luk": 0}, "worn": {}, "kits": {}, "pas": ["", "", ""], "fly": ""}
+## The kinds of weapons somebody carries: [first, second].
+func arms(i := cur) -> Array: return crew[i].arms
+func other(i := cur) -> String: # the one that is not in the hand
+	var p: Dictionary = crew[i]
+	return p.arms[1] if p.cls == p.arms[0] else p.arms[0]
+func turn_arms(i := cur) -> void: crew[i].cls = other(i)
+## Takes up a kind of weapon in the first or the second place; the one that was there goes back into the bag.
+func carry(c: String, place: int, i := cur) -> void:
+	var p: Dictionary = crew[i]
+	var had: int = p.arms.find(c)
+	if had >= 0: return
+	var gone: String = p.arms[place]
+	p.arms[place] = c
+	p.worn.erase(gone)
+	if p.cls == gone: p.cls = c
+	if p.fly == "w_" + gone: p.fly = ""
+
+# ---------------------------------------------------------------- skill at arms
+func mast_lv(c: String, i := cur) -> int: return crew[i].mast.get(c, {}).get("lv", 1)
+static func mast_need(l: int) -> int: return int(45.0 * pow(l, 1.2))
+func mast_part(c: String, i := cur) -> float: # how far the next level is
+	return 1.0 if mast_lv(c, i) >= MASTER else crew[i].mast.get(c, {}).get("exp", 0) / float(mast_need(mast_lv(c, i)))
+## Fighting with a kind of weapon. Returns how many levels were gained.
+func mast_learn(c: String, n: int, i := cur) -> int:
+	var m: Dictionary = crew[i].mast
+	if not m.has(c): m[c] = {"lv": 1, "exp": 0}
+	var q: Dictionary = m[c]
+	if q.lv >= MASTER: return 0
+	q.exp += int(n * 1.5) if crew[i].fav == c else n
+	var up := 0
+	while q.lv < MASTER and q.exp >= mast_need(q.lv):
+		q.exp -= mast_need(q.lv)
+		q.lv += 1
+		up += 1
+	if q.lv >= MASTER: q.exp = 0
+	return up
 func points(i := cur) -> int: # not yet spent
 	var n := PTS * (lv - 1)
 	for k in crew[i].st: n -= crew[i].st[k]
@@ -98,49 +139,54 @@ func spend(k: String, n := 1, i := cur) -> bool:
 	if n <= 0: return false
 	crew[i].st[k] += n
 	return true
-## Shares the points out as it suits the class.
+## Shares the points out as it suits the weapon one likes best.
 func spend_all(i := cur) -> void:
-	var way: Array = {"tank": ["vit", "str", "vit"], "swift": ["agi", "str", "str"], "mage": ["int", "vit", "int"], "great": ["str", "vit", "str"]}[crew[i].cls]
+	var way: Array = {"tank": ["vit", "str", "vit"], "swift": ["agi", "str", "str"], "mage": ["int", "vit", "int"], "great": ["str", "vit", "str"]}[crew[i].fav]
 	var j := 0
 	while spend(way[j % 3], 1, i):
 		j += 1
-func kit(i := cur) -> Array:
+func kit(i := cur, c := "") -> Array: # every weapon remembers its own
 	var p: Dictionary = crew[i]
-	if not p.kits.has(p.cls):
-		p.kits[p.cls] = S.CLASS[p.cls].pick.duplicate()
-	return p.kits[p.cls]
-func put_skill(id: String, slot: int, i := cur) -> void: # two of the same change places
-	var k: Array = crew[i].pas if S.SKILL[id].what == "pas" else kit(i)
+	if c == "": c = p.cls
+	if not p.kits.has(c):
+		p.kits[c] = ["", "", "", ""]
+	return p.kits[c]
+func put_skill(id: String, slot: int, i := cur, c := "") -> void: # two of the same change places
+	var k: Array = crew[i].pas if S.SKILL[id].what == "pas" else kit(i, c)
 	var was: int = k.find(id)
 	if was >= 0: k[was] = k[slot]
 	k[slot] = id
+func off_skill(id: String, i := cur, c := "") -> void: # the key is free again
+	var k: Array = crew[i].pas if S.SKILL[id].what == "pas" else kit(i, c)
+	if id in k: k[k.find(id)] = ""
 func add_person(p: Dictionary) -> int:
 	if crew.size() >= CREW: return -1
 	crew.append(p)
-	team.append(crew.size() - 1)
 	arm_best(crew.size() - 1)
 	return crew.size() - 1
 func dismiss(i: int) -> void:
 	if crew.size() < 2: return
 	crew.remove_at(i)
-	team = team.filter(func(j): return j != i).map(func(j): return j - 1 if j > i else j)
 	if cur == i: cur = 0
 	elif cur > i: cur -= 1
-	team.erase(cur)
 ## The best things nobody else wears.
-func arm_best(i := cur) -> void:
+func arm_best(i := cur, gaps := false) -> void: # gaps: only where there is nothing
 	var p: Dictionary = crew[i]
-	for s in SLOT:
-		if s == "shield" and p.cls != "tank": continue
-		var key: String = p.cls if s == "weapon" else s
+	for q in p.arms + SLOT.slice(1): # both weapons, then the rest
+		var s: String = "weapon" if q in p.arms else q
+		if s == "shield" and not "tank" in p.arms: continue
+		if gaps and not by_id(p.worn.get(q, 0)).is_empty(): continue
 		var best := {}
 		for t in items:
-			if t.slot == s and (s != "weapon" or t.cls == p.cls) and (best.is_empty() or power(t) > power(best)):
+			if t.slot == s and (s != "weapon" or t.cls == q) and (best.is_empty() or power(t) > power(best)):
 				var o := owner_of(t)
 				if o < 0 or o == i: best = t
 		if best.is_empty() and s in ["weapon", "armor", "shield"]:
-			best = add(thing(s, 0, 1, p.cls))
-		if not best.is_empty(): p.worn[key] = best.id
+			best = add(thing(s, 0, 1, q))
+		if not best.is_empty(): p.worn[q] = best.id
+## Nobody stands there without a weapon, a coat and, with a sword, a shield.
+func whole_dress(i := cur) -> void:
+	if crew[i].arms.any(func(c): return worn_in("weapon", c, i).is_empty()) or worn_in("armor", "", i).is_empty() or ("tank" in crew[i].arms and worn_in("shield", "", i).is_empty()): arm_best(i, true)
 func owner_of(t: Dictionary) -> int:
 	for i in crew.size():
 		if crew[i].worn.get(key_of(t), 0) == t.id: return i
@@ -227,12 +273,13 @@ func key_of(t: Dictionary) -> String:
 	return t.cls if t.slot == "weapon" else t.slot
 func on(t: Dictionary) -> bool:
 	return worn.get(key_of(t), 0) == t.id
-func wear(t: Dictionary, i := cur) -> void:
+func wear(t: Dictionary, i := cur, place := -1) -> void: # place: which of the two weapons gives way, else the one in the hand
 	var was := owner_of(t)
+	if t.slot == "weapon" and not t.cls in crew[i].arms: carry(t.cls, place if place >= 0 else crew[i].arms.find(crew[i].cls), i)
 	crew[i].worn[key_of(t)] = t.id
 	if was >= 0 and was != i: # one thing, one owner
 		crew[was].worn.erase(key_of(t))
-		if t.slot in ["weapon", "armor", "shield"]: arm_best(was)
+		if t.slot in ["weapon", "armor", "shield"]: arm_best(was, true)
 func worn_in(slot: String, c := "", i := cur) -> Dictionary:
 	return by_id(crew[i].worn.get((c if c != "" else crew[i].cls) if slot == "weapon" else slot, 0))
 
@@ -249,13 +296,22 @@ static func holy(n: String, level: int) -> Dictionary: # the thing with that nam
 				o.merge({"slot": "weapon", "cls": c, "pic": p}, true)
 	if o.slot == "": o.slot = {"neck": "neck", "ring": "ring", "ear_": "ear", "brac": "brace"}[n.substr(0, 4)]
 	return gift(o)
-## How many pieces of each set somebody wears: {set: number}.
-func sets_of(i := cur, c := "") -> Dictionary:
+## Everything somebody has on, the weapon that hangs at his side too: [[slot, thing], ...]
+func dress(i := cur) -> Array:
+	var o := []
+	for c in crew[i].arms: o.append(["weapon", worn_in("weapon", c, i)])
+	for s in SLOT.slice(1):
+		if s != "shield" or "tank" in crew[i].arms: o.append([s, worn_in(s, "", i)])
+	return o.filter(func(q): return not q[1].is_empty())
+## How many pieces of each set somebody wears: {set: number}. Two weapons of one set count once.
+func sets_of(i := cur, _c := "") -> Dictionary:
 	var o := {}
-	for s in SLOT:
-		if s == "shield" and (c if c != "" else crew[i].cls) != "tank": continue
-		var t := worn_in(s, c, i)
-		if not t.is_empty() and Sets.of(t) != "": o[Sets.of(t)] = o.get(Sets.of(t), 0) + 1
+	var armed := []
+	for q in dress(i):
+		var s: String = Sets.of(q[1])
+		if s == "" or (q[0] == "weapon" and s in armed): continue
+		if q[0] == "weapon": armed.append(s)
+		o[s] = o.get(s, 0) + 1
 	return o
 ## The set that is whole (six pieces), "" when none is.
 func whole(i := cur, c := "") -> String:
@@ -268,23 +324,37 @@ func arts(i := cur, c := "") -> Array:
 	return Sets.arts(worn_in("weapon", c, i))
 func art_lv(i := cur, c := "") -> int:
 	return mini(10, 1 + int(worn_in("weapon", c, i).get("up", 0)) / 3)
-## What lies under the four keys: first the skills of the weapon, then those chosen from the book.
-func hand(i := cur) -> Array:
-	var o: Array = arts(i).slice(0, 4)
-	var k := kit(i)
+## What lies under the four keys: first the skills of the weapon, then those chosen from the shelf. A key nobody has filled is "".
+func hand(i := cur, c := "") -> Array:
+	if c == "": c = crew[i].cls
+	var o: Array = arts(i, c).slice(0, 4)
+	var k := kit(i, c)
+	var ok := func(id): return id != "" and knows(id) and not id in o
+	var spare: Array = k.slice(0, o.size()) # chosen for keys the weapon took: they move on to free ones
 	for j in range(o.size(), 4):
-		for id in [k[j]] + k + S.CLASS[crew[i].cls].pick + S.BOOK[crew[i].cls]:
-			if not id in o:
-				o.append(id)
-				break
+		var id: String = k[j] if ok.call(k[j]) else ""
+		while id == "" and not spare.is_empty():
+			var q: String = spare.pop_front()
+			if ok.call(q): id = q
+		o.append(id)
 	return o
+## Does the weapon have the big key, and the finishing move?
+func big(i := cur, c := "") -> bool: return worn_in("weapon", c, i).get("g", 0) >= Sets.BIG
+func last(i := cur, c := "") -> bool: return worn_in("weapon", c, i).get("g", 0) >= Sets.LAST
+## Which weapon of a set suits somebody: one he carries, else the first there is.
+func set_arm(set_id: String, i := cur) -> String:
+	var of: Array = Sets.SET[set_id].of
+	for c in [crew[i].cls, other(i)]:
+		if c in of: return c
+	return of[0]
 ## Puts on every piece of a set that lies in the bag, the best of each.
 func wear_set(set_id: String, i := cur) -> int:
 	var n := 0
-	for s in Sets.slots(set_id, crew[i].cls):
+	var c := set_arm(set_id, i)
+	for s in Sets.slots(set_id, c):
 		var best := {}
 		for t in items:
-			if t.slot == s and Sets.of(t) == set_id and (s != "weapon" or t.cls == crew[i].cls) and owner_of(t) in [-1, i] and (best.is_empty() or power(t) > power(best)): best = t
+			if t.slot == s and Sets.of(t) == set_id and (s != "weapon" or t.cls == c) and owner_of(t) in [-1, i] and (best.is_empty() or power(t) > power(best)): best = t
 		if not best.is_empty():
 			wear(best, i)
 			n += 1
@@ -292,9 +362,9 @@ func wear_set(set_id: String, i := cur) -> int:
 ## What somebody can turn into: {of, parts, skills, names}; empty without a thing of the gods.
 func god_of(i := cur) -> Dictionary:
 	var o := {}
-	for s in SLOT:
-		var n := relic(worn_in(s, "", i))
-		if n == "" or (s == "shield" and crew[i].cls != "tank"): continue
+	for x in dress(i):
+		var n := relic(x[1])
+		if n == "": continue
 		var q: Array = S.RELIC[n]
 		if o.is_empty(): o = {"of": q[0], "parts": {}, "skills": [], "names": []}
 		o.parts.merge(q[1])
@@ -303,15 +373,15 @@ func god_of(i := cur) -> Dictionary:
 			if o.skills.size() < 4: o.skills.append(k)
 	return o
 
-## All that is worn and learnt, for one class of one person.
+## All that is worn and learnt, for one of the weapons of one person. Of the other weapon only what belongs to a set or a god counts.
 func stats(c := "", i := cur) -> Dictionary:
 	var p: Dictionary = crew[i]
 	if c == "": c = p.cls
 	var o := {"atk": 0.0, "hp": 0.0, "def": 0.0, "crit": 12.0, "cd": 0.0, "pow": 0.0, "walk": 0.0, "gold": 0.0, "regen": 0.0, "dash": 0.0, "cdmg": 0.0, "boss": 0.0, "leech": 0.0, "gauge": 0.0, "brk": 0.0}
 	var perks := {}
-	for s in SLOT:
-		var t := worn_in(s, c, i)
-		if not t.is_empty() and (s != "shield" or c == "tank"):
+	for x in [["weapon", worn_in("weapon", c, i)]] + dress(i).filter(func(q): return q[0] != "weapon"):
+		var t: Dictionary = x[1]
+		if not t.is_empty():
 			for q in gives(t) + opts(t):
 				o[q[0]] += q[1]
 			if t.get("perk", "") != "": perks[t.perk] = true
@@ -344,8 +414,9 @@ func stats(c := "", i := cur) -> Dictionary:
 			o[q[0]] += q[1] * (skill_lv(s) if q[0] != "dash" else 1)
 	var k: Dictionary = S.CLASS[c]
 	var grow := pow(1.09, lv - 1)
-	return {"lv": lv, "atk": k.atk * grow * (1.0 + o.atk / 100.0), "hp": k.hp * grow * (1.0 + o.hp / 100.0), "def": minf(o.def, 60.0), "crit": minf(o.crit, 70.0), "cd": minf(o.cd, 45.0),
-		"pow": o.pow, "walk": minf(o.walk, 40.0), "gold": o.gold, "regen": o.regen, "dash": int(o.dash), "skill": known_well, "kit": hand(i) if c == p.cls else k.pick, "god": god_of(i),
+	var trained := 1.0 + 0.01 * (mast_lv(c, i) - 1) # skill at arms
+	return {"lv": lv, "atk": k.atk * grow * trained * (1.0 + o.atk / 100.0), "hp": S.LIFE * grow * (1.0 + o.hp / 100.0), "def": minf(o.def, 60.0), "crit": minf(o.crit, 70.0), "cd": minf(o.cd, 45.0),
+		"pow": o.pow, "walk": minf(o.walk, 40.0), "gold": o.gold, "regen": o.regen, "dash": int(o.dash), "skill": known_well, "kit": hand(i, c), "big": big(i, c), "last": last(i, c), "god": god_of(i),
 		"cdmg": o.cdmg, "boss": o.boss, "leech": minf(o.leech, 12.0), "gauge": o.gauge, "brk": o.brk, "perk": perks, "whole": full, "six": Sets.SET[full].six if full != "" else {}}
 
 # ---------------------------------------------------------------- servants
@@ -385,11 +456,12 @@ func fight_power(i := cur) -> int:
 ## What of the things somebody wears can carry him through the air: [{key, kind, item, mesh or wing, name}]. Plain ones cannot.
 func flyers(i := cur) -> Array:
 	var o := []
-	var c: String = crew[i].cls
-	for s in SLOT:
-		var t := worn_in(s, "", i)
-		if t.is_empty() or t.g < 1 or (s == "shield" and c != "tank"): continue
-		var f := {"key": s, "item": t}
+	for x in dress(i):
+		var s: String = x[0]
+		var t: Dictionary = x[1]
+		var c: String = t.cls
+		if t.g < 1: continue
+		var f := {"key": s if s != "weapon" else "w_" + c, "item": t}
 		var back: String = S.RELIC[relic(t)][1].get("back", "") if relic(t) != "" else ""
 		if back != "": f.merge({"kind": "wing", "wing": back})
 		elif s == "weapon": f.merge({"kind": {"tank": "blade", "great": "blade", "swift": "twin", "mage": "staff"}[c], "mesh": t.pic if t.pic.begins_with("w_") else "w_%s_%s" % [{"tank": "sword", "great": "great", "swift": "dagger", "mage": "staff"}[c], GRADE[t.g]]})
@@ -452,22 +524,48 @@ func skill_lv(id: String) -> int:
 	return skill.get(id, 1)
 func knows(id: String) -> bool:
 	return id in known
-func learn_cost(id: String) -> int:
-	return 6000 if S.SKILL[id].what == "pas" else 5000
-func learn_skill(id: String) -> bool:
-	if knows(id) or gold < learn_cost(id):
-		return false
-	gold -= learn_cost(id)
+## Books on the shelf that have not been used yet.
+func copies(id: String) -> int: return books.get(id, 0)
+func full(id: String) -> bool: # nothing left to learn from it, the copies on the shelf counted
+	var n := copies(id) - (0 if knows(id) else 1)
+	for l in range(skill_lv(id), Books.MAX): n -= Books.need(l)
+	return n >= 0
+## True when it is one nobody here had before.
+func find_book(id: String) -> bool:
+	var new := not knows(id) and copies(id) == 0
+	books[id] = copies(id) + 1
+	if want == id:
+		want = ""
+		want_n = 0
+	return new
+func seek(id: String) -> void:
+	want = id if want != id else ""
+	want_n = 0
+## Reads a book. It goes under the first free key of both weapons, or among the carried ones. Returns the key of the weapon in the hand, -1 when none was free.
+func learn_skill(id: String, i := cur) -> int:
+	if knows(id) or copies(id) < 1: return -2
+	_use(id, 1)
 	known.append(id)
-	return true
-func skill_cost(id: String) -> int:
-	return 1500 * skill_lv(id) * skill_lv(id)
-func train(id: String) -> bool:
-	if skill_lv(id) >= 10 or gold < skill_cost(id) or not knows(id):
-		return false
-	gold -= skill_cost(id)
+	if S.SKILL[id].what == "pas":
+		var at: int = crew[i].pas.find("")
+		if at >= 0: crew[i].pas[at] = id
+		return at
+	var o := -1
+	for c in crew[i].arms:
+		var at: int = hand(i, c).find("")
+		if at < 0: continue
+		kit(i, c)[at] = id
+		if c == crew[i].cls: o = at
+	return o
+func can_raise(id: String) -> bool: return knows(id) and skill_lv(id) < Books.MAX and copies(id) >= Books.need(skill_lv(id))
+func raise_skill(id: String) -> bool: # copies make it stronger
+	if not can_raise(id): return false
+	_use(id, Books.need(skill_lv(id)))
 	skill[id] = skill_lv(id) + 1
 	return true
+func _use(id: String, n: int) -> void:
+	books[id] = copies(id) - n
+	if books[id] <= 0: books.erase(id)
 
 # ---------------------------------------------------------------- tasks of the guild
 func new_quests() -> void:
@@ -492,12 +590,12 @@ func dungeon_lv(d: String, floor_ := 0) -> int:
 	return S.DUN[d].lv + (2 * floor_ if d == "castle" else 0) + 12 * round_
 
 # ---------------------------------------------------------------- keeping
-const KEEP := ["crew", "cur", "team", "lv", "exp", "gold", "stones", "potions", "items", "skill", "known", "taught", "cheat", "cleared", "castle", "round_", "kills", "best_combo", "quests", "found", "set_", "pets", "pet", "pet_out", "next"]
+const KEEP := ["crew", "cur", "lv", "exp", "gold", "stones", "potions", "items", "skill", "known", "books", "want", "want_n", "taught", "cheat", "cleared", "castle", "round_", "kills", "best_combo", "quests", "found", "set_", "pets", "pet", "pet_out", "next"]
 func bundle() -> Dictionary:
 	var d := {}
 	for k in KEEP:
 		d[k] = get(k)
-	return {"v": 2, "d": d}
+	return {"v": 3, "d": d}
 
 func save(path: String) -> void:
 	var f := FileAccess.open(path + ".new", FileAccess.WRITE)
@@ -519,21 +617,43 @@ func unpack(q) -> bool:
 	for k in KEEP:
 		if d.has(k) and typeof(d[k]) == typeof(get(k)):
 			if k == "set_":
-				set_.merge(d[k], true)
+				for x in d[k]: if set_.has(x) and typeof(set_[x]) in [typeof(d[k][x]), TYPE_FLOAT if d[k][x] is int else -1]: set_[x] = d[k][x]
 			else:
 				set(k, d[k])
 	if d.has("who") and not d.has("crew"): # a save from before there was a crew
 		crew = [person(d.who, d.cls, "")]
 		crew[0].worn = d.worn
 		cur = 0
+	known = known.filter(func(id): return id in Books.all())
+	if int(q.get("v", 2)) < 3: # from the days when everybody began with sixteen skills: what was bought or trained stays
+		for c in S.ORDER: known = known.filter(func(id): return not id in S.CLASS[c].pick or skill_lv(id) > 1)
+		if d.get("taught", {}).has("start"): for x in ["skill", "hold", "super", "fly"]: taught[x] = true
+		taught.erase("books")
+	for id in books.keys(): if not id in Books.all() or not books[id] is int or books[id] < 1: books.erase(id)
+	if not want in Books.all(): want = ""
 	var ok := []
 	for p in crew: # nothing strange may stop the game
 		if not (p is Dictionary and p.has("who") and S.CLASS.has(p.get("cls", ""))): continue
 		var whole := person(p.who, p.cls, "")
 		whole.merge(p, true)
+		if not p.has("arms"): _two_arms(whole, d.get("lv", 1))
+		var L: Array = whole.arms if whole.arms is Array else []
+		if L.size() != 2 or L[0] == L[1] or not L.all(func(c): return S.CLASS.has(c)): whole.arms = [whole.cls, PAIR[whole.cls]]
+		if not whole.cls in whole.arms: whole.cls = whole.arms[0]
+		for k in ["cut", "fav"]:
+			if not S.CLASS.has(whole[k]): whole[k] = whole.cls
+		var m := {}
+		for c in S.ORDER:
+			var had = whole.mast.get(c) if whole.mast is Dictionary else null
+			if had is Dictionary: m[c] = {"lv": clampi(int(had.get("lv", 1)), 1, MASTER), "exp": maxi(0, int(had.get("exp", 0)))}
+		whole.mast = m
+		for c in S.ORDER: # what lies in the bag belongs to nobody
+			if not c in whole.arms: whole.worn.erase(c)
 		if whole.name == "": whole.name = preload("res://scripts/body/people.gd").NAMES.get(p.who, "ผู้กล้า")
 		for c in whole.kits.keys():
-			if whole.kits[c].size() != 4 or whole.kits[c].any(func(s): return not S.SKILL.has(s)): whole.kits.erase(c)
+			if not S.CLASS.has(c) or whole.kits[c].size() != 4: whole.kits.erase(c)
+			else: whole.kits[c] = whole.kits[c].map(func(s): return s if s in known else "")
+		whole.pas = whole.pas.map(func(s): return s if s in known else "") if whole.pas.size() == 3 else ["", "", ""]
 		ok.append(whole)
 	crew = ok if not ok.is_empty() else [person("kael", "tank", "เคล")]
 	cur = clampi(cur, 0, crew.size() - 1)
@@ -549,10 +669,20 @@ func unpack(q) -> bool:
 	if not mine.has("wolf"): mine.wolf = {"lv": 1, "exp": 0}
 	pets = mine
 	if not pets.has(pet): pet = "wolf"
-	team = team.filter(func(j): return j >= 0 and j < crew.size() and j != cur)
 	for i in crew.size():
-		if worn_in("weapon", "", i).is_empty() or worn_in("armor", "", i).is_empty() or (crew[i].cls == "tank" and worn_in("shield", "", i).is_empty()): arm_best(i)
+		whole_dress(i)
 	return true
+## A person from the days of the classes: the class becomes the weapon in the hand and the one he likes best, the best of his other weapons the second.
+func _two_arms(p: Dictionary, level: int) -> void:
+	var best := 0
+	for c in S.ORDER:
+		var t := by_id(p.worn.get(c, 0))
+		if c != p.cls and power(t) > best:
+			best = power(t)
+			p.arms[1] = c
+	if p.fly == "weapon": p.fly = "w_" + p.cls
+	var l := clampi(level / 2, 1, 12)
+	p.mast = {p.cls: {"lv": l, "exp": 0}} # he has fought for long
 
 ## The whole save as letters one can copy.
 func code() -> String:

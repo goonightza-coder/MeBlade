@@ -10,6 +10,7 @@ void light() {
 	DIFFUSE_LIGHT += mix(vec3(0.13, 0.12, 0.19), vec3(1.0), lit * at) * LIGHT_COLOR / PI * (LIGHT_IS_DIRECTIONAL ? 1.0 : ATTENUATION);
 	float nh = max(dot(NORMAL, normalize(LIGHT + VIEW)), 0.0);
 	SPECULAR_LIGHT += ((smoothstep(0.945, 0.965, nh) * 0.9 + smoothstep(0.80, 0.90, nh) * 0.34) * METALLIC * (ALBEDO + 0.06) + smoothstep(0.90, 0.985, nh) * 0.022 * (1.0 - METALLIC)) * at * LIGHT_COLOR * 0.8;
+	if (LIGHT_IS_DIRECTIONAL) SPECULAR_LIGHT += back(NORMAL, VIEW, LIGHT, at) * (ALBEDO * 1.8 + 0.14) * LIGHT_COLOR / PI;
 }
 void silk(vec2 uv, vec3 nn, vec3 v, bool front, vec4 col, out vec3 a, out float m, out vec3 em, out vec3 n) {
 	n = ok3(nn, v); a = texture(c, uv).rgb; vec2 q = texture(e, uv).rg; m = q.r;

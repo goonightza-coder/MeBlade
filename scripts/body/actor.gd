@@ -36,6 +36,14 @@ func _init(r: Rig, k: String) -> void:
 func _rest() -> String:
 	return REST.get(kind, "Sword_Idle") if armed else "Idle_Loop"
 
+## The other weapon in the hand, without a stop.
+func take(k: String) -> void:
+	kind = k
+	guard = false
+	rig.overlay("", {}, false)
+	People.take_arm(rig, k)
+	arm(true, true)
+
 func arm(on: bool, now := false) -> void:
 	if armed == on and not now:
 		return
