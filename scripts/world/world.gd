@@ -21,40 +21,46 @@ const NAMES := {"metro": "เมืองหลัก", "tale": "เมือง
 	"guild": "ศูนย์ฮันเตอร์", "forge": "ร้านตีบวก", "dojo": "โรงฝึกดาบ", "vault": "ห้องสมบัติลับ"}
 const DUNGEONS := ["station", "tale", "forest", "ice", "desert", "sea", "castle"] # where the gate of the city can lead, from easy to hard
 ## light of the day and of an open gate: sun, its strength, shade colour, its strength, haze, its thickness
-const LIGHT := {"metro": [[Color(1.0, 0.68, 0.46), 1.55, Color(0.52, 0.50, 0.82), 0.62, Color(0.78, 0.46, 0.42), 0.0012], [Color(0.75, 0.60, 0.85), 0.8, Color(0.40, 0.32, 0.50), 0.8, Color(0.20, 0.06, 0.07), 0.0017]],
-	"tale": [[Color(1.0, 0.90, 0.72), 1.70, Color(0.55, 0.58, 0.92), 0.46, Color(0.72, 0.72, 0.92), 0.0009], []],
-	"castle": [[Color(0.86, 0.74, 0.96), 1.55, Color(0.50, 0.36, 0.78), 0.80, Color(0.24, 0.045, 0.10), 0.0013], [Color(0.86, 0.74, 0.96), 1.55, Color(0.50, 0.36, 0.78), 0.80, Color(0.24, 0.045, 0.10), 0.0013]],
+const LIGHT := {"metro": [[Color(1.0, 0.66, 0.4), 1.95, Color(0.52, 0.49, 0.8), 0.66, Color(1.0, 0.6, 0.42), 0.0014], [Color(0.75, 0.60, 0.85), 0.8, Color(0.40, 0.32, 0.50), 0.8, Color(0.20, 0.06, 0.07), 0.0017]],
+	"tale": [[Color(1.0, 0.84, 0.6), 1.95, Color(0.6, 0.6, 0.92), 0.58, Color(0.9, 0.76, 0.92), 0.0011], []],
+	"castle": [[Color(1.0, 0.74, 0.6), 1.25, Color(0.44, 0.42, 0.8), 0.92, Color(0.5, 0.11, 0.14), 0.0016], [Color(1.0, 0.74, 0.6), 1.25, Color(0.44, 0.42, 0.8), 0.92, Color(0.5, 0.11, 0.14), 0.0016]],
 	"throne": [[Color(1.0, 0.25, 0.16), 0.0, Color(0.55, 0.30, 0.46), 0.9, Color(0.26, 0.04, 0.06), 0.012], [Color(1.0, 0.25, 0.16), 0.0, Color(0.55, 0.30, 0.46), 0.9, Color(0.26, 0.04, 0.06), 0.012]],
-	"forest": [[Color(1.0, 0.94, 0.72), 1.55, Color(0.44, 0.62, 0.66), 0.54, Color(0.50, 0.76, 0.76), 0.0015], []],
-	"desert": [[Color(1.0, 0.80, 0.52), 1.62, Color(0.50, 0.52, 0.90), 0.46, Color(0.86, 0.62, 0.46), 0.0019], []],
-	"sea": [[Color(1.0, 0.97, 0.86), 1.24, Color(0.36, 0.58, 0.92), 0.56, Color(0.020, 0.22, 0.44), 0.0050], []],
-	"station": [[Color(0.60, 0.72, 1.0), 0.0, Color(0.27, 0.31, 0.50), 0.92, Color(0.030, 0.040, 0.105), 0.009], []],
-	"ice": [[Color(0.86, 0.96, 1.0), 1.0, Color(0.20, 0.37, 0.60), 0.52, Color(0.13, 0.33, 0.50), 0.0032], []],
+	"forest": [[Color(1.0, 0.88, 0.6), 2.1, Color(0.36, 0.6, 0.64), 0.54, Color(0.6, 0.84, 0.58), 0.0024], []],
+	"desert": [[Color(1.0, 0.76, 0.46), 2.0, Color(0.54, 0.5, 0.84), 0.56, Color(1.0, 0.7, 0.46), 0.0017], []],
+	"sea": [[Color(0.92, 1.0, 0.92), 1.6, Color(0.46, 0.68, 0.88), 0.80, Color(0.03, 0.36, 0.6), 0.006], []],
+	"station": [[Color(0.6, 0.72, 1.0), 0.0, Color(0.21, 0.3, 0.52), 0.8, Color(0.03, 0.055, 0.13), 0.01], []],
+	"ice": [[Color(1.0, 0.84, 0.74), 1.75, Color(0.44, 0.60, 0.86), 0.92, Color(0.44, 0.6, 0.88), 0.0024], []],
 	"guild": [[Color(0.80, 0.90, 1.0), 0.5, Color(0.62, 0.70, 0.86), 0.62, Color(0.05, 0.07, 0.10), 0.0], []],
 	"forge": [[Color(1.0, 0.75, 0.5), 0.35, Color(0.62, 0.52, 0.48), 0.52, Color(0.10, 0.05, 0.03), 0.004], []],
 	"dojo": [[Color(1.0, 0.86, 0.66), 0.9, Color(0.72, 0.66, 0.60), 0.66, Color(0.10, 0.08, 0.06), 0.0], []],
 	"vault": [[Color(0.75, 0.70, 1.0), 0.25, Color(0.46, 0.42, 0.66), 0.62, Color(0.05, 0.03, 0.09), 0.010], []]}
 ## low, middle and high sky, clouds in and out of the light, glow of the sun
-const SKY := {"metro": [Vector3(1.0, 0.60, 0.36), Vector3(0.62, 0.42, 0.58), Vector3(0.09, 0.17, 0.46), Vector3(1.0, 0.66, 0.50), Vector3(0.42, 0.30, 0.52), Vector3(1.1, 0.6, 0.25)],
-	"tale": [Vector3(1.0, 0.80, 0.74), Vector3(0.44, 0.62, 0.94), Vector3(0.09, 0.26, 0.70), Vector3(1.0, 0.96, 0.92), Vector3(0.76, 0.66, 0.86), Vector3(1.1, 0.7, 0.45)],
-	"castle": [Vector3(0.74, 0.13, 0.055), Vector3(0.20, 0.030, 0.13), Vector3(0.020, 0.014, 0.085), Vector3(0.70, 0.13, 0.085), Vector3(0.090, 0.022, 0.085), Vector3.ZERO],
+const SKY := {"metro": [Vector3(1.25, 0.62, 0.3), Vector3(0.72, 0.4, 0.56), Vector3(0.13, 0.17, 0.5), Vector3(1.25, 0.7, 0.5), Vector3(0.46, 0.3, 0.56), Vector3(1.9, 0.85, 0.32)],
+	"tale": [Vector3(1.1, 0.8, 0.66), Vector3(0.52, 0.62, 0.98), Vector3(0.12, 0.26, 0.74), Vector3(1.12, 0.98, 0.9), Vector3(0.78, 0.64, 0.9), Vector3(1.7, 1.1, 0.6)],
+	"castle": [Vector3(1.05, 0.24, 0.07), Vector3(0.32, 0.045, 0.12), Vector3(0.03, 0.014, 0.085), Vector3(0.95, 0.24, 0.11), Vector3(0.1, 0.022, 0.07), Vector3(1.3, 0.35, 0.1)],
 	"throne": [Vector3(0.03, 0.008, 0.02), Vector3(0.03, 0.008, 0.02), Vector3(0.02, 0.006, 0.015), Vector3.ZERO, Vector3.ZERO, Vector3.ZERO],
-	"forest": [Vector3(0.80, 0.94, 0.86), Vector3(0.36, 0.70, 0.88), Vector3(0.08, 0.32, 0.64), Vector3(1.0, 0.99, 0.94), Vector3(0.62, 0.80, 0.84), Vector3(0.75, 0.8, 0.45)],
-	"desert": [Vector3(1.0, 0.70, 0.44), Vector3(0.62, 0.62, 0.72), Vector3(0.12, 0.30, 0.62), Vector3(1.0, 0.88, 0.72), Vector3(0.70, 0.54, 0.58), Vector3(1.3, 0.8, 0.35)],
+	"forest": [Vector3(1.0, 0.98, 0.74), Vector3(0.4, 0.76, 0.88), Vector3(0.08, 0.34, 0.66), Vector3(1.08, 1.04, 0.92), Vector3(0.6, 0.8, 0.82), Vector3(1.5, 1.25, 0.55)],
+	"desert": [Vector3(1.25, 0.7, 0.36), Vector3(0.78, 0.56, 0.62), Vector3(0.16, 0.24, 0.6), Vector3(1.2, 0.86, 0.62), Vector3(0.7, 0.46, 0.56), Vector3(2.0, 1.0, 0.36)],
 	"station": [Vector3(0.10, 0.13, 0.30), Vector3(0.05, 0.07, 0.20), Vector3(0.015, 0.02, 0.07), Vector3(0.16, 0.20, 0.42), Vector3(0.03, 0.04, 0.10), Vector3.ZERO],
-	"ice": [Vector3(0.36, 0.70, 0.82), Vector3(0.075, 0.24, 0.45), Vector3(0.008, 0.028, 0.105), Vector3(0.40, 0.64, 0.79), Vector3(0.030, 0.085, 0.21), Vector3(0.75, 1.5, 1.6)],
+	"ice": [Vector3(1.0, 0.62, 0.56), Vector3(0.3, 0.36, 0.66), Vector3(0.02, 0.05, 0.2), Vector3(0.95, 0.66, 0.72), Vector3(0.14, 0.18, 0.42), Vector3(1.4, 0.85, 0.6)],
 	"sea": [Vector3(0.022, 0.24, 0.46), Vector3(0.025, 0.29, 0.56), Vector3(0.10, 0.56, 0.80), Vector3(0.04, 0.34, 0.62), Vector3(0.025, 0.28, 0.54), Vector3.ZERO]}
 ## The day of the home city: hour, light, sky, lit windows, stars, moon.
 const DAY := [
-	[0.0, [Color(0.45, 0.56, 0.95), 0.95, Color(0.34, 0.42, 0.72), 1.15, Color(0.040, 0.050, 0.105), 0.0020], [Vector3(0.10, 0.17, 0.36), Vector3(0.030, 0.065, 0.20), Vector3(0.008, 0.016, 0.075), Vector3(0.12, 0.17, 0.34), Vector3(0.035, 0.055, 0.15), Vector3.ZERO], 1.0, 1.0, 1.0],
-	[4.8, [Color(0.45, 0.56, 0.95), 0.95, Color(0.34, 0.42, 0.72), 1.15, Color(0.040, 0.050, 0.105), 0.0020], [Vector3(0.12, 0.10, 0.22), Vector3(0.030, 0.045, 0.13), Vector3(0.006, 0.012, 0.040), Vector3(0.10, 0.10, 0.19), Vector3(0.018, 0.022, 0.055), Vector3.ZERO], 1.0, 1.0, 0.7],
-	[6.3, [Color(1.0, 0.72, 0.62), 1.15, Color(0.46, 0.50, 0.74), 0.78, Color(0.42, 0.33, 0.40), 0.0021], [Vector3(0.95, 0.52, 0.38), Vector3(0.38, 0.36, 0.56), Vector3(0.06, 0.13, 0.34), Vector3(0.95, 0.58, 0.50), Vector3(0.22, 0.20, 0.32), Vector3(0.9, 0.5, 0.3)], 0.55, 0.0, 0.0],
-	[8.5, [Color(1.0, 0.94, 0.82), 1.62, Color(0.46, 0.60, 0.90), 0.46, Color(0.46, 0.66, 0.90), 0.00085], [Vector3(0.56, 0.78, 0.94), Vector3(0.19, 0.47, 0.88), Vector3(0.045, 0.20, 0.64), Vector3(0.98, 0.97, 0.96), Vector3(0.58, 0.70, 0.88), Vector3(0.45, 0.40, 0.30)], 0.10, 0.0, 0.0],
-	[15.5, [Color(1.0, 0.91, 0.74), 1.65, Color(0.47, 0.60, 0.88), 0.46, Color(0.52, 0.66, 0.84), 0.00085], [Vector3(0.66, 0.73, 0.82), Vector3(0.25, 0.45, 0.76), Vector3(0.065, 0.19, 0.52), Vector3(0.96, 0.94, 0.94), Vector3(0.55, 0.60, 0.70), Vector3(0.6, 0.45, 0.28)], 0.10, 0.0, 0.0],
+	[0.0, [Color(0.46, 0.66, 1.0), 0.95, Color(0.32, 0.42, 0.70), 0.92, Color(0.060, 0.090, 0.21), 0.0030], [Vector3(0.10, 0.17, 0.36), Vector3(0.030, 0.065, 0.20), Vector3(0.008, 0.016, 0.075), Vector3(0.12, 0.17, 0.34), Vector3(0.035, 0.055, 0.15), Vector3.ZERO], 1.0, 1.0, 1.0],
+	[4.8, [Color(0.46, 0.66, 1.0), 0.95, Color(0.32, 0.42, 0.70), 0.92, Color(0.060, 0.090, 0.21), 0.0030], [Vector3(0.12, 0.10, 0.22), Vector3(0.030, 0.045, 0.13), Vector3(0.006, 0.012, 0.040), Vector3(0.10, 0.10, 0.19), Vector3(0.018, 0.022, 0.055), Vector3.ZERO], 1.0, 1.0, 0.7],
+	[6.3, [Color(1.0, 0.70, 0.56), 1.6, Color(0.42, 0.46, 0.80), 0.60, Color(0.80, 0.54, 0.56), 0.0030], [Vector3(0.95, 0.52, 0.38), Vector3(0.38, 0.36, 0.56), Vector3(0.06, 0.13, 0.34), Vector3(0.95, 0.58, 0.50), Vector3(0.22, 0.20, 0.32), Vector3(0.9, 0.5, 0.3)], 0.55, 0.0, 0.0],
+	[8.5, [Color(1.0, 0.93, 0.78), 1.45, Color(0.46, 0.62, 0.94), 0.50, Color(0.46, 0.70, 0.96), 0.0010], [Vector3(0.56, 0.78, 0.94), Vector3(0.19, 0.47, 0.88), Vector3(0.045, 0.20, 0.64), Vector3(0.98, 0.97, 0.96), Vector3(0.58, 0.70, 0.88), Vector3(0.45, 0.40, 0.30)], 0.10, 0.0, 0.0],
+	[15.5, [Color(1.0, 0.86, 0.64), 1.75, Color(0.50, 0.57, 0.88), 0.48, Color(0.72, 0.72, 0.86), 0.0018], [Vector3(0.66, 0.73, 0.82), Vector3(0.25, 0.45, 0.76), Vector3(0.065, 0.19, 0.52), Vector3(0.96, 0.94, 0.94), Vector3(0.55, 0.60, 0.70), Vector3(0.6, 0.45, 0.28)], 0.10, 0.0, 0.0],
 	[17.8, [], [], 0.85, 0.0, 0.0], # the evening of LIGHT and SKY
 	[18.6, [], [], 0.90, 0.15, 0.0],
-	[20.0, [Color(0.45, 0.56, 0.95), 0.95, Color(0.34, 0.42, 0.72), 1.15, Color(0.040, 0.050, 0.105), 0.0020], [Vector3(0.16, 0.18, 0.38), Vector3(0.040, 0.070, 0.21), Vector3(0.009, 0.017, 0.080), Vector3(0.15, 0.17, 0.34), Vector3(0.040, 0.055, 0.15), Vector3.ZERO], 1.0, 0.9, 0.9],
+	[20.0, [Color(0.46, 0.66, 1.0), 0.95, Color(0.32, 0.42, 0.70), 0.92, Color(0.060, 0.090, 0.21), 0.0030], [Vector3(0.16, 0.18, 0.38), Vector3(0.040, 0.070, 0.21), Vector3(0.009, 0.017, 0.080), Vector3(0.15, 0.17, 0.34), Vector3(0.040, 0.055, 0.15), Vector3.ZERO], 1.0, 0.9, 0.9],
 	[24.0, [], [], 1.0, 1.0, 1.0]]
+## Where the sun stands, so that light falls from the side and a little against the camera: long shadows, bright rims.
+const SUNS := {"metro": Vector3(-0.8, 0.6, -0.34), "tale": Vector3(-0.62, 0.66, -0.52), "forest": Vector3(-0.62, 0.8, -0.42), "desert": Vector3(-0.88, 0.38, -0.36), "ice": Vector3(-0.7, 0.48, -0.5), "sea": Vector3(-0.34, 1.0, -0.3), "castle": Vector3(-0.72, 0.55, -0.5)}
+## The mood in the picture: dark tones lean to the first colour, bright ones to the second. How strongly things are parted.
+const TONE := {"metro": [Color(0.030, 0.021, 0.069), Color(1.0, 0.975, 0.93)], "tale": [Color(0.036, 0.021, 0.066), Color(1.0, 0.98, 0.95)], "forest": [Color(0.006, 0.030, 0.042), Color(1.0, 0.99, 0.91)],
+	"desert": [Color(0.042, 0.018, 0.066), Color(1.0, 0.97, 0.89)], "sea": [Color(0.006, 0.027, 0.072), Color(0.96, 1.0, 0.99)], "ice": [Color(0.009, 0.021, 0.078), Color(1.0, 0.97, 0.95)], "castle": [Color(0.024, 0.007, 0.042), Color(1.0, 0.96, 0.90)],
+	"station": [Color(0.006, 0.018, 0.048), Color(1.0, 0.98, 0.94)]}
 ## How soft the shade is, and how high clouds pile up on the horizon.
 const SOFT := {"metro": 1.20, "tale": 1.12, "forest": 1.05, "desert": 1.05, "sea": 1.05, "ice": 1.0, "castle": 0.90}
 const HEAP := {"metro": 0.30, "tale": 0.46, "forest": 0.34, "desert": 0.26, "castle": 0.36, "ice": 0.26}
@@ -71,6 +77,8 @@ var sky := ShaderMaterial.new()
 var sun := DirectionalLight3D.new()
 var fill := DirectionalLight3D.new() # follows the camera and lights only people (layer 2)
 var level := 1
+var fine := 1.0 # how finely the land is drawn, 1 = every dot of the screen. Words and buttons are always sharp.
+var adapt := OS.has_feature("mobile") # draws a little coarser while the phone cannot keep up
 var ready_now := false
 var finds := Finds.new()
 var sound := Sound.new()
@@ -80,6 +88,12 @@ var came_from := "metro"
 var hour := 17.8 # time of day in the city, 0..24
 var clock_speed := 1.0 / 60.0 # hours per second: a day lasts 24 minutes. 0 stops the clock.
 var _light: Array = []
+var _drop := 0.0 # what was taken off "fine" to stay smooth
+var _roof := 0.0 # the least that has to stay off, learnt from this phone
+var _slow := 0.0
+var _good := 0.0
+var _rest := 4.0
+var _good_try := false
 var _grade: GradientTexture1D
 var _night := 0.85
 var _shown := -1.0
@@ -97,11 +111,12 @@ func _ready() -> void:
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.tonemap_mode = Environment.TONE_MAPPER_ACES
 	env.tonemap_white = 5.0
-	env.glow_intensity = 0.85
-	env.glow_bloom = 0.02
-	env.glow_hdr_threshold = 1.15
+	env.glow_intensity = 1.0
+	env.glow_bloom = 0.05
+	env.glow_hdr_threshold = 1.0
 	env.fog_enabled = true
 	env.fog_sky_affect = 0.0
+	env.fog_sun_scatter = 0.28
 	env.adjustment_enabled = true
 	env.adjustment_contrast = 1.12
 	env.adjustment_saturation = 1.16
@@ -144,10 +159,10 @@ func load_map(n: String) -> void:
 	var pure := n in CLEAR
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC if pure else Environment.TONE_MAPPER_ACES
 	env.tonemap_white = 2.6 if pure else 5.0
-	env.adjustment_contrast = 1.03 if pure else 1.12
-	env.adjustment_saturation = 1.14 if pure else 1.16
+	env.adjustment_contrast = 1.07 if pure else 1.12
+	env.adjustment_saturation = 1.16 if pure else 1.16
 	sky.set_shader_parameter("tidy", 1.0 if pure else 0.0)
-	env.adjustment_color_correction = null if pure else _grade
+	env.adjustment_color_correction = _tone(n) if TONE.has(n) else (null if pure else _grade)
 	solids.clear()
 	guards.clear()
 	gate.open = false
@@ -177,6 +192,7 @@ func load_map(n: String) -> void:
 	if DUNGEONS.has(n) or n == "throne": # the way back always stands open
 		set_gate(true, "castle" if n == "throne" else "metro")
 	chart.draw(self)
+	_rest = 4.0
 	map_ready.emit(n)
 
 ## Called every frame with the place and speed of the player.
@@ -192,6 +208,8 @@ func _process(dt: float) -> void:
 		return
 	map.tick(dt)
 	finds.tick(dt)
+	if adapt and ready_now:
+		_keep_up(dt)
 	if map_name == "metro" and clock_speed != 0.0:
 		hour = fposmod(hour + dt * clock_speed, 24.0)
 		if absf(hour - _shown) > 0.012:
@@ -205,6 +223,39 @@ func _process(dt: float) -> void:
 		gate.clear_view(cam.global_position, _who)
 	if gate.tick(dt):
 		_mood(gate.k)
+
+## Holds the pace: a hot or weak phone gets fewer dots of land instead of a jerky picture. It changes seldom and in small steps.
+func _keep_up(dt: float) -> void:
+	_rest -= dt
+	if _rest > 0.0 or dt > 0.25 or Engine.max_fps <= 0 or get_viewport().disable_3d:
+		return
+	var due := 1.0 / Engine.max_fps
+	_slow = maxf(0.0, _slow + (dt if dt > due * 1.22 else -dt * 0.7))
+	_good = _good + dt if dt < due * 1.10 else maxf(0.0, _good - dt * 4.0)
+	if _slow > 1.2 and _drop < 0.15:
+		if _good_try:
+			_roof = _drop + 0.08 # it was better before the last try
+			_good_try = false
+		_drop = minf(_drop + 0.08, 0.16)
+	elif _good > 25.0 and _drop > _roof + 0.01:
+		_drop = maxf(_drop - 0.08, _roof)
+		_good_try = true
+	else:
+		return
+	_slow = 0.0
+	_good = 0.0
+	_rest = 3.0
+	_sharp()
+
+## How many dots of the land are drawn for this quality. Screens finer than 1080 lines gain nothing one could see.
+func _sharp() -> void:
+	var v := get_viewport()
+	if v == null: return
+	var lines := float(mini(DisplayServer.window_get_size().x, DisplayServer.window_get_size().y))
+	fine = ([0.70, 0.80, 1.0][level] - _drop) * minf(1.0, 1080.0 / maxf(lines, 1.0))
+	if absf(v.scaling_3d_scale - fine) > 0.005:
+		v.scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR
+		v.scaling_3d_scale = fine
 
 func _mood(k: float) -> void:
 	var a := _light
@@ -242,10 +293,11 @@ func _paint_day() -> void:
 		var a := (hour if hour < 12.0 else hour - 24.0) * 0.13
 		moon = Vector4(0.35 + a, 0.55 - absf(a) * 0.3, -1.0, 0.045 * m)
 		var high := 0.75 + 0.5 * maxf(0.0, cos((hour - 12.0) / 12.0 * PI))
-		sun.look_at_from_position(Vector3(-0.85, high, 0.42), Vector3.ZERO)
+		sun.look_at_from_position(Vector3(-0.86, high * 0.72, -0.30), Vector3.ZERO)
 	else:
-		sun.look_at_from_position(map.SUN if "SUN" in map else Vector3(-0.85, 0.75, 0.42), Vector3.ZERO)
+		sun.look_at_from_position(SUNS[map_name] if SUNS.has(map_name) else map.SUN if "SUN" in map else Vector3(-0.85, 0.75, 0.42), Vector3.ZERO)
 	_light = l
+	sky.set_shader_parameter("sun_at", sun.global_basis.z)
 	for i in 6:
 		sky.set_shader_parameter(["low", "mid", "high", "cloud_lit", "cloud_dark", "sun"][i], s[i])
 	sky.set_shader_parameter("moon", moon)
@@ -499,9 +551,29 @@ func marks() -> Array:
 ## 0 light, 1 medium, 2 beautiful
 func set_quality(q: int) -> void:
 	level = clampi(q, 0, 2)
+	_sharp()
 	sun.shadow_enabled = level > 0
 	sun.directional_shadow_max_distance = [0.0, 45.0, 90.0][level]
 	env.glow_enabled = level > 0
 	gate.set_quality(level)
 	if map:
 		map.set_quality(level)
+
+## A curve of tones for one world. It costs nothing: the picture passes through a table anyway.
+static func _tone(n: String) -> GradientTexture1D:
+	var a: Color = TONE[n][0]
+	var b: Color = TONE[n][1]
+	var g := Gradient.new()
+	var at := PackedFloat32Array()
+	var cs := PackedColorArray()
+	for i in 17:
+		var x := i / 16.0
+		var y := x + 0.036 * sin((x - 0.5) * TAU) * (1.0 if x > 0.5 else 0.8) # a gentle S
+		var d := (1.0 - x) * (1.0 - x) * (1.0 - x) * smoothstep(0.0, 0.10, x + 0.03)
+		at.append(x)
+		cs.append(Color(y * b.r + a.r * d, y * b.g + a.g * d, y * b.b + a.b * d))
+	g.offsets = at
+	g.colors = cs
+	var t := GradientTexture1D.new()
+	t.gradient = g
+	return t
