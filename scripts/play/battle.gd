@@ -51,6 +51,8 @@ class Hero:
 	var hold := false # the big key of the class
 	var hold_t := 0.0
 	var hold_cd := 0.0
+	var arm_cd := 0.0 # until the weapons can be changed again
+	var entry_cd := 0.0 # until coming in with the other one strikes at once
 	var guard := 100.0
 	var god := {} # what he can turn into
 	var god_t := 0.0 # 1 in the shape of a god; it lasts until one wants to go back
@@ -152,7 +154,7 @@ func be(cls: String, h: Hero = me) -> void:
 	var part := h.hp / h.hp_max
 	h.cls = cls
 	h.k = S.CLASS[cls]
-	h.hp_max = h.k.hp
+	h.hp_max = S.LIFE
 	h.atk = h.k.atk
 	h.hp = h.hp_max * clampf(part, 0.2, 1.0)
 	h.cd = {}
@@ -190,6 +192,43 @@ func arm(q: Dictionary, h: Hero = me) -> void:
 	h.six = q.get("six", {})
 	if h.god.is_empty() and h.god_t > 0.0: _mortal(h)
 	h.hp = h.hp_max * clampf(part, 0.05, 1.0)
+
+## The other weapon comes into the hand in the middle of everything: the count of blows, the gauges and the waiting times of the skills go on.
+## With a foe near and the chain running it strikes at once.
+const ENTRY := 4.0
+func can_turn(h: Hero = me) -> bool:
+	return h.alive() and h.arm_cd <= 0.0 and h.busy <= 0.0 and not h.body.riding and not h.body.leaping()
+func turn_arms(cls: String, q: Dictionary, h: Hero = me) -> void:
+	h.hold = false
+	h.cls = cls
+	h.k = S.CLASS[cls]
+	arm(q, h)
+	h.dash_n = mini(h.dash_n, h.dashes)
+	h.arm_cd = 0.7
+	h.step = 0
+	h.cool = 0.0
+	var f := target(14.0 if cls == "mage" else 6.0, h) if combo_t > 0.0 or h.calm < 2.0 else null
+	var hit: bool = f != null and h.entry_cd <= 0.0
+	happened.emit("arms", {"by": h, "entry": hit})
+	if hit: _entry(h, f)
+func _entry(h: Hero, f: Foe) -> void:
+	h.entry_cd = ENTRY
+	h.calm = 0.0
+	h.busy = 0.22
+	h.safe = maxf(h.safe, 0.25)
+	h.cool = 0.34
+	h.chain_t = 1.0
+	h.body.yaw = yaw_to(f.pos - h.body.position)
+	happened.emit("cut", {"by": h, "name": h.k.chain[-1], "i": h.k.chain.size() - 1, "last": true, "hit": 0.14, "to": f})
+	if h.cls == "mage":
+		later.append([0.14, func():
+			var from: Vector3 = _muzzle(h)
+			var d: Vector3 = (f.pos + Vector3(0, 1.1, 0) - from).normalized() if f.alive() else fwd(h.body.yaw)
+			_shot(h, "nova", from, d, 24.0, 2.2, f, 2.6)])
+		return
+	var gap: float = flat(f.pos, h.body.position) - f.k.rad - 1.15
+	if gap > 0.1: h.body.leap(h.body.position + (f.pos - h.body.position).normalized() * minf(gap, 4.6), 0.14)
+	later.append([0.16, func(): _swing(h, h.k.reach * 1.25, 1.75, {"tank": 2.0, "swift": 2.4, "great": 2.2}[h.cls], {"push": 2.6, "stun": 0.5, "up": 4.0, "stop": 0.08})])
 
 ## Somebody comes along.
 func join(who: int) -> Hero:
@@ -958,6 +997,8 @@ func _live(h: Hero, dt: float) -> void:
 	h.dodged = maxf(h.dodged - dt, 0.0)
 	h.chain_t = maxf(h.chain_t - dt, 0.0)
 	h.hold_cd = maxf(h.hold_cd - dt, 0.0)
+	h.arm_cd = maxf(h.arm_cd - dt, 0.0)
+	h.entry_cd = maxf(h.entry_cd - dt, 0.0)
 	h.calm += dt
 	for id in h.cd:
 		h.cd[id] = maxf(h.cd[id] - dt, 0.0)

@@ -1,7 +1,7 @@
 extends "res://scripts/ui/beasts.gd"
 ## The screen while one plays: life, goal, stick and keys, foes, the lord, numbers of damage and the count of blows.
 ## where the keys lie, seen from the middle of the attack key, and how big they are (layout A)
-const LAY := {"attack": [0, 0, 76], "dodge": [-158, -28, 52], "hold": [-57, -149, 52], "fly": [42, -258, 38], "super": [-26, -352, 46], "god": [-214, -314, 44], "s0": [-291, 23, 44], "s1": [-271, -96, 44], "s2": [-208, -194, 44], "s3": [-120, -257, 44], "pet": [-322, -200, 38]}
+const LAY := {"attack": [0, 0, 76], "dodge": [-158, -28, 52], "hold": [-57, -149, 52], "fly": [42, -258, 38], "super": [-26, -352, 46], "god": [-214, -314, 44], "s0": [-291, 23, 44], "s1": [-271, -96, 44], "s2": [-208, -194, 44], "s3": [-120, -257, 44], "pet": [-322, -200, 38], "arm": [52, -146, 39]}
 const SKILL_C := {"fire": Color(1.0, 0.50, 0.20), "bolt": Color(0.50, 0.62, 1.0), "ice": Color(0.50, 0.90, 1.0), "meteor": Color(1.0, 0.38, 0.18), "heal": Color(0.50, 1.0, 0.60), "rage": Color(1.0, 0.30, 0.25), "vanish": Color(0.62, 0.42, 1.0)}
 const RANK := [[100, "SSS", Color(1.0, 0.30, 0.26)], [70, "SS", Color(1.0, 0.42, 0.75)], [45, "S", Color(1.0, 0.72, 0.28)], [28, "A", Color(0.85, 0.52, 1.0)], [14, "B", Color(0.45, 0.72, 1.0)], [5, "C", Color(0.62, 0.95, 0.80)], [0, "", Color(0.85, 0.88, 1.0)]]
 const Lit = preload("res://scripts/fx/arms.gd")
@@ -462,6 +462,24 @@ func _pet_key() -> void:
 	if not pf.pet_out: draw_colored_polygon(hx(c, p.z), Color(INK, 0.45))
 	txt(c + Vector2(0, p.z * 1.08 + 15), "เก็บ" if pf.pet_out else "เรียก" + P.short, 16, Color(PALE, 0.85), 1, fb, 4)
 
+## The other weapon: one touch and it is in the hand.
+func _arm_key(h) -> void:
+	var pf = main.prof
+	var c: String = pf.other()
+	var t: Dictionary = pf.worn_in("weapon", c)
+	var col: Color = Sk.CLASS[c].col
+	var p := _round("arm")
+	var at := Vector2(p.x, p.y)
+	var ok: bool = main.battle.can_turn()
+	var strike: bool = ok and h.entry_cd <= 0.0 and main.battle.combo_t > 0.0 # it would come in with a blow
+	if strike: hexa(at, p.z * (1.22 + 0.05 * sin(last * 9.0)), col, 1.8)
+	hexa(at, p.z * 1.08, col, 1.0 if ok else 0.3)
+	hexl(at, p.z * 1.08, Color(PALE, 0.25), 2.0)
+	hexl(at, p.z * 1.08, col.lerp(PALE, 0.45), 3.5, 1.0 - h.entry_cd / main.Battle.ENTRY)
+	var x := pic(t.get("pic", ""))
+	if x: draw_texture_rect(x, Rect2(at - Vector2.ONE * p.z * 0.74, Vector2.ONE * p.z * 1.48), false, Color(1, 1, 1, 1.0 if ok else 0.5))
+	txt(at + Vector2(0, p.z * 1.08 + 14), "สลับ" + Sk.CLASS[c].name, 15, Color(PALE, 0.9), 1, fb, 4)
+
 func _round(k: String) -> Vector3:
 	var s := safe()
 	var q: Array = LAY[k]
@@ -506,6 +524,7 @@ func _keys(h, col: Color) -> void:
 	if fl.is_empty(): draw_line(c + Vector2(-0.6, 0.6) * p.z, c + Vector2(0.6, -0.6) * p.z, Color(1.0, 0.45, 0.40, 0.9), 4.0, true)
 	txt(c + Vector2(0, p.z * 1.08 + 15), ("ลงจากหลัง" if main.me.gallop else ("กำลังลง" if main.me.landing else "ลงพื้น")) if ride else ("บินไม่ได้" if fl.is_empty() else "ขี่" if fl.has("beast") else Flyer.KIND[fl.kind].name), 17, Color(PALE, 0.85), 1, fb, 4)
 	_pet_key()
+	if not ride: _arm_key(h)
 	if not ride:
 		p = _round("hold")
 		c = Vector2(p.x, p.y)

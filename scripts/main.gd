@@ -29,6 +29,7 @@ var start_map := "metro"
 var near := {} # what can be done right here: {kind, i, word}
 var _gate_wait := 0.0 # after arriving, a gate does not take one straight back
 var _keep_t := 0.0
+var _want_arm := 0.0
 
 func _ready() -> void:
 	prof.read(save_path)
@@ -51,6 +52,7 @@ func _ready() -> void:
 	touch.slashed.connect(_flick)
 	touch.darted.connect(func(v): _dart(v))
 	lesson.main = self
+	battle.happened.connect(func(w, d): if w == "other_arm": turn_arms(d.by))
 	me.burnt.connect(func(): eye.behind(me))
 	me.rode.connect(show_._ride)
 	story.main = self
@@ -60,17 +62,42 @@ func _ready() -> void:
 	place.go(start_map)
 
 ## How somebody of the crew looks with the things he wears.
+func _arm_look(c: String, i: int) -> String:
+	var a: Dictionary = prof.worn_in("weapon", c, i)
+	if a.get("pic", "") in ["spear_z", "gungnir"]: return a.pic
+	return a.pic.substr(2) if a.get("pic", "").begins_with("w_") else Profile.GRADE[a.get("g", 0)]
 func look_of(i: int) -> Dictionary:
 	var p: Dictionary = prof.crew[i]
-	var a: Dictionary = prof.worn_in("weapon", "", i)
-	var arm: String = Profile.GRADE[a.get("g", 0)]
-	if a.get("pic", "") in ["spear_z", "gungnir"]: arm = a.pic
-	elif a.get("pic", "").begins_with("w_"): arm = a.pic.substr(2)
+	var o: String = prof.other(i)
 	var s: Dictionary = prof.worn_in("shield", "", i)
 	var c: Dictionary = prof.worn_in("armor", "", i)
 	var board: String = s.pic.substr(2) if s.get("pic", "").begins_with("w_") else Profile.GRADE[s.get("g", 0)]
-	return {"who": p.who, "cls": p.cls, "arm": arm, "coat": Profile.GRADE[c.get("g", 0)] if Profile.Sets.of(c) == "" else Profile.Sets.of(c), "shield": board if p.cls == "tank" else "",
+	return {"who": p.who, "cls": p.cls, "arm": _arm_look(p.cls, i), "other": [o, _arm_look(o, i)], "cut": p.cut, "coat": Profile.GRADE[c.get("g", 0)] if Profile.Sets.of(c) == "" else Profile.Sets.of(c), "shield": board if "tank" in p.arms else "",
 		"me": {"whole": prof.whole(i), "hc": p.hc, "iris": p.iris, "skin": p.skin, "tall": p.tall, "wide": p.wide, "m": p.m}}
+
+## The other weapon into the hand, in the middle of the fight.
+func turn_arms(h = battle.me) -> bool:
+	if not battle.can_turn(h):
+		if h == battle.me and me.riding: hud.say("ลงพื้นก่อนถึงสลับอาวุธได้")
+		return false
+	prof.turn_arms(h.who)
+	var c: String = prof.crew[h.who].cls
+	show_.dress(h, look_of(h.who)) # first the hand, then the blow
+	battle.turn_arms(c, prof.stats("", h.who), h)
+	return true
+## Everybody who fights learns his weapon by it; whoever only looks on from the others' side half as much.
+func trained(n: int) -> void:
+	var up := false
+	for h in battle.heroes:
+		if not h.alive(): continue
+		var got: Array = prof.mast_learn(h.cls, n if h == battle.me else n / 2, h.who)
+		if got[0] <= 0: continue
+		up = true
+		var word := "%s ชำนาญ%s ขั้น %d" % [prof.crew[h.who].name, Profile.S.CLASS[h.cls].name, prof.mast_lv(h.cls, h.who)]
+		if not got[1].is_empty(): word += "  ได้สกิล " + ", ".join(got[1].map(func(id): return Profile.S.SKILL[id].name))
+		hud.feed_.append({"s": word, "c": Profile.S.CLASS[h.cls].col.lerp(Color.WHITE, 0.45), "t": -2.0})
+		if h == battle.me: show_.play("light", -8.0, 1.5)
+	if up: changed(false)
 
 ## Everybody who is on the field gets the numbers and the looks he has in the profile.
 func muster(fresh := false) -> void:
@@ -158,6 +185,9 @@ func _arrived(at: Transform3D) -> void:
 	elif prof.taught.has("start") and not prof.taught.has("pet"): # who has played before hears of it once
 		prof.taught.pet = true
 		hud.feed_.append({"s": "ใหม่! กดรูปหมาป่าเพื่อเรียกผู้รับใช้มาช่วยสู้และขี่ได้", "c": Color(0.62, 0.90, 1.0), "t": -4.0})
+	if prof.taught.has("start") and not prof.taught.has("arms"): # the same for the two weapons
+		prof.taught.arms = true
+		hud.feed_.append({"s": "ใหม่! ไม่มีคลาสแล้ว พกอาวุธได้ 2 ชิ้น กดปุ่มสลับกลางคอมโบได้เลย", "c": Color(1.0, 0.86, 0.5), "t": -5.0})
 	hud.arrived(place.world.map_name)
 	keep()
 
@@ -195,6 +225,11 @@ func _process(real: float) -> void:
 		place.world.focus(me.position, me.vel)
 		if hud.page == "": # the game waits while one looks into the bag
 			battle.tick(dt)
+			if _want_arm > 0.0:
+				_want_arm -= dt
+				if battle.can_turn():
+					_want_arm = 0.0
+					turn_arms()
 			lesson.tick(dt)
 			if not lesson.on(): story.tick(dt)
 		eye.want = (Eye.FAR if not me.riding else 4.5) if me.beast.is_empty() else (6.7 if me.gallop else 7.9) # one races ahead of it anyway
@@ -303,6 +338,7 @@ func press(key: String) -> void:
 			if not battle.finisher(): hud.say("เกจไม้ตายยังไม่เต็ม" if battle.me.super_m < 100.0 else "ยังใช้ไม่ได้")
 		"god":
 			battle.ascend()
+		"arm": if not turn_arms() and not me.riding: _want_arm = 0.45 # in the middle of a blow: as soon as it is over
 		"pet": call_servant(not prof.pet_out)
 		"pet0", "pet1":
 			if battle.pet and not battle.skill(battle.pet.kit[int(key[3])], battle.pet) and battle.ready_skill(battle.pet.kit[int(key[3])], battle.pet): hud.say("ไม่มีศัตรูอยู่ใกล้")
@@ -358,8 +394,9 @@ func become(w: String, c: String) -> void:
 		if prof.crew[prof.cur].name == People.NAMES[prof.who]: prof.crew[prof.cur].name = People.NAMES[w]
 		prof.who = w
 	if prof.cls != c:
+		prof.carry(c, prof.arms().find(prof.cls))
 		prof.cls = c
-		if prof.worn_in("weapon").is_empty() or (c == "tank" and prof.worn_in("shield").is_empty()): prof.arm_best()
+		prof.whole_dress()
 	changed()
 
 func keep() -> void:

@@ -2,10 +2,12 @@ extends RefCounted
 ## Classes, skills, cuts and foes: the numbers of MeBlade, set anew for walking freely.
 const ORDER := ["tank", "swift", "mage", "great"]
 ## cut = seconds between cuts, hit = until the blade lands, chain = the cuts one after the other, mult = how hard each is
+const LIFE := 125.0 # of everybody at the first level; what one holds does not change it
+## The kinds of weapons. One carries two of them, and whichever is in the hand decides how one fights.
 const CLASS := {
-	"tank": {"name": "แทงค์", "col": Color(0.45, 0.66, 1.0), "hp": 150.0, "atk": 9.2, "cut": 0.36, "hit": 0.13, "reach": 2.7, "dashes": 1, "dash_cd": 1.1, "chain": ["rtl", "ltr", "rise", "down"], "mult": [1.0, 1.0, 1.1, 1.7], "pick": ["bash", "charge", "quake", "heal"]},
-	"swift": {"name": "โจมตีเร็ว", "col": Color(0.86, 0.45, 1.0), "hp": 115.0, "atk": 7.4, "cut": 0.25, "hit": 0.09, "reach": 2.5, "dashes": 2, "dash_cd": 1.3, "chain": ["rise", "rtl", "ltr", "rtl", "cross"], "mult": [0.9, 0.9, 1.0, 1.0, 1.7], "pick": ["pierce", "storm", "knives", "vanish"]},
-	"mage": {"name": "นักเวท", "col": Color(0.38, 0.85, 1.0), "hp": 100.0, "atk": 7.6, "cut": 0.40, "hit": 0.13, "reach": 14.0, "dashes": 1, "dash_cd": 1.3, "chain": ["cast", "cast", "cast"], "mult": [1.0, 1.0, 1.6], "pick": ["fire", "bolt", "ice", "meteor"]},
+	"tank": {"name": "ดาบและโล่", "col": Color(0.45, 0.66, 1.0), "hp": 150.0, "atk": 9.2, "cut": 0.36, "hit": 0.13, "reach": 2.7, "dashes": 1, "dash_cd": 1.1, "chain": ["rtl", "ltr", "rise", "down"], "mult": [1.0, 1.0, 1.1, 1.7], "pick": ["bash", "charge", "quake", "heal"]},
+	"swift": {"name": "มีดคู่", "col": Color(0.86, 0.45, 1.0), "hp": 115.0, "atk": 7.4, "cut": 0.25, "hit": 0.09, "reach": 2.5, "dashes": 2, "dash_cd": 1.3, "chain": ["rise", "rtl", "ltr", "rtl", "cross"], "mult": [0.9, 0.9, 1.0, 1.0, 1.7], "pick": ["pierce", "storm", "knives", "vanish"]},
+	"mage": {"name": "ไม้เท้า", "col": Color(0.38, 0.85, 1.0), "hp": 100.0, "atk": 7.6, "cut": 0.40, "hit": 0.13, "reach": 14.0, "dashes": 1, "dash_cd": 1.3, "chain": ["cast", "cast", "cast"], "mult": [1.0, 1.0, 1.6], "pick": ["fire", "bolt", "ice", "meteor"]},
 	"great": {"name": "ดาบใหญ่", "col": Color(1.0, 0.42, 0.30), "hp": 135.0, "atk": 12.2, "cut": 0.52, "hit": 0.20, "reach": 3.2, "dashes": 1, "dash_cd": 1.1, "chain": ["rtl", "ltr", "down"], "mult": [1.0, 1.15, 2.0], "pick": ["sweep", "split", "leap", "rage"]}}
 ## what: rush, around (round the fighter), at (at the target), shot, buff
 const SKILL := {

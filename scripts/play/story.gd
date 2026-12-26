@@ -197,6 +197,7 @@ func _fallen(f) -> void:
 	if main.battle.pet and pf.pet_learn(3 + f.lv / 2 if not f.boss else 60 + 6 * f.lv):
 		main.changed(false)
 		main.show_.pet_grown()
+	main.trained(10 if not f.boss else (70 if f.k.has("guard") else 160))
 	pf.tell("kill", f.kind)
 	if not f.boss:
 		main.gain(12 + 4 * f.lv, rng.randi_range(30, 60) * (4 + f.lv) / 4, 1 if rng.randf() < 0.35 else 0)
@@ -265,14 +266,14 @@ func roll(lv: int, odds: Array) -> Dictionary:
 			break
 	var slot: String = ["weapon", "weapon", "armor", "ring", "neck", "ear", "brace", "shield"][rng.randi() % 8]
 	var pf: P = main.prof
-	var c: String = pf.crew[rng.randi() % pf.crew.size()].cls if rng.randf() < 0.65 else S.ORDER[rng.randi() % 4]
-	if slot == "shield" and not pf.crew.any(func(p): return p.cls == "tank"): slot = "brace"
+	var c: String = pf.crew[rng.randi() % pf.crew.size()].arms[rng.randi() % 2] if rng.randf() < 0.65 else S.ORDER[rng.randi() % 4]
+	if slot == "shield" and not pf.crew.any(func(p): return "tank" in p.arms): slot = "brace"
 	var L: int = maxi(1, lv + rng.randi_range(-1, 1))
 	if g >= 2 and rng.randf() < 0.5: # half of the good things belong to a set, most often to the one of this place
 		var all: Array = P.Sets.at(g)
 		var near: Array = all.filter(func(q): return P.Sets.SET[q].from == here)
 		var from: Array = near if not near.is_empty() and rng.randf() < 0.6 else all
-		var want: Array = from.filter(func(q): return pf.crew.any(func(p): return p.cls in P.Sets.SET[q].of))
+		var want: Array = from.filter(func(q): return pf.crew.any(func(p): return p.arms.any(func(a): return a in P.Sets.SET[q].of)))
 		if not want.is_empty() and rng.randf() < 0.75: from = want
 		var q: String = from[rng.randi() % from.size()]
 		if slot == "shield" and not P.Sets.PIECE[q].has("shield"): slot = "armor"

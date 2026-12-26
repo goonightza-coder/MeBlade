@@ -171,20 +171,21 @@ func press(k: String) -> void:
 		_buy_piece(k)
 	elif k == "sort":
 		sort = (sort + 1) % 3
-	elif k == "wear":
+	elif k == "wear" or k == "wear2":
 		var t: Dictionary = pf.by_id(pick)
 		var had: int = pf.owner_of(t)
-		if t.slot == "weapon" and t.cls != pf.crew[sel].cls:
-			pf.crew[sel].cls = t.cls
-		pf.wear(t, sel)
-		if t.slot == "shield" and pf.crew[sel].cls != "tank":
-			say_here("ใส่แล้ว โล่จะใช้ได้เมื่อเป็นสายแทงค์", GOOD)
+		pf.wear(t, sel, 1 if k == "wear2" else 0)
+		if t.slot == "weapon": pf.crew[sel].cls = t.cls # one tries it at once
+		if t.slot == "shield" and not "tank" in pf.arms(sel):
+			say_here("ใส่แล้ว โล่จะใช้ได้เมื่อพกดาบและโล่", GOOD)
 		elif had >= 0 and had != sel:
 			say_here("ย้ายมาจาก %s แล้ว" % pf.crew[had].name, GOOD)
 		else:
 			say_here("สวมใส่แล้ว", GOOD)
-		if pf.worn_in("weapon", "", sel).is_empty() or (pf.crew[sel].cls == "tank" and pf.worn_in("shield", "", sel).is_empty()): pf.arm_best(sel)
+		pf.whole_dress(sel)
 		main.changed()
+	elif k.begins_with("kind_"):
+		wares = k.substr(5)
 	elif k == "up":
 		var t: Dictionary = pf.by_id(pick)
 		var had: int = t.up
@@ -292,10 +293,9 @@ func _worn_by_any(t: Dictionary) -> bool:
 var shelf := "arm"
 var tab := "" # what is told about the thing one looks at
 var fam := "lion" # the set in the shop
-func _set_cls() -> String: # for which class the shop shows the weapon
-	var of: Array = Pf.Sets.SET[fam].of
-	var c: String = main.prof.crew[sel].cls
-	return c if c in of else of[0]
+var wares := "" # which kind of weapons the shop lays out, "" for the one in the hand
+func _set_cls() -> String: # which weapon of the set the shop shows
+	return main.prof.set_arm(fam, sel)
 func _set_goods() -> Array:
 	var r := RandomNumberGenerator.new()
 	r.seed = hash([fam, main.prof.lv, main.prof.next]) # what one sees is what one gets
@@ -328,7 +328,7 @@ func _offers() -> Array:
 	match shelf:
 		"arm":
 			for x in ["weapon", "armor", "shield"]:
-				for g in 3: o.append(pf.thing(x, g, pf.lv, pf.crew[sel].cls))
+				for g in 3: o.append(pf.thing(x, g, pf.lv, wares if wares != "" else pf.crew[sel].cls))
 		"gem":
 			for x in ["ring", "neck", "ear", "brace"]:
 				for g in 3: o.append(pf.thing(x, g, pf.lv, "", r))
@@ -393,7 +393,7 @@ func pane(r: Rect2, c := LIGHT) -> void:
 
 func tile(t: Dictionary, r: Rect2, on := false) -> void:
 	var of: String = Pf.Sets.of(t)
-	var p := pic("coat_%s_%s" % [main.prof.crew[sel].cls, Pf.GRADE[t.g] if of == "" else of] if t.slot == "armor" else t.pic)
+	var p := pic("coat_%s_%s" % [main.prof.crew[sel].cut, Pf.GRADE[t.g] if of == "" else of] if t.slot == "armor" else t.pic)
 	var z := int(r.size.x * 0.20)
 	var q := r.size.x * 0.24
 	if paper: # the grade is the colour of the paper and of the line below
@@ -587,7 +587,7 @@ func _flypick(M: Rect2, R: Rect2) -> void:
 		txt(r.position + Vector2(M.size.x * 0.5, 184), "ปุ่มบินจะล็อกไว้จนกว่าจะใส่ของที่บินได้", 18, Color(PALE, 0.7), 1)
 	var y := M.end.y - 118
 	txt(Vector2(M.position.x + 2, y), "ของแบบไหนบินได้", 19, LIGHT, 0, ft)
-	txt(Vector2(M.position.x + 2, y + 30), "• อาวุธและโล่ เกรดหายากขึ้นไป (โล่เฉพาะสายแทงค์)", 17, Color(PALE, 0.75))
+	txt(Vector2(M.position.x + 2, y + 30), "• อาวุธและโล่ เกรดหายากขึ้นไป (โล่ใช้เมื่อพกดาบและโล่)", 17, Color(PALE, 0.75))
 	txt(Vector2(M.position.x + 2, y + 56), "• ของเทพที่มีปีก: อาวุธเทพ แหวนด้วงทอง แหวนอีการาตรี", 17, Color(PALE, 0.75))
 	txt(Vector2(M.position.x + 2, y + 82), "• ของเกรดธรรมดาบินไม่ได้", 17, Color(PALE, 0.5))
 	ic("fly", Vector2(M.position.x - 168, M.position.y + 210), 46, Color(sky, 0.50))
@@ -613,31 +613,37 @@ func _gear() -> void:
 	if tex: draw_texture_rect_region(tex, f, Rect2(66, 8, 308, 590) if not booth.wide else Rect2(94, 92, 252, 483))
 	draw_rect(f, NAVY, false, 3.0)
 	var i := 0
-	for s in Pf.SLOT:
-		if s == "shield" and c_ != "tank": continue
-		var t: Dictionary = pf.worn_in(s, "", sel)
+	var arms: Array = pf.arms(sel)
+	for s in arms + ["armor", "shield", "ear", "neck", "ring", "brace"]:
+		var arm: bool = s in arms
+		if s == "shield" and not "tank" in arms:
+			i += 1
+			continue
+		var t: Dictionary = pf.worn_in("weapon" if arm else s, s if arm else "", sel)
 		var r := Rect2(L.position + Vector2(0 if i < 4 else 242, 60 + (i % 4) * 82), Vector2(58, 58))
 		if t.is_empty():
 			draw_rect(r, Color(NAVY, 0.05))
 			draw_rect(r, Color(NAVY, 0.30), false, 1.5)
-			keys["fs_" + s] = r
+			keys["fs_" + ("weapon" if arm else s)] = r
 		else:
 			keys["i_%d" % t.id] = r
 			tile(t, r, t.id == pick)
-		ink(r.position + Vector2(29, 73), Pf.SNAME[s], 14, Color(NAVY, 0.80), 1)
+		if arm and s == c_: # this one is in the hand
+			draw_rect(Rect2(r.end.x - 26, r.end.y - 20, 26, 16), LEAF)
+			ink(Vector2(r.end.x - 13, r.end.y - 7), "ถือ", 13, PAPER, 1, true)
+		ink(r.position + Vector2(29, 73), "อาวุธ %d" % (i + 1) if arm else Pf.SNAME[s], 14, Color(NAVY, 0.80), 1)
 		i += 1
 	var sky := Color(0.08, 0.50, 0.78)
-	var fr := Rect2(L.position + Vector2(242, 60 + 3 * 82), Vector2(58, 58))
+	var fr := Rect2(f.position + Vector2(6, f.size.y - 54), Vector2(48, 48))
 	var fl: Dictionary = pf.flyer(sel)
 	keys["flypick"] = fr
-	draw_rect(fr, PAPER.lerp(sky, 0.18))
-	if fl.is_empty(): sign_("fly", fr.get_center(), 20, Color(sky, 0.4))
+	draw_rect(fr, Color(PAPER.lerp(sky, 0.14), 0.94))
+	if fl.is_empty(): sign_("fly", fr.get_center(), 17, Color(sky, 0.4))
 	else:
 		draw_texture_rect(pic(fl.item.pic), fr.grow(-6), false)
-		sign_("fly", fr.position + Vector2(46, 13), 10, sky)
+		sign_("fly", fr.position + Vector2(38, 11), 9, sky)
 	draw_rect(fr, NAVY if fly_open else sky, false, 4.0 if fly_open else 2.5)
-	ink(fr.position + Vector2(29, 73), "บินด้วย", 14, sky, 1)
-	if not god.is_empty() and not fly_open: box("asgod", Rect2(f.position + Vector2(8, f.size.y - 40), Vector2(150, 32)), "ดูร่างปกติ" if as_god else "ดูร่างเทพ", as_god, 16)
+	if not god.is_empty() and not fly_open: box("asgod", Rect2(f.position + Vector2(60, f.size.y - 42), Vector2(100, 34)), "ร่างปกติ" if as_god else "ร่างเทพ", as_god, 16)
 	var y := L.position.y + 402
 	var in_sets: Dictionary = pf.sets_of(sel)
 	var said := PackedStringArray()
@@ -695,7 +701,7 @@ func _gear() -> void:
 		if by >= 0:
 			draw_circle(r.end - Vector2(13, 18), 10.5, LEAF if by == sel else Color(0.36, 0.42, 0.56), true, -1, true)
 			ink(r.end - Vector2(13, 12), "E" if by == sel else str(by + 1), 15, PAPER, 1, true)
-		elif t.slot == "weapon" and t.cls != c_:
+		elif t.slot == "weapon" and not t.cls in arms:
 			ic({"tank": "aegis", "swift": "riposte", "mage": "nova", "great": "cleave"}[t.cls], r.end - Vector2(14, 19), 10, Sk.CLASS[t.cls].col)
 	if all.is_empty(): ink(G.get_center(), "ไม่มีของแบบที่เลือก", 21, Color(NAVY, 0.55), 1)
 	if scroll_max > 0.0:
@@ -713,7 +719,8 @@ func _gear() -> void:
 	ink(R.position + Vector2(120, 50), "%s%s" % [Pf.SNAME[t.slot], Pf.GNAME[t.g]], 18, g_)
 	ink(R.position + Vector2(120, 74), "เลเวล %d%s" % [t.lv, "  " + Sk.CLASS[t.cls].name if t.cls != "" else ""], 17, Color(NAVY, 0.72))
 	ink(R.position + Vector2(120, 104), "พลัง %d" % Pf.power(t), 23, STAMP, 0, true)
-	var now: Dictionary = pf.worn_in(t.slot, t.cls, sel)
+	var fresh: bool = t.slot == "weapon" and not t.cls in arms # a kind he does not carry yet: it takes the place of one of the two
+	var now: Dictionary = pf.worn_in(t.slot, t.cls if not fresh else "", sel)
 	var mine: bool = pf.owner_of(t) == sel
 	var dp: int = Pf.power(t) - Pf.power(now)
 	if not mine: ink(Vector2(R.end.x, R.position.y + 104), "%s%d" % ["▲" if dp >= 0 else "▼", absi(dp)], 19, LEAF if dp >= 0 else STAMP, 2, true)
@@ -734,10 +741,18 @@ func _gear() -> void:
 		"set": _about_set(set_id, I)
 		"up": _about_up(t, I)
 	var wr := Rect2(R.position.x, R.end.y - 54, 196, 54)
-	keys["wear"] = wr
-	draw_rect(wr, LEAF if not mine else PAPER.lerp(LEAF, 0.14))
-	draw_rect(wr, LEAF, false, 2.0)
-	ink(wr.get_center() + Vector2(0, 9), "ใส่อยู่" if mine else "สวมใส่", 25, PAPER if not mine else LEAF, 1, true)
+	if fresh:
+		for n in 2:
+			var hr := Rect2(wr.position + Vector2(n * 100, 0), Vector2(96, 54))
+			keys[["wear", "wear2"][n]] = hr
+			draw_rect(hr, LEAF)
+			ink(hr.position + Vector2(48, 24), "ใส่ช่อง %d" % (n + 1), 19, PAPER, 1, true)
+			ink(hr.position + Vector2(48, 44), "แทน" + Sk.CLASS[arms[n]].name, 14, PAPER, 1, false, 90)
+	else:
+		keys["wear"] = wr
+		draw_rect(wr, LEAF if not mine else PAPER.lerp(LEAF, 0.14))
+		draw_rect(wr, LEAF, false, 2.0)
+		ink(wr.get_center() + Vector2(0, 9), "ใส่อยู่" if mine else "สวมใส่", 25, PAPER if not mine else LEAF, 1, true)
 	var free: bool = pf.owner_of(t) < 0
 	var sl := Rect2(R.position.x + 204, R.end.y - 54, R.size.x - 204, 54)
 	keys["sell"] = sl
@@ -826,13 +841,13 @@ func _set_gifts(s: String, n: int, r: Rect2, z := 16) -> void:
 func _about_set(s: String, I: Rect2) -> void:
 	var pf = main.prof
 	var q: Dictionary = Pf.Sets.SET[s]
-	var c_: String = pf.crew[sel].cls
+	var c_: String = pf.set_arm(s, sel)
 	var n: int = pf.sets_of(sel).get(s, 0)
 	line_(I.position + Vector2(0, 16), "เซ็ต" + q.name, 20, I.size.x - 50, Color(q.col[4]).lerp(PALE, 0.3), 0, ft)
 	txt(Vector2(I.end.x, I.position.y + 16), "%d/6" % mini(n, 6), 20, PALE, 2, ft)
 	var i := 0
 	for x in Pf.Sets.slots(s, c_):
-		var w: Dictionary = pf.worn_in(x, "", sel)
+		var w: Dictionary = pf.worn_in(x, c_ if x == "weapon" else "", sel)
 		var on: bool = not w.is_empty() and Pf.Sets.of(w) == s
 		var have: bool = on or pf.items.any(func(t): return t.slot == x and Pf.Sets.of(t) == s and (x != "weapon" or t.cls == c_))
 		var o := I.position + Vector2((i % 2) * (I.size.x * 0.5), 40 + (i / 2) * 21)
@@ -901,7 +916,7 @@ func _shop_sets(a: Rect2) -> void:
 	txt(Vector2(B.end.x - 14, B.position.y + 26), "ใส่อยู่ %d/6" % mini(6, pf.sets_of(sel).get(fam, 0)), 17, Color(PALE, 0.7), 2)
 	_set_gifts(fam, 6, Rect2(B.position + Vector2(14, 38), B.size - Vector2(28, 40)), 17)
 	txt(B.position + Vector2(14, B.size.y - 14), "ดรอปบ่อยสุดที่ %s  หรือซื้อที่นี่" % main.place.name_of(q.from), 15, Color(PALE, 0.6))
-	txt(C.position + Vector2(14, 26), "ท่าเฉพาะอาวุธ  สาย%s" % Sk.CLASS[_set_cls()].name, 18, c, 0, ft)
+	txt(C.position + Vector2(14, 26), "ท่าเฉพาะอาวุธ  %s" % Sk.CLASS[_set_cls()].name, 18, c, 0, ft)
 	i = 0
 	for id in Pf.Sets.arts(L[0]):
 		if Pf.Sets.own(id):
@@ -919,6 +934,13 @@ func _shop() -> void:
 	var a := head("")
 	for q in 4: box("shelf_" + ["arm", "gem", "set", "god"][q], Rect2(a.position + Vector2(q * 160, 0), Vector2(154, 40)), ["อาวุธและชุด", "เครื่องประดับ", "ชุดเซ็ต", "ของเทพ"][q], shelf == ["arm", "gem", "set", "god"][q], 20)
 	heads(Vector2(a.end.x - 220, a.position.y - 4))
+	if shelf == "arm":
+		var kw := minf(104.0, (a.size.x - 220 - 652) / 4.0)
+		for i in 4:
+			var c: String = Sk.ORDER[i]
+			var r := Rect2(a.position + Vector2(652 + i * kw, 0), Vector2(kw - 6, 40))
+			keys["kind_" + c] = r
+			chip(r, Sk.CLASS[c].name, KIND_INK[i], c == (wares if wares != "" else pf.crew[sel].cls), 16)
 	if shelf == "set":
 		_shop_sets(a)
 		return

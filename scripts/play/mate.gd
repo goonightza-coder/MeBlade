@@ -141,6 +141,8 @@ func think(b, h, n: int, dt: float) -> void:
 			var id: String = L[b.rng.randi() % L.size()]
 			if not (id == "heal" and h.hp > h.hp_max * 0.7 and b.me.hp > b.me.hp_max * 0.7):
 				if b.skill(id, h, prey): return
+	if h.arm_cd <= 0.0 and h.entry_cd <= 0.0 and h.god_t <= 0.0 and b.rng.randf() < dt * 0.5 and not h.hand().any(func(id): return b.ready_skill(id, h)): # nothing left to do with this weapon
+		b.happened.emit("other_arm", {"by": h})
 	if gap <= reach + 0.2 and h.cool <= 0.0:
 		b.attack(h, prey)
 		h.cool *= 1.5

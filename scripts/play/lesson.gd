@@ -10,6 +10,7 @@ const STEPS := [
 	["hold", "", "", "hold"],
 	["dodge", "ลากจอยแล้วกดหลบ", "หลบทันพอดีตอนโดนฟัน เวลาจะช้าลง", "dodge"],
 	["super", "กดไม้ตาย", "ตีไปเรื่อยๆ เกจจะเต็ม แล้วกดปุ่มนี้", "super"],
+	["arms", "กดสลับอาวุธ", "พกได้ 2 ชิ้น สลับกลางคอมโบแล้วอาวุธใหม่ฟาดต่อทันที", "arm"],
 	["fly", "กดปุ่มบิน แล้วลองบินดู", "ของเกรดหายากขึ้นไปพาบินได้ กดอีกครั้งเพื่อลงพื้น", "fly"],
 	["pet", "กดเรียกผู้รับใช้", "มันจะตามไปช่วยสู้เอง กดอีกครั้งเพื่อเก็บ", "pet"],
 	["mount", "กดปุ่มขี่ แล้วลองควบดู", "ลากจอยเพื่อวิ่ง กดบินขึ้นเพื่อพาขึ้นฟ้า", "fly"],
@@ -87,12 +88,12 @@ func tick(dt: float) -> void:
 			if n > 3.5: next()
 		"end":
 			if t > 5.0: finish(true)
-		"cut", "skill", "hold", "super":
+		"cut", "skill", "hold", "super", "arms":
 			if t > 1.0: _partner()
 
 func _on(what: String, d: Dictionary) -> void:
 	if i < 0 or d.get("by", null) != main.battle.me: return
-	var want: String = {"cut": "hit", "skill": "skill", "dodge": "dodge", "super": "super"}.get(STEPS[i][0], "")
+	var want: String = {"cut": "hit", "skill": "skill", "dodge": "dodge", "super": "super", "arms": "arms"}.get(STEPS[i][0], "")
 	if STEPS[i][0] == "hold":
 		if what == "release" or (what == "hold" and not d.on and main.battle.me.hold_t > 0.4): next()
 	elif what == want:

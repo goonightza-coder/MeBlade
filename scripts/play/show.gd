@@ -56,14 +56,19 @@ func play(n: String, db := 0.0, pitch := 1.0) -> void:
 ## A hero takes on another look, another class or the shape of a god. q: {who, cls, arm, coat, shield, me}
 func dress(h, q: Dictionary) -> void:
 	var god: Dictionary = h.god.parts if h.god_t > 0.0 and not h.god.is_empty() else {}
-	var sign := str(q) + str(god)
+	var same := q.duplicate() # which of the two he holds makes no other figure of him
+	same.cls = ""
+	same.arm = {q.cls: q.arm, q.other[0]: q.other[1]}.keys().map(func(c): return [c, q.arm if c == q.cls else q.other[1]])
+	same.arm.sort_custom(func(a, b): return a[0] < b[0])
+	same.other = []
+	var sign := str(same) + str(god)
 	if _dressed.get(h.id, "") == sign and crew.has(h.id):
+		h.set_meta("look", q)
+		if crew[h.id].kind != q.cls: crew[h.id].take(q.cls)
 		return
 	_dressed[h.id] = sign
 	h.set_meta("look", q)
-	var look: Dictionary = q.me.duplicate()
-	look.shield = q.shield
-	var r := People.make(q.who, q.cls, q.arm, q.coat, look, god)
+	var r := People.make(q.who, q.cls, q.arm, q.coat, People.more_of(q), god)
 	var was: Actor = crew.get(h.id)
 	if h == battle.me: main.me.lean.add_child(r)
 	else: add_child(r)
@@ -337,7 +342,7 @@ func _bones(dt: float) -> void:
 		return
 	if shade == null:
 		var q: Dictionary = who.get_meta("look")
-		shade = People.make(q.who, q.cls, q.arm, q.coat, q.me)
+		shade = People.make(q.who, q.cls, q.arm, q.coat, People.more_of(q))
 		add_child(shade)
 		var m := StandardMaterial3D.new()
 		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
@@ -694,6 +699,15 @@ func _event(what: String, d: Dictionary, h, mine: bool, hero, r, me, yaw: float)
 			if d.broke:
 				play("break", -3.0, 1.2)
 				if mine: main.hud.pop("โล่แตก", Color(1.0, 0.5, 0.45))
+		"arms":
+			hero.arm(true)
+			var k: Array = Fx.CLASS_C[h.cls]
+			fx.sigil(r.global_position, 1.7, k, 0.5, 8.0)
+			fx.sparks(r.global_position + Vector3(0, 1.1, 0), "burst", 12, 2.6, k, 0.45, 0.22)
+			play("parry", -7.0, 1.6)
+			if d.entry:
+				fx.ghost(r, k, 0.4, 0.7)
+				if mine: main.hud.pop("สลับฟาด!", h.k.col)
 		"super":
 			hero.arm(true)
 			if h.cls == "mage": hero.act("Spell_Simple_Enter", 0.7, 1.4, 0.0, 16.0)
