@@ -72,7 +72,7 @@ func _ready() -> void:
 	await start(true)
 	if arg.has("store"): check("the version to give away starts small", g.prof.gold == 3000 and g.prof.stones == 20 and g.battle.rule.is_empty())
 	var only: String = arg.get("only", "all")
-	for q in [["look", look], ["bag", bag], ["fight", fight], ["fly", fly], ["raid", raid], ["lords", lords], ["story", story], ["book", book], ["gods", gods], ["sets", sets], ["hold", hold], ["mates", mates], ["person", person], ["lesson", lesson], ["master", master], ["keep", keep]]:
+	for q in [["look", look], ["bag", bag], ["fight", fight], ["fly", fly], ["raid", raid], ["lords", lords], ["guards", guards], ["story", story], ["book", book], ["gods", gods], ["sets", sets], ["hold", hold], ["mates", mates], ["person", person], ["lesson", lesson], ["master", master], ["keep", keep]]:
 		if only == "all" or q[0] in only.split(","):
 			print("== ", q[0])
 			await q[1].call()
@@ -415,6 +415,30 @@ func lords() -> void:
 			if n == 0: await snap(d + "_card")
 			if g.hud.page == "result": await tap("take")
 			await frames(3)
+
+## The first lords on the way: all are there, fall by hand, leave a thing, and the dungeon goes on.
+func guards() -> void:
+	var G = load("res://scripts/world/foes.gd").GUARD
+	var met := {}
+	for t in g.prof.items.duplicate(): # the bag may be full by now
+		if g.prof.owner_of(t) < 0: g.prof.items.erase(t)
+	g.prof.lv = 40
+	g.prof.arm_best(g.prof.cur); g.changed()
+	for d in ["station", "tale", "forest", "ice", "desert", "sea", "castle"]:
+		await go(d)
+		var here: Array = g.battle.foes.filter(func(f): return f.k.has("guard"))
+		check("guardians on the small map of " + d, g.place.world.guards.size() == here.size() and here.size() > 0)
+		for f in here:
+			met[f.kind] = true
+			f.hp = 5.0
+			var n: int = g.prof.items.size()
+			beside(f, 3.0)
+			var ok: bool = await hunt(40.0, func(): return not f.alive(), "guard")
+			await frames(4)
+			check("%s falls and leaves a thing" % f.kind, ok and g.prof.items.size() > n)
+			check("%s leaves the map" % f.kind, not g.place.world.guards.has(f.home))
+			check("the dungeon goes on after " + f.kind, g.hud.page == "" and not g.prof.cleared.has(d) and g.battle.foes.any(func(q): return q.boss and q.alive() and not q.k.has("guard")))
+	check("every guardian is met", met.size() == G.size())
 
 ## From the gate through a dungeon and back: seals, lord, a chest, the next gate.
 func story() -> void:

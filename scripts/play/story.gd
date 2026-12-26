@@ -3,6 +3,7 @@ extends RefCounted
 ## seals keep its lord, in the castle a lord keeps every floor. Hands out the rewards.
 const S = preload("res://scripts/play/skills.gd")
 const P = preload("res://scripts/play/profile.gd")
+const Guard = preload("res://scripts/world/foes.gd")
 enum { CALM, ALARM, RAID, WON, QUIET }
 var main: Node
 var state := QUIET
@@ -52,7 +53,16 @@ func _fill(map: String) -> void:
 			w().open_floor(n)
 	for n in w().floor_count():
 		var k := 0
+		var post: Dictionary = Guard.posts(w(), map, n)
+		for i in post: # the first lords, met on the way
+			var f = b.add_foe(post[i], w().camps(n)[i], pf.dungeon_lv(map, n))
+			f.tag = -1
+			f.yaw = _toward(f.pos, w().spawn_at(n).origin)
+			w().guards.append(f.home)
 		for p in w().camps(n):
+			if post.has(k):
+				k += 1
+				continue
 			for i in (3 if k % 3 != 2 else 4):
 				var a: float = TAU * i / 3.0 + k
 				var q: Vector3 = w().push(p + Vector3(cos(a), 0, sin(a)) * 1.7, 0.6)
@@ -189,6 +199,12 @@ func _fallen(f) -> void:
 		main.gain(12 + 4 * f.lv, rng.randi_range(30, 60) * (4 + f.lv) / 4, 1 if rng.randf() < 0.35 else 0)
 		if rng.randf() < 0.10:
 			main.found_thing(roll(f.lv, [58, 34, 8, 0, 0]))
+		return
+	if f.k.has("guard"): # a good thing and a purse, but the dungeon goes on
+		w().guards.erase(f.home)
+		main.gain(60 + 28 * f.lv, 2000 + 700 * f.lv, 5 + f.lv / 3, "ล้มผู้พิทักษ์")
+		main.found_thing(roll(f.lv, [0, 45, 43, 12, 0]))
+		main.keep()
 		return
 	# a lord
 	var loot := [roll(f.lv, [0, 45, 45, 10, 0]), roll(f.lv, [0, 30, 48, 20, 2])]

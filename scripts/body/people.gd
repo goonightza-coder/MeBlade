@@ -39,6 +39,7 @@ static func _ready_info() -> void:
 		return
 	info = bytes_to_var(FileAccess.get_file_as_bytes(D + "people.bin"))
 	info.body.merge(bytes_to_var(FileAccess.get_file_as_bytes("res://assets/foes/foes.bin")).body, true)
+	info.body.merge(preload("res://scripts/world/foes.gd").book(), true) # those that were made for the new scenes
 	var gods: Dictionary = bytes_to_var(FileAccess.get_file_as_bytes("res://assets/gods/gods.bin"))
 	info.body.merge(gods.body, true)
 	info.box.merge(gods.box, true)
@@ -374,7 +375,7 @@ static func foe(kind: String) -> Node3D:
 		r.scale = Vector3.ONE * h.scale
 	else:
 		r = _frame("f_" + kind)
-	var b := _part("res://assets/foes/f_%s.res" % kind, [_foes[kind]])
+	var b := _part(preload("res://scripts/world/foes.gd").file(kind, h), [_foes[kind]])
 	_wear(r, b, h.bind)
 	if h.has("beast") or h.scale > 1.4: # wings and horns reach far
 		b.custom_aabb = AABB(Vector3(-1.8, -0.4, -1.8), Vector3(3.6, 3.4, 3.6))

@@ -27,6 +27,7 @@ void fragment() {
 	vec3 c = base.rgb * COLOR.b; c = mix(c, deep, clamp(1.0 - COLOR.r, 0.0, 1.0) * 0.45); c = mix(c, edge.rgb, smoothstep(0.42, 0.56, COLOR.g) * edge.a);
 	if (!FRONT_FACING) c *= lining > 0.25 ? 0.62 : 0.35;
 	c += vec3(0.020, 0.022, 0.040) * (1.0 - smoothstep(0.0, 0.10, dot(c, vec3(0.33)))); // black cloth is never a hole: its folds stay readable
+	c = calm(c);
 	ALBEDO = c; METALLIC = max(base.a, 0.0) * 0.55; ROUGHNESS = 0.7; SPECULAR = 0.2;
 	EMISSION = (c * 1.2 + 0.07) * rimc * rim(n, VIEW, 0.52, 0.66) * 1.3 + glow.rgb * glow.a * 1.4 + hit;
 }
