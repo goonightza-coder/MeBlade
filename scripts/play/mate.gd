@@ -32,6 +32,17 @@ func put(at: Vector3, turn: float) -> void:
 	_way = []
 	_dash_t = 0.0
 
+## Which way leads out of the picture's middle, when one stands between the camera and the leader.
+func _aside(b, lead: Vector3) -> Vector3:
+	if b.lens == Vector3.INF: return Vector3.ZERO
+	var v := Vector3(lead.x - b.lens.x, 0, lead.z - b.lens.z)
+	var d := Vector3(position.x - b.lens.x, 0, position.z - b.lens.z)
+	var n := v.normalized()
+	var on := d.dot(n)
+	var off := d - n * on
+	if on > v.length() - 0.7 or off.length() > 1.5: return Vector3.ZERO
+	return (off.normalized() if off.length() > 0.05 else n.cross(Vector3.UP)) * 5.0 + n * 1.5
+
 func step(go: Vector3, dt: float, world: Node3D) -> void:
 	var p := position
 	if not _way.is_empty():
@@ -65,7 +76,7 @@ func think(b, h, n: int, dt: float) -> void:
 	if not h.alive():
 		vel = Vector3.ZERO
 		return
-	var spot: Vector3 = lead + Vector3([1.7, -1.7, 0.0][n % 3], 0, [1.6, 1.6, 2.7][n % 3]).rotated(Vector3.UP, b.body.yaw)
+	var spot: Vector3 = lead + Vector3([1.9, -1.9, 3.1][n % 3], 0, [0.5, 0.5, -0.3][n % 3]).rotated(Vector3.UP, b.body.yaw)
 	var away := Vector2(position.x - lead.x, position.z - lead.z).length()
 	if away > 24.0 or absf(position.y - lead.y) > 4.0 or not position.is_finite(): # got lost: there again in a wink
 		spot = world.push(spot, 0.35)
@@ -118,12 +129,12 @@ func think(b, h, n: int, dt: float) -> void:
 		var go := Vector3.ZERO
 		if far > (0.8 if vel.length() > 0.5 else 2.0):
 			go = d.normalized() * clampf(far * 1.6, 1.6, 6.8)
-		step(go, dt, world)
+		step(go + _aside(b, lead), dt, world)
 		return
 	var d: Vector3 = prey.pos - position
 	d.y = 0
 	var gap: float = d.length() - prey.k.rad
-	var reach: float = h.k.reach * (0.8 if h.cls != "mage" else 0.62)
+	var reach: float = h.k.reach * (0.8 if h.cls != "mage" else 0.40)
 	if h.slow_t <= 0.0 and wait > 0.0 and b.rng.randf() < dt * 0.9 and gap < 7.5: # a skill now and then
 		var L: Array = h.hand().filter(func(id): return b.ready_skill(id, h))
 		if not L.is_empty():
@@ -140,6 +151,6 @@ func think(b, h, n: int, dt: float) -> void:
 		go = -d.normalized() * 3.0
 	elif h.slow_t <= 0.0:
 		go = Vector3(d.z, 0, -d.x).normalized() * side * 1.1
-	step(go, dt, world)
+	step(go + _aside(b, lead), dt, world)
 	if h.slow_t <= 0.0 and gap < reach + 1.5:
 		yaw = lerp_angle(yaw, atan2(-d.x, -d.z), 1.0 - exp(-dt * 9.0))

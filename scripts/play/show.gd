@@ -179,7 +179,8 @@ func _mates(dt: float) -> void:
 	for h in battle.heroes:
 		if h == battle.me or not crew.has(h.id): continue
 		var a: Actor = crew[h.id]
-		a.rig.visible = not main.me.riding and not h.has("hide")
+		battle.lens = main.eye.position
+		a.rig.visible = not main.me.riding and not h.has("hide") and Vector2(h.body.position.x - main.eye.position.x, h.body.position.z - main.eye.position.z).length() > 2.0 # never in front of the lens
 		if not a.rig.visible: continue
 		a.rig.position = h.body.position
 		if a.lock <= 0.0: a.arm(h.calm < 6.0 or battle.me.calm < 3.0)

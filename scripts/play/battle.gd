@@ -129,6 +129,7 @@ var later: Array = [] # [seconds, Callable]
 var aim: Vector3: # where the stick points, zero when it rests
 	get: return me.aim
 	set(v): me.aim = v
+var lens := Vector3.INF # where the camera is: companions do not stand in front of it
 var calm := false # sparring foes that only stand, for the tests
 var rule := {} # what the master has switched on: god, cd, meter, foe_hp, foe_dmg
 var _n := 0

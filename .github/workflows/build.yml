@@ -85,7 +85,7 @@ jobs:
       - name: Export APK
         run: |
           set -euo pipefail
-          V=$(grep -oP 'version/name="\K[^"]+' export_presets.cfg); echo "V=$V" >> "$GITHUB_ENV"
+          V=$(grep -oP 'version/name="\K[^"]+' export_presets.cfg | head -1); echo "V=$V" >> "$GITHUB_ENV"
           ~/godot/godot --headless --export-release Android "build/MeBlade-$V.apk" 2>&1 | tee export.log
           test -s "build/MeBlade-$V.apk"
           # the version to give away: little gold at the start, no admin page
