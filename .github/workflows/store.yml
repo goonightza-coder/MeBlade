@@ -1,0 +1,81 @@
+name: store
+# The bundle for Google Play. Play wants target API 36 and 16 KB pages, which Godot 4.4.1 cannot give, so this one is built with a newer Godot.
+on:
+  workflow_dispatch:
+  push:
+    branches: [store]
+permissions:
+  contents: write
+jobs:
+  bundle:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "17" }
+      - name: Newest stable Godot
+        run: |
+          set -euo pipefail
+          T=$(curl -fsSLI -o /dev/null -w '%{url_effective}' https://github.com/godotengine/godot/releases/latest); T=${T##*/}; V=${T%-stable}
+          echo "GODOT=$V"; echo "GODOT=$V" >> "$GITHUB_ENV"
+          mkdir -p ~/godot build && cd ~/godot
+          B=https://github.com/godotengine/godot/releases/download/$T
+          curl -fsSLO --retry 3 $B/SHA512-SUMS.txt
+          for f in Godot_v${T}_linux.x86_64.zip Godot_v${T}_export_templates.tpz; do curl -fsSLO --retry 3 $B/$f; grep -F "  $f" SHA512-SUMS.txt | sha512sum -c -; done
+          unzip -q Godot_v${T}_linux.x86_64.zip && mv Godot_v${T}_linux.x86_64 godot
+          D=~/.local/share/godot/export_templates/$V.stable; mkdir -p "$D" ~/.config/godot
+          unzip -q -j Godot_v${T}_export_templates.tpz templates/version.txt templates/android_release.apk templates/android_debug.apk templates/android_source.zip -d "$D"
+          rm -f *.zip *.tpz
+          keytool -genkeypair -keyalg RSA -alias androiddebugkey -keypass android -keystore ~/debug.keystore -storepass android -dname "CN=Android Debug,O=Android,C=US" -validity 9999 -deststoretype pkcs12
+          M=$(echo $V | cut -d. -f1,2)
+          { echo '[gd_resource type="EditorSettings" format=3]'; echo; echo '[resource]'
+            echo "export/android/android_sdk_path = \"$ANDROID_HOME\""; echo "export/android/java_sdk_path = \"$JAVA_HOME\""
+            echo "export/android/debug_keystore = \"$HOME/debug.keystore\""; echo 'export/android/debug_keystore_user = "androiddebugkey"'; echo 'export/android/debug_keystore_pass = "android"'
+          } > ~/.config/godot/editor_settings-$M.tres
+      - name: Import and play
+        run: |
+          set -euo pipefail
+          ~/godot/godot --headless --import 2>&1 | tee import.log | tail -5
+          ! grep -E "SCRIPT ERROR|Parse Error" import.log
+          timeout 1200 ~/godot/godot --headless --fixed-fps 30 res://tools/play.tscn 2>&1 | tee play.log | grep -E "false|SCRIPT|bad=" || true
+          grep -q "PLAY bad=0" play.log
+      - name: Pictures, to see that the newer Godot draws the same
+        run: |
+          sudo apt-get -qq update && sudo apt-get -qq install -y xvfb mesa-vulkan-drivers libxcursor1 libxinerama1 libxrandr2 libxi6 >/dev/null
+          mkdir -p shots
+          timeout 900 xvfb-run -a -s "-screen 0 1300x800x24" ~/godot/godot --rendering-method mobile --rendering-driver vulkan --audio-driver Dummy --resolution 1280x720 --fixed-fps 30 res://tools/shots.tscn -- "$PWD/shots" 2>&1 | grep -E "ERROR|Vulkan" | sort | uniq -c | head -20 || true
+          ls -la shots
+          git config user.name ci; git config user.email ci@users.noreply.github.com
+          git checkout -q --orphan pictures && git rm -rq --cached . && for f in shots/*.png; do convert "$f" -quality 85 "${f%.png}.jpg"; done; git add -f shots/*.jpg && git commit -qm "pictures" && git push -f origin pictures; git checkout -q -f "$GITHUB_SHA"
+      - name: Signing key
+        env:
+          KS: ${{ secrets.KEYSTORE_BASE64 }}
+          KP: ${{ secrets.KEYSTORE_PASSWORD }}
+          KA: ${{ secrets.KEY_ALIAS }}
+        run: |
+          if [ -n "$KS" ]; then
+            echo "$KS" | base64 -d > "$RUNNER_TEMP/release.jks"
+            { echo "GODOT_ANDROID_KEYSTORE_RELEASE_PATH=$RUNNER_TEMP/release.jks"; echo "GODOT_ANDROID_KEYSTORE_RELEASE_USER=$KA"; echo "GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD=$KP"; } >> "$GITHUB_ENV"
+          else
+            echo "::warning::No permanent key yet: this bundle is only a trial of the build and must not be uploaded to Play"
+            { echo "GODOT_ANDROID_KEYSTORE_RELEASE_PATH=$HOME/debug.keystore"; echo "GODOT_ANDROID_KEYSTORE_RELEASE_USER=androiddebugkey"; echo "GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD=android"; } >> "$GITHUB_ENV"
+          fi
+      - name: Bundle
+        run: |
+          set -euo pipefail
+          python3 - <<'P'
+          s=open('export_presets.cfg').read();i=s.index('[preset.1.options]')
+          t=s[i:].replace('gradle_build/use_gradle_build=false','gradle_build/use_gradle_build=true\ngradle_build/export_format=1')
+          open('export_presets.cfg','w').write(s[:i]+t)
+          P
+          V=$(grep -oP 'version/name="\K[^"]+' export_presets.cfg | head -1)
+          ~/godot/godot --headless --install-android-build-template --export-release Store "build/MeBlade-store-$V.aab" 2>&1 | tee export.log | tail -40
+          test -s "build/MeBlade-store-$V.aab"
+          curl -fsSL -o bt.jar https://github.com/google/bundletool/releases/download/1.18.1/bundletool-all-1.18.1.jar
+          java -jar bt.jar dump manifest --bundle "build/MeBlade-store-$V.aab" | grep -oE '(targetSdkVersion|minSdkVersion|versionCode|versionName|package)="[^"]*"' | sort -u
+          java -jar bt.jar dump config --bundle "build/MeBlade-store-$V.aab" | grep -i -A3 page || true
+          mkdir x && cd x && unzip -q -o "../build/MeBlade-store-$V.aab" 'base/lib/*'; for f in $(find . -name '*.so'); do echo "$f $(readelf -lW $f | awk '/LOAD/{print $NF}' | sort -u | tr '\n' ' ')"; done
+          ls -la ../build
+      - uses: actions/upload-artifact@v4
+        with: { name: MeBlade-store-aab, path: build/*.aab }
