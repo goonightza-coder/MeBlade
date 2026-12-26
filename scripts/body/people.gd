@@ -348,6 +348,7 @@ static func make(who: String, cls: String, tier := "l", coat := "r", me := {}, g
 				bind = bind.map(func(b): return b * c * Transform3D(Basis.from_scale(Vector3.ONE * 1.08), Vector3.ZERO) * c.inverse())
 			_wear(r, x, bind)
 			x.custom_aabb = AABB(Vector3(-2.2, -0.6, -2.2), Vector3(4.4, 4.4, 4.4))
+			if k == "back": x.set_meta("bind", bind)
 			more.append(x)
 			mats.append(m)
 	r.set_meta("parts", [b, h, e] + arms + more)

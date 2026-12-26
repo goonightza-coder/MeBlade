@@ -523,7 +523,7 @@ func gods() -> void:
 		three(Vector3(0, 0, -3), 12)
 		g.me.put(Vector3(0.6, 0, 1.0), 0.0); g.eye.behind(g.me)
 		seen = {}
-		g.battle.me.god_m = 100.0; g.battle.me.busy = 0.0
+		g.battle.me.wait.clear(); g.battle.me.busy = 0.0
 		await frames(3)
 		var was: int = g.show_.hero.rig.get_meta("parts").size()
 		await tap("god")
@@ -533,9 +533,39 @@ func gods() -> void:
 		for i in Sk.RELIC[n][2].size():
 			g.battle.me.busy = 0.0
 			await tap("s%d" % i); await frames(16); await snap("g_%s_%d" % [n, i]); await frames(14)
-		g.battle.me.god_t = 0.1
 		await frames(8)
-		if g.show_.hero.rig.get_meta("parts").size() != was: check("turns back " + n, false)
+		await tap("god")
+		await frames(8)
+		if g.battle.me.god_t > 0.0 or g.show_.hero.rig.get_meta("parts").size() != was: check("turns back " + n, false)
+	# whenever one likes, for as long as one likes
+	g.battle.clear()
+	g.become("leon", "great")
+	pf.wear(pf.add(Pf.holy("gungnir", 12)))
+	g.changed()
+	var me = g.battle.me
+	me.wait.clear(); me.busy = 0.0; me.hp = me.hp_max * 0.3
+	await frames(3)
+	await tap("god")
+	check("the first change heals", me.god_t > 0.0 and me.hp > me.hp_max * 0.6)
+	await frames(30)
+	me.hp = me.hp_max * 0.3
+	await tap("god"); await frames(30); await tap("god")
+	check("to and fro does not heal again", me.god_t > 0.0 and me.hp < me.hp_max * 0.45)
+	await frames(30 * 45)
+	check("it does not run out", me.god_t > 0.0 and me.hand()[0] == Sk.RELIC.gungnir[2][0])
+	await go("metro")
+	check("and stays on the way to another place", me.god_t > 0.0)
+	g.story.t = 999.0
+	pf.crew[pf.cur].fly = "weapon"
+	await tap("fly"); await frames(30)
+	check("a god flies on his own wings", g.me.riding and g.show_.mount.is_empty() and g.show_.wings.size() == 1)
+	await tap("god"); await frames(25)
+	check("back again in the air", g.me.riding and me.god_t == 0.0 and g.show_.mount.size() == 1)
+	await tap("god"); await frames(25)
+	check("and once more", g.me.riding and me.god_t > 0.0)
+	await snap("god_air")
+	g.me.dismount()
+	await frames(40)
 	g.battle.clear()
 
 ## The big key of every class, the finishing move, strokes in the middle of the screen, the other hand.

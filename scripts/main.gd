@@ -270,7 +270,7 @@ func press(key: String) -> void:
 		"super":
 			if not battle.finisher(): hud.say("เกจไม้ตายยังไม่เต็ม" if battle.me.super_m < 100.0 else "ยังใช้ไม่ได้")
 		"god":
-			if not battle.ascend() and battle.me.god_t <= 0.0: hud.say("เกจร่างเทพยังไม่เต็ม ตีศัตรูเพื่อเติม" if battle.me.god_m < 100.0 else "ยังใช้ไม่ได้")
+			battle.ascend()
 		"skip": lesson.finish(false)
 		"who": hud.open("who")
 		"menu": hud.open("gear")

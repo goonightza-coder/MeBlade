@@ -77,7 +77,7 @@ func _ready() -> void:
 		var f: float = g.me.yaw
 		g.me.put(g.me.position + Battle.fwd(f) * 4.0, f); g.eye.behind(g.me); g.eye.yaw = f + 0.25
 		crowd(["brute", "witch", "frost", "stalker"], g.me.position + Battle.fwd(f) * 5.0, f)
-		b.me.god_m = 100.0; await frames(3); b.ascend(); await frames(70)
+		await frames(3); b.ascend(); await frames(70)
 		g.hud.ban = {}
 		b.me.busy = 0.0; b.skill("g_storm"); await frames(14)
 		await snap("2_god")

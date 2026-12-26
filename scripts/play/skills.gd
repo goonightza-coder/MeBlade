@@ -119,7 +119,7 @@ const HOLD := {"tank": ["ยกโล่", "กดค้างกันดาเ
 const SUPER := {"tank": "ดาบพิพากษา", "swift": "ร้อยเงา", "mage": "ดาราถล่ม", "great": "ผ่าสวรรค์"}
 const SUPER_T := {"tank": 0.30, "swift": 0.72, "mage": 0.55, "great": 0.22} # when it lands
 const SUPER_DMG := 11.0
-const GOD_T := 20.0 # seconds in the shape of a god
+const GOD_REST := 20.0 # seconds until changing shape heals and strikes again; the change itself is free at any time
 const GOD := {"zeus": ["เทพกรีก", Color(1.0, 0.84, 0.44)], "ra": ["เทพอียิปต์", Color(1.0, 0.58, 0.22)], "odin": ["เทพนอร์ส", Color(0.50, 0.88, 1.0)], "necro": ["เนโครแมนเซอร์", Color(0.45, 1.0, 0.60)]}
 ## things of the highest grade: whose, what they turn into, the skills they lend, what that is called
 const RELIC := {

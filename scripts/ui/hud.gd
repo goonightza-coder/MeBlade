@@ -190,7 +190,7 @@ func _me(s: Rect2, h, col: Color) -> void:
 	var pc := at + Vector2(42, 44)
 	keys.who = Vector3(pc.x, pc.y, 42)
 	face_i(pf.cur, pc, 40, col if h.god_t <= 0.0 else Sk.GOD[h.god.of][1])
-	if h.god_t > 0.0: hexl(pc, 48, Sk.GOD[h.god.of][1], 4.0, h.god_t / Sk.GOD_T)
+	if h.god_t > 0.0: hexl(pc, 48, Sk.GOD[h.god.of][1], 4.0)
 	if pf.points() > 0:
 		draw_circle(pc + Vector2(-30, -32), 11, Color(1.0, 0.30, 0.25), true, -1, true)
 		txt(pc + Vector2(-30, -26), "+", 20, PALE, 1, fb, 0)
@@ -384,7 +384,7 @@ func _mates(s: Rect2) -> void:
 		if not up:
 			hexa(c, 34, Color(0.2, 0.0, 0.0), 0.2)
 			txt(c + Vector2(0, 9), str(ceili(h.down)), 26, Color(1.0, 0.6, 0.55), 1, ft)
-		if h.god_t > 0.0: hexl(c, 40, Sk.GOD[h.god.of][1], 3.0, h.god_t / Sk.GOD_T)
+		if h.god_t > 0.0: hexl(c, 40, Sk.GOD[h.god.of][1], 3.0)
 		var pk: float = h.hp / h.hp_max
 		bar(Rect2(c + Vector2(-34, 34), Vector2(68, 7)), pk, pk, Color(0.30, 0.86, 0.62) if pk > 0.3 else Color(0.95, 0.25, 0.25))
 		i += 1
@@ -508,18 +508,16 @@ func _keys(h, col: Color) -> void:
 		hexl(c, p.z * 1.08, gc.lerp(PALE, 0.4 if full else 0.0), 4.0, h.super_m / 100.0)
 		ic({"tank": "judge", "swift": "step", "mage": "meteor", "great": "split"}[h.cls], c, p.z * 0.66, Color(PALE, 1.0 if full else 0.45))
 		txt(c + Vector2(0, p.z * 1.08 + 15), "ไม้ตาย" if full else "%d%%" % int(h.super_m), 16, Color(gc.lerp(PALE, 0.4), 0.95), 1, fb, 4)
-		if not h.god.is_empty():
-			p = _round("god")
-			c = Vector2(p.x, p.y)
-			var dc: Color = Sk.GOD[h.god.of][1]
-			var on: bool = h.god_t > 0.0
-			var go: bool = h.god_m >= 100.0
-			if go: hexa(c, p.z * (1.26 + 0.08 * sin(last * 6.0)), dc, 1.8)
-			hexa(c, p.z * 1.08, dc, 1.8 if go or on else 0.3)
-			hexl(c, p.z * 1.08, Color(dc, 0.25), 2.0)
-			hexl(c, p.z * 1.08, dc.lerp(PALE, 0.4), 4.0, h.god_t / Sk.GOD_T if on else h.god_m / 100.0)
-			ic("god", c, p.z * 0.68, Color(PALE, 1.0 if go or on else 0.45))
-			txt(c + Vector2(0, p.z * 1.08 + 15), "%d วิ" % ceili(h.god_t) if on else ("กลายร่าง" if go else "%d%%" % int(h.god_m)), 16, Color(dc.lerp(PALE, 0.4), 0.95), 1, fb, 4)
+	if not h.god.is_empty(): # there at any time, in the air too
+		p = _round("god")
+		c = Vector2(p.x, p.y)
+		var dc: Color = Sk.GOD[h.god.of][1]
+		var on: bool = h.god_t > 0.0
+		if on: hexa(c, p.z * (1.26 + 0.05 * sin(last * 4.0)), dc, 1.6)
+		hexa(c, p.z * 1.08, dc, 1.9 if on else 0.9)
+		hexl(c, p.z * 1.08, dc.lerp(PALE, 0.4), 4.0)
+		ic("god", c, p.z * 0.68, PALE)
+		txt(c + Vector2(0, p.z * 1.08 + 15), "คืนร่าง" if on else "กลายร่าง", 16, Color(dc.lerp(PALE, 0.4), 0.95), 1, fb, 4)
 	if ride: # skills need the ground; up and down take their place
 		for q in [["s1", "up", "ขึ้น"], ["s0", "down", "ลง"]]:
 			p = _round(q[0])
