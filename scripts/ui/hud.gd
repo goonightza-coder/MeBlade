@@ -1,7 +1,7 @@
-extends "res://scripts/ui/pages.gd"
+extends "res://scripts/ui/folk.gd"
 ## The screen while one plays: life, goal, stick and keys, foes, the lord, numbers of damage and the count of blows.
 ## where the keys lie, seen from the middle of the attack key, and how big they are (layout A)
-const LAY := {"attack": [0, 0, 76], "dodge": [-158, -28, 52], "fly": [-57, -149, 52], "s0": [-291, 23, 44], "s1": [-271, -96, 44], "s2": [-208, -194, 44], "s3": [-120, -257, 44]}
+const LAY := {"attack": [0, 0, 76], "dodge": [-158, -28, 52], "hold": [-57, -149, 52], "fly": [42, -258, 38], "super": [-26, -352, 46], "god": [-214, -314, 44], "s0": [-291, 23, 44], "s1": [-271, -96, 44], "s2": [-208, -194, 44], "s3": [-120, -257, 44]}
 const SKILL_C := {"fire": Color(1.0, 0.50, 0.20), "bolt": Color(0.50, 0.62, 1.0), "ice": Color(0.50, 0.90, 1.0), "meteor": Color(1.0, 0.38, 0.18), "heal": Color(0.50, 1.0, 0.60), "rage": Color(1.0, 0.30, 0.25), "vanish": Color(0.62, 0.42, 1.0)}
 const RANK := [[100, "SSS", Color(1.0, 0.30, 0.26)], [70, "SS", Color(1.0, 0.42, 0.75)], [45, "S", Color(1.0, 0.72, 0.28)], [28, "A", Color(0.85, 0.52, 1.0)], [14, "B", Color(0.45, 0.72, 1.0)], [5, "C", Color(0.62, 0.95, 0.80)], [0, "", Color(0.85, 0.88, 1.0)]]
 var last := 0.0
@@ -19,6 +19,7 @@ var beat := 0.0
 var _combo := 0
 
 func _ready() -> void:
+	add_child(booth)
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	for c in ProjectSettings.get_global_class_list():
@@ -32,8 +33,8 @@ func _ready() -> void:
 func say(s: String) -> void:
 	msg = s
 	msg_t = 2.0
-func number(at: Vector3, d: float, crit: bool) -> void:
-	nums.append({"at": at, "s": str(maxi(1, roundi(d))), "crit": crit, "t": 0.0, "dx": randf_range(-34, 34), "dy": randf_range(-10, 14)})
+func number(at: Vector3, d: float, crit: bool, small := false) -> void:
+	nums.append({"at": at, "s": str(maxi(1, roundi(d))), "crit": crit and not small, "small": small, "t": 0.0, "dx": randf_range(-34, 34), "dy": randf_range(-10, 14)})
 	if nums.size() > 26:
 		nums.pop_front()
 func pop(s: String, c: Color) -> void:
@@ -86,6 +87,7 @@ func tick(dt: float) -> void:
 		shown.wait -= dt
 		if shown.wait <= 0.0:
 			open("result")
+	if name_box: name_box.visible = page == "make"
 	var s := safe()
 	if map.has_method("show_at"):
 		var big := page in ["map", "warp"]
@@ -98,6 +100,7 @@ func tick(dt: float) -> void:
 			map.size = Vector2(150, 150)
 			map.position = Vector2(s.end.x - 152, s.position.y + 2)
 		map.show_at(main.me.position, main.me.yaw, main.eye.yaw)
+	booth.tick(dt)
 	queue_redraw()
 
 ## The part of the screen without a notch or a rounded corner.
@@ -113,22 +116,23 @@ func safe() -> Rect2:
 
 func stick_home() -> Vector2:
 	var s := safe()
-	return Vector2(s.position.x + 140, s.end.y - 140)
+	return Vector2(s.position.x + 140 if not main.prof.set_.left else s.end.x - 140, s.end.y - 140)
 
 func key_at(p: Vector2) -> String:
 	var best := ""
+	var top := "" # what is drawn last lies on top
 	var bd := 1e9
 	for k in keys:
 		var q = keys[k]
 		if q is Rect2:
 			if q.grow(4).has_point(p):
-				return k
+				top = k
 		else:
 			var d := p.distance_to(Vector2(q.x, q.y))
 			if d < q.z * 1.22 and d - q.z < bd:
 				bd = d - q.z
 				best = k
-	return best
+	return top if top != "" else best
 
 func _draw() -> void:
 	if main == null or main.place.world == null:
@@ -162,8 +166,10 @@ func _play() -> void:
 	_numbers()
 	_count(s)
 	_got(s)
+	_mates(s)
 	_stick()
 	_keys(h, col)
+	_lesson(s)
 	_words()
 	if main.me.riding:
 		var w = main.place.world
@@ -182,11 +188,15 @@ func _me(s: Rect2, h, col: Color) -> void:
 	draw_polygon(PackedVector2Array([at + Vector2(-60, -30), at + Vector2(330, -30), at + Vector2(500, -30), at + Vector2(440, 100), at + Vector2(300, 100), at + Vector2(-60, 100)]), PackedColorArray([g, g, g0, g0, g, g]))
 	var pc := at + Vector2(42, 44)
 	keys.who = Vector3(pc.x, pc.y, 42)
-	face(pf.who, pc, 40, col)
+	face_i(pf.cur, pc, 40, col if h.god_t <= 0.0 else Sk.GOD[h.god.of][1])
+	if h.god_t > 0.0: hexl(pc, 48, Sk.GOD[h.god.of][1], 4.0, h.god_t / Sk.GOD_T)
+	if pf.points() > 0:
+		draw_circle(pc + Vector2(-30, -32), 11, Color(1.0, 0.30, 0.25), true, -1, true)
+		txt(pc + Vector2(-30, -26), "+", 20, PALE, 1, fb, 0)
 	hexa(pc + Vector2(28, 34), 18, Color(1.0, 0.8, 0.35), 1.4)
 	hexl(pc + Vector2(28, 34), 18, Color(1.0, 0.8, 0.35), 1.5)
 	txt(pc + Vector2(28, 41), str(pf.lv), 19, PALE, 1, ft, 3)
-	txt(at + Vector2(98, 26), People.NAMES[pf.who], 24, PALE, 0, ft)
+	txt(at + Vector2(98, 26), pf.crew[pf.cur].name, 24, PALE, 0, ft)
 	txt(at + Vector2(400, 26), h.k.name, 17, Color(PALE, 0.75), 2)
 	var pk: float = h.hp / h.hp_max
 	lag = pk if lag < pk else move_toward(lag, pk, 0.008)
@@ -219,7 +229,7 @@ func _me(s: Rect2, h, col: Color) -> void:
 	for b in h.buff:
 		if h.buff[b] > 0.0:
 			var q := at + Vector2(24 + 46 * i, 158)
-			var n: String = {"hide": "vanish"}.get(b, b)
+			var n: String = {"hide": "vanish", "stone": "rock", "might": "banner", "fury": "blood", "wings": "p_dash", "scarab": "heal"}.get(b, b)
 			hexa(q, 20, SKILL_C.get(n, LIGHT), 1.2)
 			ic(n, q, 14, PALE)
 			txt(q + Vector2(0, 38), str(ceili(h.buff[b])), 15, PALE, 1, ft, 4)
@@ -313,7 +323,8 @@ func _numbers() -> void:
 		var p := cam.unproject_position(q.at) + Vector2(q.dx * (0.4 + up), q.dy - 58.0 * up)
 		var pop_ := 1.0 + 0.9 * maxf(0.0, 1.0 - q.t * 9.0)
 		var a := clampf((1.0 - u) * 3.0, 0.0, 1.0)
-		var z := int((40 if q.crit else 27) * pop_)
+		var z := int((40 if q.crit else (27 if not q.small else 18)) * pop_)
+		if q.small: a *= 0.7
 		var c: Color = Color(1.0, 0.80, 0.25) if q.crit else PALE
 		if q.crit:
 			txt(p + Vector2(2, -z * 0.9), "คริ", int(z * 0.42), Color(1.0, 0.45, 0.30, a), 1, ft, 6)
@@ -330,7 +341,7 @@ func _count(s: Rect2) -> void:
 			rk = q
 			break
 	var c: Color = rk[2]
-	var o := Vector2(s.end.x - 250, s.position.y + 224)
+	var o := Vector2(s.end.x - 336 if not main.prof.set_.left else s.end.x - 250, s.position.y + 196)
 	var a := clampf(b.combo_t * 2.0, 0.0, 1.0)
 	var z := int(64 * (1.0 + 0.35 * beat))
 	txt(o, str(b.combo), z, Color(c.lerp(PALE, 0.35 + 0.5 * beat), a), 2, ft, 12)
@@ -343,6 +354,8 @@ func _count(s: Rect2) -> void:
 
 func _got(s: Rect2) -> void:
 	var y := s.position.y + 214.0
+	if main.battle.heroes.size() > 1 and not main.prof.set_.left: s.position.x += 92 # room for the faces of the others
+	if main.prof.set_.left: s.position.x += 330
 	for q in feed_:
 		var a := clampf(minf(q.t * 6.0, (3.6 - q.t) * 2.0), 0.0, 1.0)
 		txt(Vector2(s.position.x + 8 - 30 * (1.0 - minf(q.t * 6.0, 1.0)), y), q.s, 19, Color(q.c, a), 0, fb, 6)
@@ -358,6 +371,43 @@ func _got(s: Rect2) -> void:
 		txt(Vector2(s.position.x + 72, y + 42), "ได้ของใหม่ " + Pf.GNAME[t.g], 16, Color(PALE, 0.75 * a), 0, fb, 5)
 		y += 62
 
+## The faces of those who come along; a touch takes one over.
+func _mates(s: Rect2) -> void:
+	var i := 0
+	for h in main.battle.heroes:
+		if h == main.battle.me: continue
+		var c := Vector2(s.position.x + 40 if not main.prof.set_.left else s.end.x - 40, s.position.y + 236 + i * 86)
+		keys["mate_%d" % h.id] = Vector3(c.x, c.y, 36)
+		var up: bool = h.alive()
+		face_i(h.who, c, 32, h.k.col if up else Color(0.4, 0.4, 0.45))
+		if not up:
+			hexa(c, 34, Color(0.2, 0.0, 0.0), 0.2)
+			txt(c + Vector2(0, 9), str(ceili(h.down)), 26, Color(1.0, 0.6, 0.55), 1, ft)
+		if h.god_t > 0.0: hexl(c, 40, Sk.GOD[h.god.of][1], 3.0, h.god_t / Sk.GOD_T)
+		var pk: float = h.hp / h.hp_max
+		bar(Rect2(c + Vector2(-34, 34), Vector2(68, 7)), pk, pk, Color(0.30, 0.86, 0.62) if pk > 0.3 else Color(0.95, 0.25, 0.25))
+		i += 1
+
+func _lesson(s: Rect2) -> void:
+	if not main.lesson.on(): return
+	var q: Array = main.lesson.text()
+	var m := Vector2(size.x * 0.5, s.position.y + 150)
+	var w := 300.0
+	draw_rect(Rect2(m - Vector2(w, 44), Vector2(w * 2, 100)), Color(INK, 0.86))
+	draw_rect(Rect2(m - Vector2(w, 44), Vector2(w * 2, 100)), Color(1.0, 0.82, 0.40, 0.8), false, 2.0)
+	txt(m + Vector2(0, 0 if q[1] != "" else 14), q[0], 30, Color(1.0, 0.90, 0.62), 1, ft)
+	txt(m + Vector2(0, 36), q[1], 19, Color(PALE, 0.85), 1)
+	box("skip", Rect2(m + Vector2(w - 92, 62), Vector2(92, 38)), "ข้าม", false, 18)
+	var z := 1.0 + 0.12 * sin(last * 6.0)
+	if q[2] == "stick": draw_arc(stick_home(), 112 * z, 0, TAU, 48, Color(1.0, 0.82, 0.40), 4.0, true)
+	elif q[2] == "look":
+		var x := size.x * 0.5 + 160.0 * sin(last * 1.6)
+		draw_circle(Vector2(x, size.y * 0.55), 22, Color(1.0, 0.82, 0.40, 0.8), true, -1, true)
+		draw_line(Vector2(size.x * 0.5 - 170, size.y * 0.55), Vector2(size.x * 0.5 + 170, size.y * 0.55), Color(1.0, 0.82, 0.40, 0.4), 4.0, true)
+	elif keys.has(q[2]):
+		var k: Vector3 = keys[q[2]]
+		draw_arc(Vector2(k.x, k.y), k.z * 1.45 * z, 0, TAU, 48, Color(1.0, 0.82, 0.40), 5.0, true)
+
 func _words() -> void:
 	var y := size.y * 0.30
 	for q in pops:
@@ -365,7 +415,7 @@ func _words() -> void:
 		var z := int(38 * (1.0 + 0.5 * maxf(0.0, 1.0 - q.t * 6.0)))
 		txt(Vector2(size.x * 0.5, y), q.s, z, Color(q.c.lerp(PALE, 0.25), a), 1, ft, 10)
 		y += 46
-	if ban.is_empty():
+	if ban.is_empty() or main.lesson.on():
 		return
 	var a := clampf(minf(ban.t * 3.0, (3.4 - ban.t) * 2.0), 0.0, 1.0)
 	var m := Vector2(size.x * 0.5 + 40.0, size.y * 0.235)
@@ -392,10 +442,15 @@ func _stick() -> void:
 	hexl(k, 44, Color(PALE, a), 2.5)
 	draw_circle(k, 5, Color(PALE, a), true, -1, true)
 
+static func god_col(id: String) -> Color:
+	for n in Sk.RELIC:
+		if id in Sk.RELIC[n][2]: return Sk.GOD[Sk.RELIC[n][0]][1]
+	return LIGHT
+
 func _round(k: String) -> Vector3:
 	var s := safe()
 	var q: Array = LAY[k]
-	keys[k] = Vector3(s.end.x - 96 + q[0], s.end.y - 96 + q[1], q[2])
+	keys[k] = Vector3(s.end.x - 96 + q[0] if not main.prof.set_.left else s.position.x + 96 - q[0], s.end.y - 96 + q[1], q[2])
 	return keys[k]
 
 func _keys(h, col: Color) -> void:
@@ -408,7 +463,7 @@ func _keys(h, col: Color) -> void:
 	hexl(c, p.z * 0.96, Color(col.lerp(PALE, 0.3), 0.55), 1.5)
 	hexl(c, p.z * 1.26, Color(col, 0.40), 1.5)
 	ic("orb" if h.cls == "mage" else "sword", c, p.z * 0.66, PALE)
-	if not main.near.is_empty(): # what can be done here
+	if not main.near.is_empty() and (h.calm > 2.0 or main.near.kind != "spot"): # what can be done here
 		var q := Rect2(size.x * 0.5 - 130, size.y * 0.60, 260, 58)
 		box("use", q, main.near.word, true, 25)
 	p = _round("dodge")
@@ -416,11 +471,12 @@ func _keys(h, col: Color) -> void:
 	var can: bool = h.dash_n > 0
 	hexa(c, p.z * 1.08, Color(0.75, 0.80, 1.0), 0.6 if can else 0.1)
 	hexl(c, p.z * 1.08, Color(PALE, 0.35), 2.0)
-	hexl(c, p.z * 1.08, PALE, 3.0, 1.0 if h.dash_n >= h.k.dashes else 1.0 - h.dash_cd / h.k.dash_cd)
+	hexl(c, p.z * 1.08, PALE, 3.0, 1.0 if h.dash_n >= h.dashes else 1.0 - h.dash_cd / h.k.dash_cd)
 	ic("dodge", c, p.z * 0.62, Color(PALE, 1.0 if can else 0.45))
-	if h.k.dashes > 1:
-		for d in h.k.dashes:
-			draw_colored_polygon(hx(c + Vector2((d - (h.k.dashes - 1) * 0.5) * 18, p.z * 1.08 + 12), 6), Color(PALE, 1.0 if d < h.dash_n else 0.25))
+	var most: int = maxi(h.dashes, h.dash_n)
+	if most > 1:
+		for d in most:
+			draw_colored_polygon(hx(c + Vector2((d - (most - 1) * 0.5) * 18, p.z * 1.08 + 12), 6), Color(PALE, 1.0 if d < h.dash_n else 0.25))
 	p = _round("fly")
 	c = Vector2(p.x, p.y)
 	var sky := Color(0.45, 0.80, 1.0)
@@ -428,6 +484,38 @@ func _keys(h, col: Color) -> void:
 	hexl(c, p.z * 1.08, sky.lerp(PALE, 0.5), 3.0)
 	ic("land" if ride else "fly", c, p.z * 0.68, PALE)
 	txt(c + Vector2(0, p.z * 1.08 + 15), ("กำลังลง" if main.me.landing else "ลงพื้น") if ride else "ขี่ดาบ", 17, Color(PALE, 0.85), 1, fb, 4)
+	if not ride:
+		p = _round("hold")
+		c = Vector2(p.x, p.y)
+		var meter: bool = h.cls in ["tank", "swift"]
+		var fit: bool = h.hold_cd <= 0.0 and (not meter or h.guard >= 15.0)
+		hexa(c, p.z * 1.08, col, (2.0 if h.hold else 1.0) if fit else 0.15)
+		hexl(c, p.z * 1.08, Color(PALE, 0.3), 2.0)
+		hexl(c, p.z * 1.08, (col.lerp(PALE, 0.5) if h.guard > 30.0 or not meter else Color(1.0, 0.45, 0.35)), 4.0, h.guard / 100.0 if meter else (main.battle.charge_of(h) if h.hold else 1.0))
+		ic({"tank": "aegis", "swift": "riposte", "mage": "nova", "great": "cleave"}[h.cls], c, p.z * 0.66, Color(PALE, 1.0 if fit else 0.4))
+		txt(c + Vector2(0, p.z * 1.08 + 15), Sk.HOLD[h.cls][0], 17, Color(PALE, 0.85), 1, fb, 4)
+		p = _round("super")
+		c = Vector2(p.x, p.y)
+		var full: bool = h.super_m >= 100.0
+		var gc := Color(1.0, 0.76, 0.28)
+		if full: hexa(c, p.z * (1.24 + 0.06 * sin(last * 7.0)), gc, 1.6)
+		hexa(c, p.z * 1.08, gc, 1.6 if full else 0.3)
+		hexl(c, p.z * 1.08, Color(gc, 0.25), 2.0)
+		hexl(c, p.z * 1.08, gc.lerp(PALE, 0.4 if full else 0.0), 4.0, h.super_m / 100.0)
+		ic({"tank": "judge", "swift": "step", "mage": "meteor", "great": "split"}[h.cls], c, p.z * 0.66, Color(PALE, 1.0 if full else 0.45))
+		txt(c + Vector2(0, p.z * 1.08 + 15), "ไม้ตาย" if full else "%d%%" % int(h.super_m), 16, Color(gc.lerp(PALE, 0.4), 0.95), 1, fb, 4)
+		if not h.god.is_empty():
+			p = _round("god")
+			c = Vector2(p.x, p.y)
+			var dc: Color = Sk.GOD[h.god.of][1]
+			var on: bool = h.god_t > 0.0
+			var go: bool = h.god_m >= 100.0
+			if go: hexa(c, p.z * (1.26 + 0.08 * sin(last * 6.0)), dc, 1.8)
+			hexa(c, p.z * 1.08, dc, 1.8 if go or on else 0.3)
+			hexl(c, p.z * 1.08, Color(dc, 0.25), 2.0)
+			hexl(c, p.z * 1.08, dc.lerp(PALE, 0.4), 4.0, h.god_t / Sk.GOD_T if on else h.god_m / 100.0)
+			ic("god", c, p.z * 0.68, Color(PALE, 1.0 if go or on else 0.45))
+			txt(c + Vector2(0, p.z * 1.08 + 15), "%d วิ" % ceili(h.god_t) if on else ("กลายร่าง" if go else "%d%%" % int(h.god_m)), 16, Color(dc.lerp(PALE, 0.4), 0.95), 1, fb, 4)
 	if ride: # skills need the ground; up and down take their place
 		for q in [["s1", "up", "ขึ้น"], ["s0", "down", "ลง"]]:
 			p = _round(q[0])
@@ -439,13 +527,14 @@ func _keys(h, col: Color) -> void:
 			ic(q[1], c, p.z * 0.72, PALE)
 			txt(c + Vector2(0, p.z * 1.10 + 15), q[2], 17, Color(PALE, 0.85), 1, fb, 4)
 		return
-	for i in 4:
-		var id: String = h.k.pick[i]
+	var hand: Array = h.hand()
+	for i in hand.size():
+		var id: String = hand[i]
 		p = _round("s%d" % i)
 		c = Vector2(p.x, p.y)
-		var left: float = h.cd[id]
+		var left: float = h.cd.get(id, 0.0)
 		var ok := left <= 0.0
-		var sc: Color = SKILL_C.get(id, col)
+		var sc: Color = SKILL_C.get(id, col if not id.begins_with("g_") else god_col(id))
 		hexa(c, p.z * 1.10, sc, 1.0 if ok else 0.15)
 		ic(id, c, p.z * 0.78, Color(sc.lerp(PALE, 0.72), 1.0 if ok else 0.22))
 		hexl(c, p.z * 1.10, Color(sc.lerp(PALE, 0.35), 0.95 if ok else 0.25), 2.5)

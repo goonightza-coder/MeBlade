@@ -4,34 +4,50 @@ const S = preload("res://scripts/play/skills.gd")
 const GRADE := ["c", "r", "l", "n", "g"]
 const GNAME := ["ธรรมดา", "หายาก", "ตำนาน", "อภินิหาร", "เทพ"]
 const GCOL := [Color(0.72, 0.76, 0.84), Color(0.42, 0.68, 1.0), Color(1.0, 0.74, 0.30), Color(0.82, 0.45, 1.0), Color(1.0, 0.36, 0.30)]
-const SLOT := ["weapon", "armor", "ring", "neck"]
-const SNAME := {"weapon": "อาวุธ", "armor": "ชุด", "ring": "แหวน", "neck": "สร้อย"}
+const SLOT := ["weapon", "shield", "armor", "ear", "neck", "ring", "brace"]
+const SNAME := {"weapon": "อาวุธ", "shield": "โล่", "armor": "ชุด", "ring": "แหวน", "neck": "สร้อย", "ear": "ต่างหู", "brace": "กำไล"}
 const MAX_LV := 60
 const MAX_UP := 15
 ## the first and the second thing a slot gives, in hundredths, by grade; each grows with the level of the piece and with every +
-const GIVE := {"weapon": ["atk", [10, 20, 34, 52, 74], "", []], "armor": ["hp", [10, 20, 34, 52, 74], "def", [3, 5, 8, 11, 15]], "ring": ["crit", [3, 5, 8, 11, 15], "atk", [4, 7, 11, 16, 22]], "neck": ["cd", [2, 4, 6, 9, 12], "hp", [5, 9, 14, 20, 28]]}
-const WORD := {"atk": "พลังโจมตี", "hp": "เลือด", "def": "ป้องกัน", "crit": "คริติคอล", "cd": "ลดคูลดาวน์"}
+const GIVE := {"weapon": ["atk", [10, 20, 34, 52, 74], "", []], "armor": ["hp", [10, 20, 34, 52, 74], "def", [3, 5, 8, 11, 15]], "ring": ["crit", [3, 5, 8, 11, 15], "atk", [4, 7, 11, 16, 22]], "neck": ["cd", [2, 4, 6, 9, 12], "hp", [5, 9, 14, 20, 28]],
+	"shield": ["hp", [5, 9, 14, 20, 28], "def", [3, 5, 7, 10, 13]], "ear": ["pow", [4, 7, 11, 16, 22], "crit", [1, 2, 3, 4, 6]], "brace": ["atk", [4, 7, 11, 16, 22], "walk", [1, 2, 3, 4, 6]]}
+const WORD := {"atk": "พลังโจมตี", "hp": "เลือด", "def": "ป้องกัน", "crit": "คริติคอล", "cd": "ลดคูลดาวน์", "pow": "พลังสกิล", "walk": "ความเร็วเดิน", "regen": "ฟื้นเลือด", "gold": "ทองที่ได้", "dash": "หลบเพิ่ม"}
 const NAMES := {
 	"tank": ["ดาบทหารยาม", "ดาบอรุณ", "ดาบปีกตะวัน", "ดาบมังกรหยก", "ค้อนอสนีบาต"], "swift": ["มีดสอดแนม", "เขี้ยวราตรี", "มีดจันทรา", "มีดจิ้งจอกเพลิง", "ดาบเคียวสุริยคราส"],
 	"mage": ["ไม้เท้ากิ่งโอ๊ก", "ไม้เท้ากรงทอง", "ไม้เท้าวงโคจร", "ไม้เท้าราตรีดารา", "เคียวเก็บวิญญาณ"], "great": ["ดาบเหล็กบิ่น", "ดาบอักขระ", "ดาบธารลาวา", "ดาบใหญ่อสนี", "ตรีศูลเจ้าสมุทร"],
-	"armor": ["โค้ตฮันเตอร์ฝึกหัด", "โค้ตฮันเตอร์", "โค้ตขอบทองคำ", "โค้ตแสงอภินิหาร", "โค้ตเพลิงเทพ"]}
+	"armor": ["โค้ตฮันเตอร์ฝึกหัด", "โค้ตฮันเตอร์", "โค้ตขอบทองคำ", "โค้ตแสงอภินิหาร", "โค้ตเพลิงเทพ"],
+	"shield": ["โล่ไม้ขอบเหล็ก", "โล่อรุณ", "โล่ปีกตะวัน", "โล่เกล็ดมังกร", "โล่ตะวันโอลิมปัส"], "ear": ["ต่างหูเหล็ก", "ต่างหูไพลิน", "ต่างหูทองคำ"], "brace": ["กำไลหนัง", "กำไลเงินคราม", "กำไลสุริยัน"]}
+## the things of the gods that are weapons: whose they are
+const HOLY := {"tank": ["tank_w_g", "spear_z"], "swift": ["swift_w_g"], "mage": ["mage_w_g"], "great": ["great_w_g", "gungnir"]}
+const AS_RELIC := {"tank_w_g": "hammer", "swift_w_g": "khopesh", "mage_w_g": "scythe", "great_w_g": "trident"}
 const RINGS := [["ring1", "ring2"], ["ring3", "ring4", "ring5", "ring6"], ["ring7", "ring8"], ["ring9", "ring10"], ["ring_raven", "ring_scarab"]]
+const EARS := [["ear3"], ["ear4"], ["ear5"], ["ear1", "ear2"], ["ear_soul"]]
+const BRACES := [["brace2"], ["brace3"], ["brace4"], ["brace1"], ["brace_hermes"]]
 const NECKS := [["neck1", "neck2"], ["neck3", "neck4", "neck5"], ["neck6"], ["neck7", "neck8"], ["neck_ra", "neck_skull"]]
 const INAME := {"ring1": "แหวนตราทหาร", "ring2": "แหวนเถาวัลย์เงิน", "ring3": "แหวนทับทิมเพลิง", "ring4": "แหวนไพลินเหมันต์", "ring5": "แหวนอสรพิษทอง", "ring6": "แหวนเสี้ยวจันทร์", "ring7": "แหวนปีกพิทักษ์", "ring8": "แหวนเจ้าเมฆา", "ring9": "แหวนมังกรหยก", "ring10": "แหวนแก่นอสนี", "ring_raven": "แหวนอีการาตรี", "ring_scarab": "แหวนด้วงทอง",
-	"neck1": "สร้อยเหรียญป้อม", "neck2": "สร้อยเขี้ยวหมาป่า", "neck3": "สร้อยหยดไพลิน", "neck4": "สร้อยสุริยัน", "neck5": "สร้อยจันทร์เสี้ยว", "neck6": "สร้อยดวงใจป่า", "neck7": "สร้อยหน้ากากจิ้งจอก", "neck8": "สร้อยสายดารา", "neck_ra": "สร้อยเนตรสุริยะ", "neck_skull": "สร้อยหัวกะโหลก"}
+	"neck1": "สร้อยเหรียญป้อม", "neck2": "สร้อยเขี้ยวหมาป่า", "neck3": "สร้อยหยดไพลิน", "neck4": "สร้อยสุริยัน", "neck5": "สร้อยจันทร์เสี้ยว", "neck6": "สร้อยดวงใจป่า", "neck7": "สร้อยหน้ากากจิ้งจอก", "neck8": "สร้อยสายดารา", "neck_ra": "สร้อยเนตรสุริยะ", "neck_skull": "สร้อยหัวกะโหลก",
+	"ear1": "ต่างหูหยก", "ear2": "ต่างหูสายฟ้า", "ear_soul": "ต่างหูตะเกียงวิญญาณ", "brace1": "กำไลดาราล้อม", "brace_hermes": "กำไลปีกวายุ", "spear_z": "หอกอัสนีบาต", "gungnir": "หอกราชันเหนือ"}
 const CHANCE := [100, 100, 100, 100, 95, 90, 80, 70, 60, 50, 42, 35, 28, 22, 16]
 const BAG := 120
 
-var who := "kael"
-var cls := "tank"
+## the five gifts one spends points on: name, what a point brings
+const ATTR := {"str": ["พลัง", "โจมตี +1.5%"], "vit": ["กาย", "เลือด +2.5% ป้องกัน +0.2%"], "agi": ["ว่องไว", "คริติคอล +0.4% เดิน +0.3%"], "int": ["ปัญญา", "พลังสกิล +2% คูลดาวน์ -0.2%"], "luk": ["โชค", "ทอง +1.5% คริติคอล +0.2%"]}
+const PTS := 3 # points of every level
+const CREW := 4
+## a version to try things out starts rich and has the page of the master
+static var trial: bool = not OS.has_feature("store")
+
+var crew: Array = [] # the people of the player, see person()
+var cur := 0 # who is played
+var team: Array = [] # who else comes along: numbers in crew
 var lv := 1
 var exp := 0
-var gold := 500000 # a trial version: money is not the point yet
-var stones := 300
-var potions := 10
+var gold := 500000 if trial else 3000
+var stones := 300 if trial else 20
+var potions := 10 if trial else 5
 var items: Array = [] # {id, slot, g, lv, up, cls, pic}
-var worn := {"armor": 0, "ring": 0, "neck": 0, "tank": 0, "swift": 0, "mage": 0, "great": 0} # slot or class -> id of the thing
 var skill := {} # id -> level
+var known: Array = [] # skills that may be carried
 var cleared := {} # dungeon -> how often
 var castle := 0 # floors that stand open
 var round_ := 0 # how often the last lord has fallen
@@ -39,21 +55,101 @@ var kills := 0
 var best_combo := 0
 var quests: Array = [] # {kind, what, need, have, done}
 var found := {}
-var set_ := {"quality": 1, "music": 0.7, "sound": 0.8, "look": 1.0, "shake": 1.0}
+var set_ := {"quality": 1, "music": 0.7, "sound": 0.8, "look": 1.0, "shake": 1.0, "left": false, "swipe": true, "mates": 3}
+var taught := {} # lessons that are over
+var cheat := {} # what the master has switched on
 var next := 1
+## of the one who is played
+var who: String:
+	get: return crew[cur].who
+	set(v): crew[cur].who = v
+var cls: String:
+	get: return crew[cur].cls
+	set(v): crew[cur].cls = v
+var worn: Dictionary: # slot or class -> id of the thing
+	get: return crew[cur].worn
 
 func _init() -> void:
+	known = []
+	for c in S.ORDER:
+		known.append_array(S.CLASS[c].pick)
+	crew = [person("kael", "tank", "เคล")]
 	for c in S.ORDER:
 		wear(add(thing("weapon", 0, 1, c)))
 	wear(add(thing("armor", 0, 1)))
+	wear(add(thing("shield", 0, 1)))
 	new_quests()
+
+# ---------------------------------------------------------------- people
+static func person(who_: String, cls_: String, name_: String) -> Dictionary:
+	return {"who": who_, "cls": cls_, "name": name_, "hc": -1, "iris": -1, "skin": -1, "tall": 0.0, "wide": 0.0, "m": {},
+		"st": {"str": 0, "vit": 0, "agi": 0, "int": 0, "luk": 0}, "worn": {}, "kits": {}, "pas": ["", "", ""]}
+func points(i := cur) -> int: # not yet spent
+	var n := PTS * (lv - 1)
+	for k in crew[i].st: n -= crew[i].st[k]
+	return n
+func spend(k: String, n := 1, i := cur) -> bool:
+	n = mini(n, points(i))
+	if n <= 0: return false
+	crew[i].st[k] += n
+	return true
+## Shares the points out as it suits the class.
+func spend_all(i := cur) -> void:
+	var way: Array = {"tank": ["vit", "str", "vit"], "swift": ["agi", "str", "str"], "mage": ["int", "vit", "int"], "great": ["str", "vit", "str"]}[crew[i].cls]
+	var j := 0
+	while spend(way[j % 3], 1, i):
+		j += 1
+func kit(i := cur) -> Array:
+	var p: Dictionary = crew[i]
+	if not p.kits.has(p.cls):
+		p.kits[p.cls] = S.CLASS[p.cls].pick.duplicate()
+	return p.kits[p.cls]
+func put_skill(id: String, slot: int, i := cur) -> void: # two of the same change places
+	var k: Array = crew[i].pas if S.SKILL[id].what == "pas" else kit(i)
+	var was: int = k.find(id)
+	if was >= 0: k[was] = k[slot]
+	k[slot] = id
+func add_person(p: Dictionary) -> int:
+	if crew.size() >= CREW: return -1
+	crew.append(p)
+	team.append(crew.size() - 1)
+	arm_best(crew.size() - 1)
+	return crew.size() - 1
+func dismiss(i: int) -> void:
+	if crew.size() < 2: return
+	crew.remove_at(i)
+	team = team.filter(func(j): return j != i).map(func(j): return j - 1 if j > i else j)
+	if cur == i: cur = 0
+	elif cur > i: cur -= 1
+	team.erase(cur)
+## The best things nobody else wears.
+func arm_best(i := cur) -> void:
+	var p: Dictionary = crew[i]
+	for s in SLOT:
+		if s == "shield" and p.cls != "tank": continue
+		var key: String = p.cls if s == "weapon" else s
+		var best := {}
+		for t in items:
+			if t.slot == s and (s != "weapon" or t.cls == p.cls) and (best.is_empty() or power(t) > power(best)):
+				var o := owner_of(t)
+				if o < 0 or o == i: best = t
+		if best.is_empty() and s in ["weapon", "armor", "shield"]:
+			best = add(thing(s, 0, 1, p.cls))
+		if not best.is_empty(): p.worn[key] = best.id
+func owner_of(t: Dictionary) -> int:
+	for i in crew.size():
+		if crew[i].worn.get(key_of(t), 0) == t.id: return i
+	return -1
 
 # ---------------------------------------------------------------- things
 func thing(slot: String, g: int, level: int, c := "", rng: RandomNumberGenerator = null) -> Dictionary:
 	var r := rng if rng else RandomNumberGenerator.new()
 	var o := {"id": 0, "slot": slot, "g": g, "lv": level, "up": 0, "cls": c if slot == "weapon" else "", "pic": ""}
 	match slot:
-		"weapon": o.pic = "%s_w_%s" % [c, GRADE[g]]
+		"weapon": o.pic = "%s_w_%s" % [c, GRADE[g]] if g < 4 else HOLY[c][r.randi() % HOLY[c].size()]
+		"shield": o.pic = "tank_s_%s" % GRADE[g]
+		"ear": o.pic = EARS[g][r.randi() % EARS[g].size()]
+		"brace": o.pic = BRACES[g][r.randi() % BRACES[g].size()]
 		"armor": o.pic = "coat_%s" % GRADE[g]
 		"ring": o.pic = RINGS[g][r.randi() % RINGS[g].size()]
 		"neck": o.pic = NECKS[g][r.randi() % NECKS[g].size()]
@@ -72,7 +168,8 @@ func by_id(id: int) -> Dictionary:
 	return {}
 
 static func title(t: Dictionary) -> String:
-	var n: String = NAMES[t.cls][t.g] if t.slot == "weapon" else (NAMES.armor[t.g] if t.slot == "armor" else INAME[t.pic])
+	var n: String = INAME.get(t.pic, "")
+	if n == "": n = NAMES[t.cls if t.slot == "weapon" else t.slot][t.g]
 	return n + (" +%d" % t.up if t.up > 0 else "")
 
 ## What a piece gives: [[what, hundredths], ...]
@@ -90,38 +187,85 @@ static func power(t: Dictionary) -> int:
 		return 0
 	var s := 0.0
 	for q in gives(t):
-		s += q[1] * {"atk": 10.0, "hp": 8.0, "def": 14.0, "crit": 16.0, "cd": 16.0}[q[0]]
+		s += q[1] * {"atk": 10.0, "hp": 8.0, "def": 14.0, "crit": 16.0, "cd": 16.0, "pow": 9.0, "walk": 14.0}[q[0]]
 	return roundi(s)
 
 func key_of(t: Dictionary) -> String:
 	return t.cls if t.slot == "weapon" else t.slot
 func on(t: Dictionary) -> bool:
 	return worn.get(key_of(t), 0) == t.id
-func wear(t: Dictionary) -> void:
-	worn[key_of(t)] = t.id
-func worn_in(slot: String, c := "") -> Dictionary:
-	return by_id(worn.get((c if c != "" else cls) if slot == "weapon" else slot, 0))
+func wear(t: Dictionary, i := cur) -> void:
+	var was := owner_of(t)
+	crew[i].worn[key_of(t)] = t.id
+	if was >= 0 and was != i: # one thing, one owner
+		crew[was].worn.erase(key_of(t))
+		if t.slot in ["weapon", "armor", "shield"]: arm_best(was)
+func worn_in(slot: String, c := "", i := cur) -> Dictionary:
+	return by_id(crew[i].worn.get((c if c != "" else crew[i].cls) if slot == "weapon" else slot, 0))
 
-## All that is worn and learnt, for one class.
-func stats(c: String) -> Dictionary:
-	var o := {"atk": 0.0, "hp": 0.0, "def": 0.0, "crit": 12.0, "cd": 0.0}
+## The name of a thing of the gods, "" for ordinary ones.
+static func relic(t: Dictionary) -> String:
+	if t.is_empty() or t.g < 4: return ""
+	var n: String = AS_RELIC.get(t.pic, t.pic)
+	return n if S.RELIC.has(n) else ""
+static func holy(n: String, level: int) -> Dictionary: # the thing with that name
+	var o := {"id": 0, "slot": "", "g": 4, "lv": level, "up": 0, "cls": "", "pic": n}
+	for c in HOLY:
+		for p in HOLY[c]:
+			if AS_RELIC.get(p, p) == n:
+				o.merge({"slot": "weapon", "cls": c, "pic": p}, true)
+	if o.slot == "": o.slot = {"neck": "neck", "ring": "ring", "ear_": "ear", "brac": "brace"}[n.substr(0, 4)]
+	return o
+## What somebody can turn into: {of, parts, skills, names}; empty without a thing of the gods.
+func god_of(i := cur) -> Dictionary:
+	var o := {}
 	for s in SLOT:
-		var t := worn_in(s, c)
-		if not t.is_empty():
+		var n := relic(worn_in(s, "", i))
+		if n == "" or (s == "shield" and crew[i].cls != "tank"): continue
+		var q: Array = S.RELIC[n]
+		if o.is_empty(): o = {"of": q[0], "parts": {}, "skills": [], "names": []}
+		o.parts.merge(q[1])
+		o.names.append(q[3])
+		for k in q[2]:
+			if o.skills.size() < 4: o.skills.append(k)
+	return o
+
+## All that is worn and learnt, for one class of one person.
+func stats(c := "", i := cur) -> Dictionary:
+	var p: Dictionary = crew[i]
+	if c == "": c = p.cls
+	var o := {"atk": 0.0, "hp": 0.0, "def": 0.0, "crit": 12.0, "cd": 0.0, "pow": 0.0, "walk": 0.0, "gold": 0.0, "regen": 0.0, "dash": 0.0}
+	for s in SLOT:
+		var t := worn_in(s, c, i)
+		if not t.is_empty() and (s != "shield" or c == "tank"):
 			for q in gives(t):
 				o[q[0]] += q[1]
+	var a: Dictionary = p.st
+	o.atk += a.str * 1.5
+	o.hp += a.vit * 2.5
+	o.def += a.vit * 0.2
+	o.crit += a.agi * 0.4 + a.luk * 0.2
+	o.walk += a.agi * 0.3
+	o.pow += a.int * 2.0
+	o.cd += a.int * 0.2
+	o.gold += a.luk * 1.5
+	for s in p.pas:
+		if s != "":
+			var q: Array = S.SKILL[s].stat
+			o[q[0]] += q[1] * (skill_lv(s) if q[0] != "dash" else 1)
 	var k: Dictionary = S.CLASS[c]
 	var grow := pow(1.09, lv - 1)
-	return {"lv": lv, "atk": k.atk * grow * (1.0 + o.atk / 100.0), "hp": k.hp * grow * (1.0 + o.hp / 100.0), "def": minf(o.def, 60.0), "crit": minf(o.crit, 70.0), "cd": minf(o.cd, 40.0), "skill": skill}
+	return {"lv": lv, "atk": k.atk * grow * (1.0 + o.atk / 100.0), "hp": k.hp * grow * (1.0 + o.hp / 100.0), "def": minf(o.def, 60.0), "crit": minf(o.crit, 70.0), "cd": minf(o.cd, 45.0),
+		"pow": o.pow, "walk": minf(o.walk, 40.0), "gold": o.gold, "regen": o.regen, "dash": int(o.dash), "skill": skill, "kit": kit(i) if c == p.cls else k.pick, "god": god_of(i)}
 
-func fight_power() -> int:
-	var s := stats(cls)
-	return roundi(s.atk * 12.0 + s.hp * 0.9 + s.crit * 4.0 + s.def * 6.0 + s.cd * 5.0)
+func fight_power(i := cur) -> int:
+	var s := stats("", i)
+	return roundi(s.atk * 12.0 * (1.0 + s.pow / 250.0) + s.hp * 0.9 + s.crit * 4.0 + s.def * 6.0 + s.cd * 5.0)
 
 func price(t: Dictionary) -> int:
 	return int([400, 2500, 15000, 60000, 200000][t.g] * (1.0 + 0.08 * t.lv) * (1.0 + 0.25 * t.up))
 func sell(t: Dictionary) -> int:
-	if on(t):
+	if owner_of(t) >= 0:
 		return 0
 	var p := price(t) / 2
 	gold += p
@@ -164,10 +308,20 @@ func learn(n: int) -> int:
 
 func skill_lv(id: String) -> int:
 	return skill.get(id, 1)
+func knows(id: String) -> bool:
+	return id in known
+func learn_cost(id: String) -> int:
+	return 6000 if S.SKILL[id].what == "pas" else 5000
+func learn_skill(id: String) -> bool:
+	if knows(id) or gold < learn_cost(id):
+		return false
+	gold -= learn_cost(id)
+	known.append(id)
+	return true
 func skill_cost(id: String) -> int:
 	return 1500 * skill_lv(id) * skill_lv(id)
 func train(id: String) -> bool:
-	if skill_lv(id) >= 10 or gold < skill_cost(id):
+	if skill_lv(id) >= 10 or gold < skill_cost(id) or not knows(id):
 		return false
 	gold -= skill_cost(id)
 	skill[id] = skill_lv(id) + 1
@@ -196,30 +350,72 @@ func dungeon_lv(d: String, floor_ := 0) -> int:
 	return S.DUN[d].lv + (2 * floor_ if d == "castle" else 0) + 12 * round_
 
 # ---------------------------------------------------------------- keeping
-const KEEP := ["who", "cls", "lv", "exp", "gold", "stones", "potions", "items", "worn", "skill", "cleared", "castle", "round_", "kills", "best_combo", "quests", "found", "set_", "next"]
-func save(path: String) -> void:
+const KEEP := ["crew", "cur", "team", "lv", "exp", "gold", "stones", "potions", "items", "skill", "known", "taught", "cheat", "cleared", "castle", "round_", "kills", "best_combo", "quests", "found", "set_", "next"]
+func bundle() -> Dictionary:
 	var d := {}
 	for k in KEEP:
 		d[k] = get(k)
+	return {"v": 2, "d": d}
+
+func save(path: String) -> void:
 	var f := FileAccess.open(path + ".new", FileAccess.WRITE)
 	if f == null:
 		return
-	f.store_var({"v": 1, "d": d})
+	f.store_var(bundle())
 	f.close()
 	DirAccess.rename_absolute(path + ".new", path) # a crash in the middle leaves the old one whole
 
 func read(path: String) -> bool:
 	if not FileAccess.file_exists(path):
 		return false
-	var q = FileAccess.open(path, FileAccess.READ).get_var()
-	if not (q is Dictionary and q.has("d")):
+	return unpack(FileAccess.open(path, FileAccess.READ).get_var())
+
+func unpack(q) -> bool:
+	if not (q is Dictionary and q.has("d") and q.d is Dictionary):
 		return false
+	var d: Dictionary = q.d
 	for k in KEEP:
-		if q.d.has(k) and typeof(q.d[k]) == typeof(get(k)):
-			if q.d[k] is Dictionary and k in ["worn", "set_"]:
-				get(k).merge(q.d[k], true)
+		if d.has(k) and typeof(d[k]) == typeof(get(k)):
+			if k == "set_":
+				set_.merge(d[k], true)
 			else:
-				set(k, q.d[k])
-	if not S.CLASS.has(cls):
-		cls = "tank"
+				set(k, d[k])
+	if d.has("who") and not d.has("crew"): # a save from before there was a crew
+		crew = [person(d.who, d.cls, "")]
+		crew[0].worn = d.worn
+		cur = 0
+	var ok := []
+	for p in crew: # nothing strange may stop the game
+		if not (p is Dictionary and p.has("who") and S.CLASS.has(p.get("cls", ""))): continue
+		var whole := person(p.who, p.cls, "")
+		whole.merge(p, true)
+		if whole.name == "": whole.name = preload("res://scripts/body/people.gd").NAMES.get(p.who, "ผู้กล้า")
+		for c in whole.kits.keys():
+			if whole.kits[c].size() != 4 or whole.kits[c].any(func(s): return not S.SKILL.has(s)): whole.kits.erase(c)
+		ok.append(whole)
+	crew = ok if not ok.is_empty() else [person("kael", "tank", "เคล")]
+	cur = clampi(cur, 0, crew.size() - 1)
+	team = team.filter(func(j): return j >= 0 and j < crew.size() and j != cur)
+	for i in crew.size():
+		if worn_in("weapon", "", i).is_empty() or worn_in("armor", "", i).is_empty() or (crew[i].cls == "tank" and worn_in("shield", "", i).is_empty()): arm_best(i)
 	return true
+
+## The whole save as letters one can copy.
+func code() -> String:
+	var b := var_to_bytes(bundle())
+	return "MB1" + "%08x" % (b.size()) + Marshalls.raw_to_base64(b.compress(FileAccess.COMPRESSION_DEFLATE))
+func take_code(s: String) -> bool:
+	s = s.strip_edges().replace("\n", "").replace(" ", "")
+	if not s.begins_with("MB1") or s.length() < 40:
+		return false
+	var n := s.substr(3, 8).hex_to_int()
+	if n < 100 or n > 4000000:
+		return false
+	var b := Marshalls.base64_to_raw(s.substr(11)).decompress(n, FileAccess.COMPRESSION_DEFLATE)
+	if b.size() != n:
+		return false
+	var fresh = get_script().new() # tried on another one first
+	var q = bytes_to_var(b)
+	if not fresh.unpack(q) or fresh.items.is_empty():
+		return false
+	return unpack(q)

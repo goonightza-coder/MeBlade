@@ -6,10 +6,17 @@
 **เกมดวลดาบเดิม (0.1 ถึง 0.6)** เก็บครบใน branch `duel` และ tag `0.1` ถึง `0.6` ของที่ยังไม่ได้ย้ายมาอยู่ใน `TODO.md`
 
 ## วิธีเล่น
-- จอยซ้ายเดิน ปัดขวาหมุนกล้อง ปุ่มขวาล่าง: โจมตี (กดค้างได้) หลบ สกิล 4 ปุ่ม ขี่ดาบบิน
+- จอยซ้ายเดิน ลากกลางจอช้าๆ หมุนกล้อง ตวัดนิ้วเร็วๆ เพื่อฟัน ลากสองนิ้วเพื่อหลบ (ปิดได้ในตั้งค่า มีโหมดถนัดซ้าย)
+- ปุ่ม: โจมตี หลบ สกิล 4 ช่อง ปุ่มประจำสาย (ยกโล่ ท่าสวน ชาร์จเวท ง้างดาบ) ไม้ตาย ร่างเทพ ขี่ดาบบิน
+- ทีมสูงสุด 4 คน พาไปด้วยได้ 3 คน แตะรูปเพื่อสลับไปเล่นตัวนั้น สร้างตัวละครเองได้
+- สกิล 47 แบบ สกิลติดตัว 8 แบบ ของเทพ 12 ชิ้น สกิลเทพ 18 แบบ ของสวมใส่ 7 ช่อง 5 เกรด ตีบวกถึง +15
 - ประตูมิติเปิดกลางเมือง ปราบมอนสเตอร์ 3 ระลอก แล้วเข้าดันเจี้ยน ทำลายผนึก ล้มบอส จบที่จอมมาร
-- เลเวล ของสวมใส่ 5 เกรด ตีบวกถึง +15 ร้านค้า ฝึกสกิล ภารกิจ และเซฟอัตโนมัติ
-- รุ่นทดลองแจกทอง 500,000 และหิน 300 (`gold`, `stones` ใน `scripts/play/profile.gd`)
+
+## สองรุ่น
+| รุ่น | ไฟล์ | ต่างกันตรงไหน |
+|---|---|---|
+| ทดลอง | `MeBlade-x.y.apk` | เริ่มด้วยทอง 500,000 หิน 300 และมีหน้าแอดมิน |
+| แจกจริง | `MeBlade-store-x.y.apk` | เริ่มด้วยทอง 3,000 หิน 20 ไม่มีหน้าแอดมิน (preset `Store`, feature `store`) |
 
 ## ใครดูแลส่วนไหน
 | ส่วน | ผู้ดูแล |
@@ -27,10 +34,10 @@
 - `scripts/main.gd` ต่อทุกส่วนเข้าด้วยกัน
 - `scripts/core` ฉาก (place) นิ้ว (touch) คนเดิน (walker) กล้อง (eye)
 - `scripts/body` คน 10 คน ชุด 4 สาย คู่ซ้อม และท่าทาง (`people.make`, `people.foe`)
-- `scripts/play` กติกาต่อสู้ (battle) ตารางสกิล ศัตรู บอส ดันเจี้ยน (skills) เนื้อเรื่องและประตูมิติ (story) เลเวล ของ และเซฟ (profile) และสิ่งที่ตาเห็นกับเสียง (show)
+- `scripts/play` กติกาต่อสู้ (battle) ตารางสกิล ศัตรู บอส ดันเจี้ยน (skills) เนื้อเรื่องและประตูมิติ (story) เลเวล ของ และเซฟ (profile) เพื่อนร่วมทีม (mate) บทสอน (lesson) และสิ่งที่ตาเห็นกับเสียง (show)
 - `scripts/body/beast.gd`, `stray.gd` สัตว์ 4 ถึง 8 ขาและตัวลอย ขยับด้วยกติกา ไม่ใช่คลิป
 - `scripts/fx`, `shaders/fx`, `shaders/people` เอฟเฟกต์และการลงสีตัวละคร
-- `scripts/ui` หน้าจอตอนเล่น (hud) หน้าเมนู (pages) และเครื่องมือวาด (pen)
+- `scripts/ui` หน้าจอตอนเล่น (hud) หน้าเมนู (pages) หน้าทีม สร้างตัวละคร สมุดสกิล ตั้งค่า แอดมิน (folk) เวทีเล็กโชว์ตัว (booth) และเครื่องมือวาด (pen)
 - `tools/art` ต้นฉบับและเครื่องมือทำไฟล์ใน `assets/people`, `assets/arms`, `assets/anim` ส่วน `monsters.py` ปั้นศัตรูและบอสทั้งหมดใน `assets/foes`
 - `tools` ตัวทดสอบ ไม่ถูกใส่ใน APK
 
@@ -40,6 +47,8 @@
 | ค่าสกิล ศัตรู ท่าบอส เลเวลดันเจี้ยน | `scripts/play/skills.gd` (เป็นตาราง) |
 | ของสวมใส่ ราคา โอกาสตีบวก ค่าเริ่มต้น | `scripts/play/profile.gd` |
 | ลำดับเหตุการณ์ ของรางวัล | `scripts/play/story.gd` |
+| ของเทพและร่างที่ได้ | `RELIC` ใน `scripts/play/skills.gd` ชิ้นส่วนอยู่ใน `assets/gods` ทำจาก `tools/art/gods.py` |
+| ภาพตัวอย่างสกิล | รัน `res://tools/clips.tscn` ใหม่ ได้ `assets/clips` |
 | หน้าตาคน สีผม สีตา | `WHO` ใน `scripts/body/people.gd` |
 | ปั้นศัตรูหรือบอสใหม่ | `tools/art/monsters.py` แล้วแปลงด้วย `bake.gd` |
 
@@ -50,6 +59,8 @@ python3 tools/art/monsters.py /tmp/foes          # ศัตรูและบ�
 godot --headless --script res://tools/art/bake.gd -- /tmp/foes
 python3 tools/art/slim.py                        # คน ชุด อาวุธ ออกที่ /tmp/meblade_art/people
 godot --headless --script res://tools/art/bake.gd -- /tmp/meblade_art/people
+python3 tools/art/gods.py                        # ร่างเทพ ออกที่ /tmp/meblade_art/gods
+godot --headless --script res://tools/art/bake.gd -- /tmp/meblade_art/gods gods
 ```
 `bake.gd` เขียนรายชื่อทั้งชุดใหม่ทุกครั้ง จึงต้องให้โฟลเดอร์นั้นมีครบทุกตัวก่อนแปลง
 
@@ -67,12 +78,12 @@ godot --headless --fixed-fps 30 res://tools/play.tscn
 ทดสอบเดิน หมุนกล้อง ชนกำแพง ผ่านประตู และตรวจว่าฉากมีคำสั่งครบตาม WORLD.md
 
 `play.tscn` เล่นทั้งเกมผ่านการแตะ: หน้าเมนู ของ ต่อสู้ 4 สาย ขี่ดาบ มอนสเตอร์บุกเมือง บอส 12 ตัว ดันเจี้ยนครบรอบ และเซฟ
-เลือกบางส่วนด้วย `-- --only=raid` (look bag fight fly raid lords story keep) ถ้ามีจอใส่ `--only=count` เพื่อนับสามเหลี่ยมทุกแผนที่ หรือ `--shots=/tmp/x` เพื่อเก็บภาพ
+เลือกบางส่วนด้วย `-- --only=raid` (look bag fight fly raid lords story book gods hold mates person lesson master keep) ถ้ามีจอใส่ `--only=count` เพื่อนับสามเหลี่ยมทุกแผนที่ หรือ `--shots=/tmp/x` เพื่อเก็บภาพ
 
 ## APK
 ทุกครั้งที่ push เข้า `main` GitHub Actions จะทดสอบแล้วสร้าง APK (arm64) เก็บใน Artifacts
 ถ้าข้อความ commit ขึ้นต้นด้วย `release` จะออกเป็น Release ตามเลขรุ่นใน `export_presets.cfg` ด้วย
-ถ้ายังไม่ตั้ง `KEYSTORE_BASE64` ใน Secrets จะใช้กุญแจชั่วคราว ต้องลบรุ่นเก่าก่อนลงรุ่นใหม่
+ใช้กุญแจถาวรเมื่อตั้ง `KEYSTORE_BASE64` `KEY_ALIAS` `KEYSTORE_PASSWORD` ใน Secrets แล้ว ถ้ายังไม่ตั้งจะใช้กุญแจชั่วคราว ต้องลบรุ่นเก่าก่อนลงรุ่นใหม่
 
 ฟอนต์ Kanit ใช้สิทธิ์ SIL OFL (`assets/fonts/Kanit_OFL.txt`)
 

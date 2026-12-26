@@ -234,8 +234,10 @@ func roll(lv: int, odds: Array) -> Dictionary:
 		if x < 0.0:
 			g = i
 			break
-	var slot: String = ["weapon", "weapon", "armor", "ring", "neck"][rng.randi() % 5]
-	var c: String = main.prof.cls if rng.randf() < 0.6 else S.ORDER[rng.randi() % 4]
+	var slot: String = ["weapon", "weapon", "armor", "ring", "neck", "ear", "brace", "shield"][rng.randi() % 8]
+	var pf: P = main.prof
+	var c: String = pf.crew[rng.randi() % pf.crew.size()].cls if rng.randf() < 0.65 else S.ORDER[rng.randi() % 4]
+	if slot == "shield" and not pf.crew.any(func(p): return p.cls == "tank"): slot = "brace"
 	return main.prof.thing(slot, g, maxi(1, lv + rng.randi_range(-1, 1)), c, rng)
 
 # ---------------------------------------------------------------- what to do next

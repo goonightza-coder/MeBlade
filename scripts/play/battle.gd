@@ -1,23 +1,33 @@
 extends RefCounted
 ## The rules of the fight, without a picture: who hits whom, when and how hard. The show (show.gd) listens to "happened".
+## In every message "by" is the hero it is about.
 signal happened(what: String, d: Dictionary)
 const S = preload("res://scripts/play/skills.gd")
+const Mate = preload("res://scripts/play/mate.gd")
 const SEE := 13.0 # how far a foe notices one
 const COMBO := 3.2 # seconds until the count of blows is forgotten
 const SLOW := 0.18 # how fast the others are while time stands almost still
 const LEASH := 28.0 # and how far from its camp it follows
 const AT_ONCE := 2 # so many strike at the same time, the others wait their turn
+const MATE := 0.5 # the part of the harm companions do
 enum { IDLE, CHASE, WIND, STRIKE, REST, HURT, HOME, DEAD, MARCH, ROAR, BROKEN }
 
 class Hero:
 	var id := 0
+	var who := 0 # which of the crew
+	var body # a walker or the legs of a mate
+	var ai := false
 	var cls := "tank"
 	var k := {}
+	var kit: Array = []
 	var lv := 1
 	var atk := 1.0
 	var crit := 0.12
 	var def := 0.0
 	var swift := 0.0 # part of the waiting time that is saved
+	var might := 1.0 # what skills gain
+	var walk := 1.0
+	var regen := 0.0
 	var skill := {}
 	var hp := 1.0
 	var hp_max := 1.0
@@ -29,13 +39,30 @@ class Hero:
 	var slow_t := 0.0 # walks slowly during a cut
 	var safe := 0.0 # nothing hits
 	var dodged := 0.0 # just got out of the way
+	var dashes := 1
 	var dash_n := 1
 	var dash_cd := 0.0
 	var buff := {}
 	var calm := 9.0 # seconds since the last blow, given or taken
 	var down := 0.0
+	var aim := Vector3.ZERO
+	var hold := false # the big key of the class
+	var hold_t := 0.0
+	var hold_cd := 0.0
+	var guard := 100.0
+	var god := {} # what he can turn into
+	var god_t := 0.0
+	var god_m := 0.0 # filled up to 100
+	var super_m := 0.0
+	var trick := Vector3.INF # where the shadow stands that fools the foes
 	func alive() -> bool: return down <= 0.0
 	func has(b: String) -> bool: return buff.get(b, 0.0) > 0.0
+	func hand() -> Array: # the skills under the thumb
+		if god_t <= 0.0: return kit
+		var o: Array = god.skills.duplicate()
+		for id in kit:
+			if o.size() < 4: o.append(id)
+		return o
 
 class Foe:
 	var id := 0
@@ -72,59 +99,130 @@ class Foe:
 	var jam := 0.0 # seconds without getting on
 	var tag := -1 # which seal, or which floor
 	var hit_yet := false
+	var tgt: Hero # whom it is after
+	var tgt_t := 0.0
+	var mark := 0.0 # hurt more
+	var late := 0.0 # seconds at half speed
+	var burn := 0.0
+	var burn_by: Hero
+	var burn_t := 0.0
 	func alive() -> bool: return st != DEAD
 
-var me := Hero.new()
-var body: Node3D # the walker
+var me := Hero.new() # the one the player steers
+var heroes: Array = [me]
+var body: Node3D: # the walker
+	set(v):
+		body = v
+		me.body = v
 var world: Node3D
 var foes: Array[Foe] = []
-var shots: Array = [] # {n, id, pos, dir, speed, dmg, t, burst, seek, hit}
+var shots: Array = [] # {n, id, pos, dir, speed, dmg, t, burst, seek, by, pierce, had}
 var darts: Array = [] # the same for the foes' shots: {n, pos, dir, speed, dmg, t, col}
 var marks: Array = [] # {pos, r, t, dmg, foe}: here something will come down
+var bones: Array = [] # the raised dead: {n, pos, yaw, t, by, hit, dmg, bite, vel}
 var combo := 0
 var combo_t := 0.0
 var combo_dmg := 0.0
 var slow := 0.0 # seconds for which time stands almost still for the others
 var stop := 0.0 # seconds for which everything stands still, for the weight of a blow
 var later: Array = [] # [seconds, Callable]
-var aim := Vector3.ZERO # where the stick points, zero when it rests
+var aim: Vector3: # where the stick points, zero when it rests
+	get: return me.aim
+	set(v): me.aim = v
 var calm := false # sparring foes that only stand, for the tests
+var rule := {} # what the master has switched on: god, cd, meter, foe_hp, foe_dmg
 var _n := 0
 var rng := RandomNumberGenerator.new()
 
-func be(cls: String) -> void:
-	var part := me.hp / me.hp_max
-	me.cls = cls
-	me.k = S.CLASS[cls]
-	me.hp_max = me.k.hp
-	me.atk = me.k.atk
-	me.hp = me.hp_max * clampf(part, 0.2, 1.0)
-	me.cd = {}
-	for id in me.k.pick:
-		me.cd[id] = 0.0
-	me.dash_n = me.k.dashes
-	me.step = 0
-	me.buff = {}
+func be(cls: String, h: Hero = me) -> void:
+	var part := h.hp / h.hp_max
+	h.cls = cls
+	h.k = S.CLASS[cls]
+	h.hp_max = h.k.hp
+	h.atk = h.k.atk
+	h.hp = h.hp_max * clampf(part, 0.2, 1.0)
+	h.cd = {}
+	h.kit = h.k.pick
+	h.dashes = h.k.dashes
+	h.dash_n = h.dashes
+	h.step = 0
+	h.buff = {}
+	h.hold = false
+	if h.god_t > 0.0: _mortal(h)
 
-## What level, things and learning make of the player (profile.stats).
-func arm(q: Dictionary) -> void:
-	var part := me.hp / me.hp_max
-	me.lv = q.lv
-	me.atk = q.atk
-	me.hp_max = q.hp
-	me.crit = q.crit / 100.0
-	me.def = q.def / 100.0
-	me.swift = q.cd / 100.0
-	me.skill = q.skill
-	me.hp = me.hp_max * clampf(part, 0.05, 1.0)
+## What level, things and learning make of a hero (profile.stats).
+func arm(q: Dictionary, h: Hero = me) -> void:
+	var part := h.hp / h.hp_max
+	h.lv = q.lv
+	h.atk = q.atk
+	h.hp_max = q.hp
+	h.crit = q.crit / 100.0
+	h.def = q.def / 100.0
+	h.swift = q.cd / 100.0
+	h.might = 1.0 + q.get("pow", 0.0) / 100.0
+	h.walk = 1.0 + q.get("walk", 0.0) / 100.0
+	h.regen = q.get("regen", 0.0) / 100.0
+	h.dashes = h.k.dashes + q.get("dash", 0)
+	h.skill = q.skill
+	h.kit = q.get("kit", h.k.pick)
+	h.god = q.get("god", {})
+	if h.god.is_empty() and h.god_t > 0.0: _mortal(h)
+	h.hp = h.hp_max * clampf(part, 0.05, 1.0)
+
+## Somebody comes along.
+func join(who: int) -> Hero:
+	var h := Hero.new()
+	_n += 1
+	h.id = _n
+	h.who = who
+	h.ai = true
+	h.body = Mate.new()
+	h.body.put(body.position, body.yaw)
+	heroes.append(h)
+	return h
+func leave(h: Hero) -> void:
+	if h != me: heroes.erase(h)
+
+## The player slips into somebody else: the two change places under the camera.
+func take(h: Hero) -> bool:
+	if h == me or not h.alive() or body.riding or body.leaping():
+		return false
+	var old := me
+	var legs = h.body
+	var p: Vector3 = body.position
+	var y: float = body.yaw
+	body.put(legs.position, legs.yaw)
+	legs.put(p, y)
+	legs.prey = null
+	old.body = legs
+	old.ai = true
+	old.hold = false
+	old.aim = Vector3.ZERO
+	if old.down > 0.0: old.down = 8.0
+	h.body = body
+	h.ai = false
+	h.busy = 0.0
+	h.safe = maxf(h.safe, 0.5)
+	me = h
+	for f in foes:
+		f.remove_meta("saw%d" % h.id)
+	happened.emit("take", {"by": h, "was": old})
+	return true
+
+func here() -> Array: # those who can be hit
+	return heroes.filter(func(h): return h.alive() and (h == me or not body.riding))
 
 func clear() -> void:
 	darts.clear()
 	marks.clear()
+	bones.clear()
 	slow = 0.0
 	foes.clear()
 	shots.clear()
 	later.clear()
+	for h in heroes:
+		h.trick = Vector3.INF
+		h.hold = false
 
 func add_foe(kind: String, at: Vector3, lv := 1) -> Foe:
 	var f := Foe.new()
@@ -135,8 +233,8 @@ func add_foe(kind: String, at: Vector3, lv := 1) -> Foe:
 	f.lv = lv
 	f.boss = f.k.has("boss")
 	f.still = f.k.has("still")
-	f.hp_max = f.k.hp * pow(1.125, lv - 1)
-	f.dmg = f.k.dmg * pow(1.085, lv - 1)
+	f.hp_max = f.k.hp * pow(1.125, lv - 1) * rule.get("foe_hp", 1.0) * (1.0 + 0.22 * (heroes.size() - 1)) # more hands, tougher foes
+	f.dmg = f.k.dmg * pow(1.085, lv - 1) * rule.get("foe_dmg", 1.0)
 	f.hp = f.hp_max
 	f.poise_max = 38.0 if f.boss else 1.0
 	f.poise = f.poise_max
@@ -145,6 +243,7 @@ func add_foe(kind: String, at: Vector3, lv := 1) -> Foe:
 	f.yaw = rng.randf() * TAU
 	f.cool = rng.randf_range(0.5, 1.6)
 	f.side = 1.0 if rng.randf() < 0.5 else -1.0
+	f.tgt = me
 	foes.append(f)
 	return f
 
@@ -154,207 +253,457 @@ static func fwd(yaw: float) -> Vector3:
 	return Vector3(-sin(yaw), 0, -cos(yaw))
 static func flat(a: Vector3, b: Vector3) -> float:
 	return Vector2(a.x - b.x, a.z - b.z).length()
+func ground(p: Vector3) -> Vector3:
+	return Vector3(p.x, world.floor_at(p.x, p.y + 0.8, p.z), p.z)
 
 ## The foe one means: near, and in the direction of the stick or of the face.
-func target(reach: float) -> Foe:
-	var dir := aim if aim.length() > 0.3 else fwd(body.yaw)
+func target(reach: float, h: Hero = me) -> Foe:
+	var o: Vector3 = h.body.position
+	var dir: Vector3 = h.aim if h.aim.length() > 0.3 else fwd(h.body.yaw)
 	var best: Foe = null
 	var bs := 1e9
 	for f in foes:
 		if not f.alive() or f.locked:
 			continue
-		var d := f.pos - body.position
+		var d := f.pos - o
 		var far: float = maxf(d.length() - f.k.rad, 0.1)
 		if far > reach:
 			continue
-		var s := far + 2.2 * absf(Vector2(dir.x, dir.z).angle_to(Vector2(d.x, d.z))) * (1.0 if aim.length() > 0.3 else 0.6) + (3.0 if f.still else 0.0)
-		if s < bs and (f.still or world.ray(body.position + Vector3(0, 1.2, 0), f.pos + Vector3(0, 1.2, 0)) > 0.97):
+		var s := far + 2.2 * absf(Vector2(dir.x, dir.z).angle_to(Vector2(d.x, d.z))) * (1.0 if h.aim.length() > 0.3 else 0.6) + (3.0 if f.still else 0.0)
+		if s < bs and (f.still or world.ray(o + Vector3(0, 1.2, 0), f.pos + Vector3(0, 1.2, 0)) > 0.97):
 			bs = s
 			best = f
 	return best
 
-# ---------------------------------------------------------------- what the player does
-func attack() -> bool:
-	if not me.alive() or me.cool > 0.0 or me.busy > 0.0 or body.leaping():
+# ---------------------------------------------------------------- what a hero does
+func attack(h: Hero = me, at: Foe = null) -> bool:
+	if not h.alive() or h.cool > 0.0 or h.busy > 0.0 or h.hold or h.body.leaping():
 		return false
-	var h: Dictionary = me.k
-	me.calm = 0.0
-	if body.riding: # from the air every class throws light
-		var g := target(34.0)
-		var from: Vector3 = body.position + Vector3(0, 1.0, 0)
-		var d: Vector3 = (g.pos + Vector3(0, 1.0, 0) - from).normalized() if g else (fwd(body.yaw) + Vector3(0, -0.12, 0)).normalized()
-		me.cool = 0.32
-		me.step = (me.step + 1) % 2
-		_shot("nova" if me.cls == "mage" else "wave", from + d * 1.2, d, 30.0, 0.9, g, 1.6)
-		happened.emit("air_cut", {"dir": d})
+	var c: Dictionary = h.k
+	var b = h.body
+	h.calm = 0.0
+	if b.riding: # from the air every class throws light
+		var g := target(34.0, h)
+		var from: Vector3 = b.position + Vector3(0, 1.0, 0)
+		var d: Vector3 = (g.pos + Vector3(0, 1.0, 0) - from).normalized() if g else (fwd(b.yaw) + Vector3(0, -0.12, 0)).normalized()
+		h.cool = 0.32
+		h.step = (h.step + 1) % 2
+		_shot(h, "nova" if h.cls == "mage" else "wave", from + d * 1.2, d, 30.0, 0.9, g, 1.6)
+		happened.emit("air_cut", {"by": h, "dir": d})
 		return true
-	if me.chain_t <= 0.0:
-		me.step = 0
-	var i := me.step
-	var last: bool = i == h.chain.size() - 1
-	me.step = 0 if last else i + 1
-	me.cool = h.cut * (1.55 if last else 1.0)
-	me.chain_t = me.cool + 0.55
-	me.slow_t = me.cool
-	var ranged: bool = me.cls == "mage"
-	var f := target(h.reach if ranged else 6.0)
+	if h.chain_t <= 0.0:
+		h.step = 0
+	var i: int = h.step % c.chain.size()
+	var last: bool = i == c.chain.size() - 1
+	h.step = 0 if last else i + 1
+	h.cool = c.cut * (1.55 if last else 1.0)
+	h.chain_t = h.cool + 0.55
+	h.slow_t = h.cool
+	var ranged: bool = h.cls == "mage"
+	var f := at if at else target(c.reach if ranged else 6.0, h)
 	if f:
-		body.yaw = yaw_to(f.pos - body.position)
-	elif aim.length() > 0.3:
-		body.yaw = yaw_to(aim)
-	var mult: float = h.mult[i]
-	happened.emit("cut", {"name": h.chain[i], "i": i, "last": last, "hit": h.hit, "to": f})
+		b.yaw = yaw_to(f.pos - b.position)
+	elif h.aim.length() > 0.3:
+		b.yaw = yaw_to(h.aim)
+	var mult: float = c.mult[i]
+	happened.emit("cut", {"by": h, "name": c.chain[i], "i": i, "last": last, "hit": c.hit, "to": f})
 	if ranged:
-		later.append([h.hit, func():
-			var from: Vector3 = body.position + Vector3(0, 1.25, 0) + fwd(body.yaw) * 0.7
-			var d: Vector3 = (f.pos + Vector3(0, 1.1, 0) - from).normalized() if f and f.alive() else fwd(body.yaw)
-			_shot("nova" if last else "orb", from, d, 21.0, mult, f, 1.7 if last else 0.0)])
+		later.append([c.hit, func():
+			var from: Vector3 = h.body.position + Vector3(0, 1.25, 0) + fwd(h.body.yaw) * 0.7
+			var d: Vector3 = (f.pos + Vector3(0, 1.1, 0) - from).normalized() if f and f.alive() else fwd(h.body.yaw)
+			_shot(h, "nova" if last else "orb", from, d, 21.0, mult, f, 1.7 if last else 0.0)])
 		return true
 	if f: # one step into the blow, never through the foe
-		var gap: float = flat(f.pos, body.position) - f.k.rad - 1.15
+		var gap: float = flat(f.pos, b.position) - f.k.rad - 1.15
 		if gap > 0.1:
-			body.leap(body.position + (f.pos - body.position).normalized() * minf(gap, 3.4), h.hit + 0.05)
-	later.append([h.hit + 0.02, func(): _swing(h.reach * (1.15 if last else 1.0), 1.25 if not last else 1.75, mult, {"push": 2.6 if last else 0.9, "stun": 0.25 if last else 0.0, "up": 5.4 if last else 0.0, "stop": 0.07 if last else 0.028})])
+			b.leap(b.position + (f.pos - b.position).normalized() * minf(gap, 3.4), c.hit + 0.05)
+	later.append([c.hit + 0.02, func(): _swing(h, c.reach * (1.15 if last else 1.0), 1.25 if not last else 1.75, mult, {"push": 2.6 if last else 0.9, "stun": 0.25 if last else 0.0, "up": 5.4 if last else 0.0, "stop": 0.07 if last else 0.028})])
 	return true
 
-func dodge() -> bool:
-	if not me.alive() or me.dash_n <= 0 or body.leaping() or body.dashing():
+func dodge(h: Hero = me) -> bool:
+	var b = h.body
+	if not h.alive() or h.dash_n <= 0 or b.leaping() or b.dashing():
 		return false
-	me.dash_n -= 1
-	if me.dash_cd <= 0.0:
-		me.dash_cd = me.k.dash_cd
-	var d := aim if aim.length() > 0.3 else (fwd(body.yaw) if body.riding else -fwd(body.yaw))
-	var keep: float = body.yaw
-	body.dash(d, 0.30 if body.riding else 0.24)
-	var back: bool = aim.length() <= 0.3 and not body.riding
+	h.hold = false
+	h.dash_n -= 1
+	if h.dash_cd <= 0.0:
+		h.dash_cd = h.k.dash_cd
+	var d: Vector3 = h.aim if h.aim.length() > 0.3 else (fwd(b.yaw) if b.riding else -fwd(b.yaw))
+	var keep: float = b.yaw
+	b.dash(d, 0.30 if b.riding else 0.24)
+	var back: bool = h.aim.length() <= 0.3 and not b.riding
 	if back: # a hop backwards keeps the face to the foe
-		body.yaw = keep
-	me.safe = 0.38
-	me.dodged = 0.45
-	me.busy = 0.0
-	me.cool = minf(me.cool, 0.12)
-	happened.emit("dodge", {"dir": d, "back": back})
+		b.yaw = keep
+	h.safe = 0.38
+	h.dodged = 0.45
+	h.busy = 0.0
+	h.cool = minf(h.cool, 0.12)
+	happened.emit("dodge", {"by": h, "dir": d, "back": back})
 	return true
 
-func ready_skill(id: String) -> bool:
-	return me.alive() and me.cd.get(id, 1.0) <= 0.0 and me.busy <= 0.0 and not body.leaping() and not body.riding
+# ------------------------------------------------ the big key: shield, counter stance, gathered magic, the blade drawn back
+func hold(on: bool, h: Hero = me) -> void:
+	if on == h.hold:
+		return
+	if on:
+		if not h.alive() or h.busy > 0.0 or h.hold_cd > 0.0 or h.body.riding or h.body.leaping() or (h.cls in ["tank", "swift"] and h.guard < 15.0):
+			return
+		h.hold = true
+		h.hold_t = 0.0
+		h.calm = 0.0
+	else:
+		h.hold = false
+		if h.cls in ["mage", "great"]:
+			_release(h)
+	happened.emit("hold", {"by": h, "on": on})
 
-func skill(id: String) -> bool:
-	if not ready_skill(id):
+func charge_of(h: Hero = me) -> float:
+	return clampf(h.hold_t / 1.1, 0.0, 1.0)
+
+func _release(h: Hero) -> void:
+	var c := charge_of(h)
+	if not h.alive() or h.busy > 0.0:
+		return
+	if c < 0.25: # hardly held: an ordinary cut
+		attack(h)
+		return
+	var f := target(14.0 if h.cls == "mage" else 5.5, h)
+	if f:
+		h.body.yaw = yaw_to(f.pos - h.body.position)
+	h.hold_cd = 0.5 if h.cls == "mage" else 0.8
+	h.calm = 0.0
+	happened.emit("release", {"by": h, "charge": c, "to": f})
+	if h.cls == "mage":
+		h.busy = 0.12
+		later.append([0.12, func():
+			var from: Vector3 = h.body.position + Vector3(0, 1.25, 0) + fwd(h.body.yaw) * 0.7
+			var d: Vector3 = (f.pos + Vector3(0, 1.0, 0) - from).normalized() if f and f.alive() else fwd(h.body.yaw)
+			_shot(h, "nova", from, d, 20.0, 0.8 + 3.0 * c, f, 2.0 + 0.9 * c)])
+		return
+	h.busy = 0.2
+	if f and flat(f.pos, h.body.position) > 2.4 + f.k.rad:
+		h.body.leap(h.body.position + (f.pos - h.body.position).normalized() * minf(flat(f.pos, h.body.position) - 1.8 - f.k.rad, 2.4), 0.15)
+	later.append([0.16, func():
+		_area(h, "cleave", h.body.position + fwd(h.body.yaw) * 0.6, {"r": 4.2, "front": true, "dmg": 1.0 + 3.6 * c, "push": 4.0 * c, "stun": 0.9 if c > 0.95 else 0.2, "stop": 0.09}, 0)])
+
+## Swift, struck while in the stance: slips behind the foe and stabs.
+func _riposte(h: Hero, f: Foe) -> void:
+	h.guard = maxf(0.0, h.guard - (40.0 if f.boss else 28.0))
+	h.safe = 0.5
+	var to: Vector3 = world.push(f.pos - fwd(f.yaw) * (f.k.rad + 1.1), 0.35)
+	to = ground(Vector3(to.x, h.body.position.y, to.z))
+	if absf(to.y - h.body.position.y) < 1.5:
+		h.body.put(to, 0.0)
+	h.body.yaw = yaw_to(f.pos - h.body.position)
+	happened.emit("riposte", {"by": h, "foe": f})
+	_strike(h, f, 3.4, {"stun": 0.8, "push": 1.0, "stop": 0.10}, h.body.position)
+
+## The finishing move: everything around is thrown off its feet.
+func finisher(h: Hero = me) -> bool:
+	if h.super_m < 100.0 or not h.alive() or h.busy > 0.0 or h.body.riding or h.body.leaping():
+		return false
+	h.super_m = 0.0
+	h.safe = 1.1
+	h.hold = false
+	h.busy = 0.6
+	h.calm = 0.0
+	var o: Vector3 = h.body.position
+	var hit: Array = foes.filter(func(f): return f.alive() and not f.locked and flat(f.pos, o) < 8.0 and absf(f.pos.y - o.y) < 4.0)
+	for f in hit:
+		if not f.boss and not f.still:
+			f.stun = maxf(f.stun, S.SUPER_T[h.cls] + 0.4)
+			f.st = HURT
+			f.t = 0.0
+	happened.emit("super", {"by": h, "at": hit.map(func(f): return f.pos)})
+	later.append([S.SUPER_T[h.cls], func():
+		for f in foes:
+			if f.alive() and not f.locked and flat(f.pos, h.body.position) - f.k.rad < 8.0 and absf(f.pos.y - h.body.position.y) < 4.0:
+				_strike(h, f, S.SUPER_DMG, {"stun": 1.2, "push": 3.0, "stop": 0.16, "poise": 14.0, "quiet": true}, h.body.position)])
+	return true
+
+## Into the shape of a god: strong for a while, with other skills under the thumb.
+func ascend(h: Hero = me) -> bool:
+	if h.god.is_empty() or h.god_m < 100.0 or h.god_t > 0.0 or not h.alive() or h.body.riding or h.body.leaping():
+		return false
+	h.god_m = 0.0
+	h.god_t = S.GOD_T
+	h.safe = 1.4
+	h.busy = 0.8
+	h.hold = false
+	h.calm = 0.0
+	h.hp = minf(h.hp_max, h.hp + h.hp_max * 0.35)
+	for id in h.god.skills:
+		h.cd[id] = 0.0
+	happened.emit("god", {"by": h, "on": true})
+	later.append([0.42, func():
+		for f in foes:
+			if f.alive() and not f.locked and not f.still and flat(f.pos, h.body.position) < 6.0 and absf(f.pos.y - h.body.position.y) < 3.0:
+				_strike(h, f, 2.0, {"stun": 1.0, "push": 6.0, "quiet": true}, h.body.position)])
+	return true
+
+func _mortal(h: Hero) -> void:
+	h.god_t = 0.0
+	happened.emit("god", {"by": h, "on": false})
+
+# ------------------------------------------------ skills
+func ready_skill(id: String, h: Hero = me) -> bool:
+	return h.alive() and h.cd.get(id, 0.0) <= 0.0 and h.busy <= 0.0 and not h.body.leaping() and not h.body.riding
+
+## How much harder a skill is for being practised.
+func _taught(h: Hero, id: String) -> float:
+	return (1.0 + 0.10 * (h.skill.get(id, 1) - 1)) * h.might
+
+func skill(id: String, h: Hero = me, at_: Foe = null) -> bool:
+	if not ready_skill(id, h):
 		return false
 	var s: Dictionary = S.SKILL[id]
-	var f := target(12.0)
-	if f == null and s.what == "at" and id != "split":
+	var b = h.body
+	var f := at_ if at_ else target(12.0, h)
+	if s.get("strong", false): # looks for the strongest
+		for g in foes:
+			if g.alive() and not g.locked and not g.still and flat(g.pos, b.position) < 14.0 and (f == null or g.hp > f.hp):
+				f = g
+	if f == null and s.what in ["at", "chain", "hook", "step"] and not id in ["split", "firewall"]:
 		return false
-	me.cd[id] = s.cd * (1.0 - me.swift)
-	me.calm = 0.0
+	h.cd[id] = s.cd * (1.0 - h.swift) if not rule.get("cd", false) else 0.4
+	h.calm = 0.0
+	h.hold = false
 	if f:
-		body.yaw = yaw_to(f.pos - body.position)
-	elif aim.length() > 0.3:
-		body.yaw = yaw_to(aim)
+		b.yaw = yaw_to(f.pos - b.position)
+	elif h.aim.length() > 0.3:
+		b.yaw = yaw_to(h.aim)
 	var wait: float = s.get("wait", 0.2)
-	var at: Vector3 = f.pos if f else body.position + fwd(body.yaw) * 2.6
-	at.y = world.floor_at(at.x, at.y + 0.6, at.z)
+	var at: Vector3 = ground(f.pos if f else b.position + fwd(b.yaw) * 2.6)
+	var hits: int = s.get("hits", 1)
+	var every: float = s.get("every", 0.2)
+	var more: float = 1.0 + 0.08 * (h.skill.get(id, 1) - 1)
+	happened.emit("skill", {"by": h, "id": id, "at": at if s.what != "buff" else b.position, "secs": s.get("secs", 0.0)})
+	if s.has("cost"):
+		h.hp = maxf(1.0, h.hp - h.hp_max * s.cost)
+	var near: Array = [h]
+	if s.has("team"):
+		near = here().filter(func(q): return q == h or flat(q.body.position, b.position) < s.team)
+	for x in s.get("self", {}):
+		for q in near:
+			q.buff[x] = s.self[x] * more
+		if x == "wings":
+			h.dash_n = maxi(h.dash_n, 3)
 	match s.what:
 		"buff":
 			if id == "heal":
-				me.hp = minf(me.hp_max, me.hp + me.hp_max * 0.45)
-			else:
-				me.buff[s.buff] = s.t
-			me.busy = 0.25
-			happened.emit("skill", {"id": id, "at": body.position})
+				for q in here():
+					q.hp = minf(q.hp_max, q.hp + q.hp_max * (0.45 if q == h else 0.30) * more)
+					happened.emit("healed", {"by": q})
+			elif s.get("buff", "") == "clone":
+				h.buff.clone = s.t * more
+				h.trick = b.position
+			elif s.has("buff"):
+				for q in near:
+					q.buff[s.buff] = s.t * more
+			h.busy = 0.25
 		"rush":
-			var d := at - body.position
-			var far := clampf(flat(at, body.position), 2.0, 11.0)
-			var dir := Vector3(d.x, 0, d.z).normalized() if f else fwd(body.yaw)
-			var to: Vector3 = body.position + dir * (far + (1.9 if s.has("through") else -1.3) if f else 5.0)
-			body.leap(to, s.secs, 1.0 if s.has("high") else 0.0)
-			me.safe = s.secs + 0.1
-			me.busy = s.secs
-			happened.emit("skill", {"id": id, "at": at, "secs": s.secs})
+			var d: Vector3 = at - b.position
+			var far := clampf(flat(at, b.position), 2.0, 11.0)
+			var dir := Vector3(d.x, 0, d.z).normalized() if f else fwd(b.yaw)
+			var to: Vector3 = b.position + dir * (far + (1.9 if s.has("through") else -1.3) if f else 5.0)
+			b.leap(to, s.secs, 1.0 if s.has("high") else 0.0)
+			h.safe = s.secs + 0.1
+			h.busy = s.secs
 			later.append([s.secs, func():
-				var o: Vector3 = at if f and s.has("through") else body.position + (dir * 0.8 if not s.has("high") else Vector3.ZERO)
-				_area(id, o, s, 0)])
+				var o: Vector3 = at if f and s.has("through") else h.body.position + (dir * 0.8 if not s.has("high") else Vector3.ZERO)
+				_area(h, id, o, s, 0)])
 		"around":
-			me.busy = wait
-			me.slow_t = wait + 0.25
-			happened.emit("skill", {"id": id, "at": body.position})
-			for i in s.get("hits", 1):
-				later.append([wait + i * s.get("every", 0.2), func(): _area(id, body.position, s, i)])
+			if not s.has("free"):
+				h.busy = wait
+				h.slow_t = wait + 0.25
+			if s.has("taunt"):
+				for g in foes:
+					if g.alive() and not g.still and not g.locked and flat(g.pos, b.position) < s.r + 3.0:
+						g.tgt = h
+						g.tgt_t = 6.0
+			for i in hits:
+				later.append([wait + i * every, func(): _area(h, id, h.body.position, s, i)])
 		"at":
-			me.busy = minf(wait, 0.45)
-			me.slow_t = me.busy + 0.2
-			happened.emit("skill", {"id": id, "at": at})
+			h.busy = minf(wait, 0.45)
+			h.slow_t = h.busy + 0.2
+			var spot := [at]
+			for i in hits:
+				later.append([wait + i * every, func():
+					if f and f.alive() and id != "meteor" and (i == 0 or s.has("follow")):
+						spot[0] = ground(f.pos)
+					elif s.has("follow"):
+						var g := target(12.0, h)
+						if g: spot[0] = ground(g.pos)
+					_area(h, id, spot[0], s, i)])
+		"line":
+			h.busy = wait + 0.05
+			h.slow_t = wait + 0.3
+			later.append([wait, func(): _line(h, id, s)])
+		"chain":
+			h.busy = wait
+			later.append([wait, func(): _jump(h, f, id, s)])
+		"hook":
+			h.busy = wait + 0.1
+			for g in foes: # the farthest within reach
+				if g.alive() and not g.locked and not g.still and flat(g.pos, b.position) < 12.0 and flat(g.pos, b.position) > flat(f.pos, b.position) and absf(g.pos.y - b.position.y) < 2.5:
+					f = g
 			later.append([wait, func():
-				if f and f.alive() and id != "meteor":
-					at = f.pos
-				_area(id, at, s, 0)])
+				if not f.alive() or not h.alive(): return
+				var from := f.pos
+				h.body.yaw = yaw_to(f.pos - h.body.position)
+				if not f.boss and not f.still:
+					_place(f, h.body.position + fwd(h.body.yaw) * (1.2 + f.k.rad))
+				happened.emit("area", {"by": h, "id": id, "at": f.pos, "r": 1.4, "from": from, "i": 0, "n": 1})
+				_strike(h, f, s.dmg * _taught(h, id), s, h.body.position)])
+		"step":
+			h.safe = 1.0
+			h.busy = 0.8
+			var L: Array = foes.filter(func(g): return g.alive() and not g.locked and flat(g.pos, b.position) < 12.0 and absf(g.pos.y - b.position.y) < 2.5).slice(0, 5)
+			if L.size() == 1: L = [L[0], L[0], L[0]]
+			for i in L.size():
+				later.append([0.10 + i * 0.13, func():
+					var g: Foe = L[i]
+					if not g.alive() or not h.alive(): return
+					var from: Vector3 = h.body.position
+					var to: Vector3 = world.push(g.pos + Vector3(g.pos.x - from.x, 0, g.pos.z - from.z).normalized().rotated(Vector3.UP, 0.4) * (g.k.rad + 1.1), 0.35)
+					to = ground(Vector3(to.x, from.y, to.z))
+					if absf(to.y - from.y) < 1.5: h.body.put(to, 0.0)
+					h.body.yaw = yaw_to(g.pos - h.body.position)
+					happened.emit("area", {"by": h, "id": id, "at": g.pos, "r": 1.4, "from": from, "i": 0, "n": 1})
+					_strike(h, g, s.dmg * _taught(h, id), s, h.body.position)])
+		"summon":
+			h.busy = wait
+			later.append([wait, func():
+				for i in s.n:
+					var a: float = h.body.yaw + PI + (i - (s.n - 1) * 0.5) * 0.9
+					_n += 1
+					bones.append({"n": _n, "pos": ground(world.push(h.body.position + Vector3(sin(a), 0, cos(a)) * 1.9, 0.35)), "yaw": h.body.yaw, "t": s.t + 0.15 * i, "by": h, "hit": 0.9 + 0.2 * i, "dmg": s.dmg * _taught(h, id), "bite": 0.0, "vel": Vector3.ZERO})
+				happened.emit("area", {"by": h, "id": id, "at": h.body.position, "r": 2.6, "i": 0, "n": 1})])
 		"shot":
-			me.busy = wait
-			me.slow_t = wait + 0.2
-			happened.emit("skill", {"id": id, "at": at})
+			h.busy = wait
+			h.slow_t = wait + 0.2
 			var n: int = s.get("count", 1)
 			for i in n:
 				later.append([wait + i * 0.07, func():
-					var from: Vector3 = body.position + Vector3(0, 1.25, 0) + fwd(body.yaw) * 0.7
-					var d: Vector3 = (f.pos + Vector3(0, 1.0, 0) - from).normalized() if f and f.alive() else fwd(body.yaw)
-					_shot(id, from, d.rotated(Vector3.UP, (i - (n - 1) * 0.5) * 0.16), s.speed, s.dmg, f, s.get("burst", 0.0))])
+					var from: Vector3 = h.body.position + Vector3(0, 1.25, 0) + fwd(h.body.yaw) * 0.7
+					var d: Vector3 = (f.pos + Vector3(0, 1.0, 0) - from).normalized() if f and f.alive() else fwd(h.body.yaw)
+					_shot(h, id, from, d.rotated(Vector3.UP, (i - (n - 1) * 0.5) * (0.16 if not s.has("home") else 0.5)), s.speed, s.dmg * _taught(h, id), f, s.get("burst", 0.0), s.has("pierce"))])
 	return true
 
-func _shot(id: String, from: Vector3, dir: Vector3, speed: float, dmg: float, to: Foe, burst: float) -> void:
+func _shot(h: Hero, id: String, from: Vector3, dir: Vector3, speed: float, dmg: float, to: Foe, burst: float, pierce := false) -> void:
 	_n += 1
-	shots.append({"n": _n, "id": id, "pos": from, "dir": dir, "speed": speed, "dmg": dmg, "t": 0.0, "burst": burst, "seek": to})
+	shots.append({"n": _n, "id": id, "pos": from, "dir": dir, "speed": speed, "dmg": dmg, "t": 0.0, "burst": burst, "seek": to, "by": h, "pierce": pierce, "had": [], "left": 3 if id == "disk" else 0})
 
-func _swing(reach: float, wide: float, mult: float, s: Dictionary) -> void:
-	if not me.alive():
+func _swing(h: Hero, reach: float, wide: float, mult: float, s: Dictionary) -> void:
+	if not h.alive():
 		return
+	var o: Vector3 = h.body.position
 	var n := 0
 	for f in foes:
-		if not f.alive() or f.locked or absf(f.pos.y - body.position.y) > 2.4:
+		if not f.alive() or f.locked or absf(f.pos.y - o.y) > 2.4:
 			continue
-		var d := f.pos - body.position
+		var d := f.pos - o
 		var far := Vector2(d.x, d.z).length()
-		if far - f.k.rad < reach and (far < 0.9 or absf(angle_difference(body.yaw, yaw_to(d))) < wide):
-			_strike(f, mult, s, body.position)
+		if far - f.k.rad < reach and (far < 0.9 or absf(angle_difference(h.body.yaw, yaw_to(d))) < wide):
+			_strike(h, f, mult, s, o)
 			n += 1
-	happened.emit("swung", {"n": n})
+	happened.emit("swung", {"by": h, "n": n})
 
-func _area(id: String, at: Vector3, s: Dictionary, i: int) -> void:
-	if not me.alive():
+func _place(f: Foe, at: Vector3) -> void: # moved by force, but not through a wall or over an edge
+	var p := ground(world.push(Vector3(at.x, f.pos.y, at.z), f.k.rad))
+	if absf(p.y - f.pos.y) < 1.4: f.pos = p
+
+func _area(h: Hero, id: String, at: Vector3, s: Dictionary, i: int) -> void:
+	if not h.alive():
 		return
-	happened.emit("area", {"id": id, "at": at, "r": s.r, "i": i})
+	var n: int = s.get("hits", 1)
+	happened.emit("area", {"by": h, "id": id, "at": at, "r": s.r, "i": i, "n": n})
 	for f in foes:
 		if not f.alive() or f.locked or absf(f.pos.y - at.y) > 3.0 or flat(f.pos, at) - f.k.rad > s.r:
 			continue
-		if s.get("front", false) and flat(f.pos, at) > 1.0 and absf(angle_difference(body.yaw, yaw_to(f.pos - at))) > 1.35:
+		if s.get("front", false) and flat(f.pos, at) > 1.0 and absf(angle_difference(h.body.yaw, yaw_to(f.pos - at))) > 1.35:
 			continue
-		_strike(f, s.dmg * (1.0 + 0.10 * (me.skill.get(id, 1) - 1)), s, at)
+		if s.has("pull") and not f.boss and not f.still:
+			var rest: float = 0.5 if s.what == "at" else 1.6
+			var far := flat(f.pos, at)
+			if far > rest:
+				_place(f, at + Vector3(f.pos.x - at.x, 0, f.pos.z - at.z).normalized() * maxf(rest, far - s.pull * (0.28 if n > 1 else 1.0)))
+		_strike(h, f, s.dmg * _taught(h, id), s, at)
 
-func _strike(f: Foe, mult: float, s: Dictionary, from: Vector3) -> void:
-	var crit := rng.randf() < me.crit
-	var d: float = me.atk * mult * rng.randf_range(0.92, 1.08) * (1.8 if crit else 1.0)
-	if me.has("rage"):
-		d *= 1.4
-	if me.has("hide"): # out of the shadow
+## Everyone in a lane in front of the hero.
+func _line(h: Hero, id: String, s: Dictionary) -> void:
+	if not h.alive(): return
+	var o: Vector3 = h.body.position
+	var d := fwd(h.body.yaw)
+	happened.emit("area", {"by": h, "id": id, "at": o + d * s.len * 0.5, "r": s.wide, "from": o, "to": o + d * s.len, "i": 0, "n": 1})
+	for f in foes:
+		if not f.alive() or f.locked or absf(f.pos.y - o.y) > 3.0: continue
+		var v := Vector3(f.pos.x - o.x, 0, f.pos.z - o.z)
+		var x := v.dot(d)
+		if x > -0.3 and x < s.len + f.k.rad and absf(v.x * d.z - v.z * d.x) < s.wide + f.k.rad:
+			_strike(h, f, s.dmg * _taught(h, id), s, o)
+
+func _jump(h: Hero, f: Foe, id: String, s: Dictionary) -> void:
+	var seen := []
+	var from: Vector3 = h.body.position
+	for i in s.n:
+		if f == null: return
+		seen.append(f)
+		happened.emit("area", {"by": h, "id": id, "at": f.pos, "r": 1.2, "from": from, "i": i, "n": s.n})
+		from = f.pos
+		var g := f
+		f = null
+		for q in foes:
+			if q.alive() and not q.locked and not q in seen and flat(q.pos, from) < 7.0 and absf(q.pos.y - from.y) < 3.0 and (f == null or flat(q.pos, from) < flat(f.pos, from)):
+				f = q
+		_strike(h, g, s.dmg * _taught(h, id) * pow(0.9, i), s, from)
+
+func _strike(h: Hero, f: Foe, mult: float, s: Dictionary, from: Vector3) -> void:
+	if not f.alive(): return
+	var crit := rng.randf() < h.crit
+	var d: float = h.atk * mult * rng.randf_range(0.92, 1.08) * (1.8 if crit else 1.0)
+	if h.ai: d *= MATE
+	if h.has("rage"): d *= 1.4
+	if h.has("might"): d *= 1.25
+	if h.has("fury"): d *= 1.8
+	if h.god_t > 0.0: d *= 1.35
+	if h.has("hide"): # out of the shadow
 		d *= 2.5
-		me.buff.hide = 0.0
-	if slow > 0.0:
-		d *= 1.5
-	if f.st == BROKEN:
-		d *= 1.35
-	d *= 1.0 + minf(combo / 10, 5) * 0.04
+		h.buff.hide = 0.0
+	if f.mark > 0.0: d *= 1.35
+	if s.has("exec") and f.hp < f.hp_max * s.exec[0]: d *= s.exec[1]
+	if slow > 0.0: d *= 1.5
+	if f.st == BROKEN: d *= 1.35
+	if h == me: d *= 1.0 + minf(combo / 10, 5) * 0.04
+	if rule.get("one", false) and h == me: d = f.hp_max * (1.0 if not f.boss else 0.34)
 	f.hp -= d
-	me.calm = 0.0
-	combo += 1
-	combo_t = COMBO
-	combo_dmg += d
-	stop = maxf(stop, s.get("stop", 0.02) + (0.03 if crit else 0.0))
+	h.calm = 0.0
+	if s.has("drain") or h.has("drain"):
+		h.hp = minf(h.hp_max, h.hp + minf(d * (s.get("drain", 0.0) + (0.12 if h.has("drain") else 0.0)), h.hp_max * 0.12))
+	if s.has("mark"): f.mark = s.mark
+	if s.has("slow"): f.late = s.slow
+	if s.has("burn") or h.has("poison"):
+		f.burn = maxf(f.burn, s.get("burn", 0.0) + (3.0 if h.has("poison") else 0.0))
+		f.burn_by = h
+	if not s.has("tick"):
+		if h == me:
+			combo += 1
+			combo_t = COMBO
+			combo_dmg += d
+			stop = maxf(stop, s.get("stop", 0.02) + (0.03 if crit else 0.0))
+		if not s.has("quiet"):
+			var fill := (100.0 if rule.get("meter", false) else 1.0) * (1.0 if not h.ai else 0.7)
+			h.super_m = minf(100.0, h.super_m + (0.7 + 0.45 * minf(mult, 6.0)) * fill)
+			if h.god_t <= 0.0 and not h.god.is_empty():
+				h.god_m = minf(100.0, h.god_m + (0.5 + 0.32 * minf(mult, 6.0)) * fill)
 	var away := f.pos - from
 	away.y = 0
-	if not f.still:
-		f.knock = (away.normalized() if away.length() > 0.05 else fwd(body.yaw)) * s.get("push", 0.8) * (0.12 if f.boss else 1.0)
+	if not f.still and not s.has("tick"):
+		f.knock = (away.normalized() if away.length() > 0.05 else fwd(h.body.yaw)) * s.get("push", 0.8) * (0.12 if f.boss else 1.0)
+		if f.tgt_t <= 0.0 and h != f.tgt and rng.randf() < 0.3: # turns to whoever hurts it
+			f.tgt = h
 	var dead := f.hp <= 0.0
-	happened.emit("hit", {"foe": f, "dmg": d, "crit": crit, "dead": dead})
+	happened.emit("hit", {"by": h, "foe": f, "dmg": d, "crit": crit, "dead": dead, "tick": s.has("tick")})
 	if dead:
 		f.hp = 0.0
 		f.st = DEAD
@@ -363,13 +712,14 @@ func _strike(f: Foe, mult: float, s: Dictionary, from: Vector3) -> void:
 			darts.clear()
 			marks.clear()
 		return
-	if combo % 15 == 0 and not s.has("storm"): # every fifteenth blow calls down lightning
+	if s.has("tick"): return
+	if h == me and combo % 15 == 0 and not s.has("storm"): # every fifteenth blow calls down lightning
 		var at := f.pos
 		later.append([0.10, func():
-			happened.emit("area", {"id": "bolt", "at": at, "r": 2.2, "i": 0, "free": true})
+			happened.emit("area", {"by": h, "id": "bolt", "at": at, "r": 2.2, "i": 0, "n": 1, "free": true})
 			for g in foes:
 				if g.alive() and not g.locked and flat(g.pos, at) - g.k.rad < 2.2:
-					_strike(g, 1.6, {"storm": true, "stun": 0.4, "stop": 0.06}, at)])
+					_strike(h, g, 1.6, {"storm": true, "stun": 0.4, "stop": 0.06}, at)])
 	if f.still:
 		return
 	if f.boss:
@@ -381,7 +731,7 @@ func _strike(f: Foe, mult: float, s: Dictionary, from: Vector3) -> void:
 			happened.emit("rage", {"foe": f})
 			return
 		if f.st != BROKEN and f.st != ROAR:
-			f.poise -= mult * (1.0 + s.get("stun", 0.0))
+			f.poise -= (minf(mult, 9.0) * (1.0 + s.get("stun", 0.0)) + s.get("poise", 0.0)) * (1.0 if not h.ai else MATE)
 			if f.poise <= 0.0:
 				f.st = BROKEN
 				f.t = 0.0
@@ -400,21 +750,12 @@ func _strike(f: Foe, mult: float, s: Dictionary, from: Vector3) -> void:
 		f.t = 0.0
 
 # ---------------------------------------------------------------- time
-# ---------------------------------------------------------------- time
 func tick(dt: float) -> void:
 	for q in later.duplicate():
 		q[0] -= dt
 		if q[0] <= 0.0:
 			later.erase(q)
 			q[1].call()
-	var h := me
-	h.cool = maxf(h.cool - dt, 0.0)
-	h.busy = maxf(h.busy - dt, 0.0)
-	h.slow_t = maxf(h.slow_t - dt, 0.0)
-	h.safe = maxf(h.safe - dt, 0.0)
-	h.dodged = maxf(h.dodged - dt, 0.0)
-	h.chain_t = maxf(h.chain_t - dt, 0.0)
-	h.calm += dt
 	slow = maxf(slow - dt, 0.0)
 	if combo > 0:
 		combo_t -= dt
@@ -422,25 +763,15 @@ func tick(dt: float) -> void:
 			happened.emit("combo", {"n": combo, "dmg": combo_dmg})
 			combo = 0
 			combo_dmg = 0.0
-	for id in h.cd:
-		h.cd[id] = maxf(h.cd[id] - dt, 0.0)
-	for b in h.buff:
-		h.buff[b] = maxf(h.buff[b] - dt, 0.0)
-	if h.dash_n < h.k.dashes:
-		h.dash_cd -= dt
-		if h.dash_cd <= 0.0:
-			h.dash_n += 1
-			h.dash_cd = h.k.dash_cd
-	if h.calm > 5.0 and h.alive():
-		h.hp = minf(h.hp_max, h.hp + h.hp_max * 0.05 * dt)
-	if h.down > 0.0:
-		h.down -= dt
-		if h.down <= 0.0:
-			h.down = 0.0
-			h.hp = h.hp_max
-			h.safe = 2.0
-			happened.emit("up", {})
+	var n := 0
+	for h in heroes.duplicate():
+		_live(h, dt)
+		if h != me:
+			if not body.riding: h.body.think(self, h, n, dt)
+			else: h.body.position = body.position
+			n += 1
 	_fly(dt)
+	_dead_men(dt)
 	var ft := dt * (SLOW if slow > 0.0 else 1.0)
 	_come(ft)
 	var busy := 0
@@ -448,43 +779,158 @@ func tick(dt: float) -> void:
 		if (f.st == WIND or f.st == STRIKE) and not f.boss:
 			busy += 1
 	for f in foes.duplicate():
-		busy += _think(f, ft, busy)
+		busy += _think(f, ft * (0.5 if f.late > 0.0 else 1.0), busy)
+		if f.burn > 0.0 and f.alive():
+			f.burn -= dt
+			f.burn_t -= dt
+			if f.burn_t <= 0.0:
+				f.burn_t = 0.5
+				_strike(f.burn_by, f, 0.28 * f.burn_by.might, {"tick": true}, f.pos)
+		f.mark = maxf(f.mark - dt, 0.0)
+		f.late = maxf(f.late - dt, 0.0)
 	for f in foes.duplicate():
 		if f.st == DEAD and f.t > 1.6:
 			f.gone += dt
 			if f.gone > 1.5:
 				foes.erase(f)
 
+func _live(h: Hero, dt: float) -> void:
+	h.cool = maxf(h.cool - dt, 0.0)
+	h.busy = maxf(h.busy - dt, 0.0)
+	h.slow_t = maxf(h.slow_t - dt, 0.0)
+	h.safe = maxf(h.safe - dt, 0.0)
+	h.dodged = maxf(h.dodged - dt, 0.0)
+	h.chain_t = maxf(h.chain_t - dt, 0.0)
+	h.hold_cd = maxf(h.hold_cd - dt, 0.0)
+	h.calm += dt
+	for id in h.cd:
+		h.cd[id] = maxf(h.cd[id] - dt, 0.0)
+	for b in h.buff:
+		h.buff[b] = maxf(h.buff[b] - dt, 0.0)
+	if not h.has("clone"): h.trick = Vector3.INF
+	var most: int = maxi(h.dashes, 3 if h.has("wings") else 0)
+	if h.dash_n < most:
+		h.dash_cd -= dt
+		if h.dash_cd <= 0.0:
+			h.dash_n += 1
+			h.dash_cd = h.k.dash_cd
+	if h.hold:
+		h.hold_t += dt
+		h.calm = 0.0
+		if h.cls == "swift":
+			h.guard -= 16.0 * dt
+			if h.guard <= 0.0: hold(false, h)
+	else:
+		h.guard = minf(100.0, h.guard + 15.0 * dt)
+	if h.god_t > 0.0:
+		h.god_t -= dt
+		if h.god_t <= 0.0: _mortal(h)
+	if rule.get("meter", false):
+		h.super_m = 100.0
+		if h.god_t <= 0.0: h.god_m = 100.0
+	if h.alive():
+		h.hp = minf(h.hp_max, h.hp + h.hp_max * ((0.05 if h.calm > 5.0 else 0.0) + h.regen) * dt)
+	if h.down > 0.0:
+		h.down -= dt
+		if h.down <= 0.0:
+			h.down = 0.0
+			h.hp = h.hp_max * (1.0 if h == me else 0.6)
+			h.safe = 2.0
+			happened.emit("up", {"by": h})
+
+## The raised dead walk up to the nearest foe and hack at it.
+func _dead_men(dt: float) -> void:
+	for m in bones.duplicate():
+		m.t -= dt
+		m.bite = maxf(0.0, m.bite - dt)
+		m.vel = Vector3.ZERO
+		if m.t <= 0.0:
+			bones.erase(m)
+			happened.emit("crumble", {"by": m.by, "at": m.pos})
+			continue
+		var f: Foe = null
+		for g in foes:
+			if g.alive() and not g.locked and flat(g.pos, m.pos) < 16.0 and absf(g.pos.y - m.pos.y) < 3.0 and (f == null or flat(g.pos, m.pos) < flat(f.pos, m.pos)):
+				f = g
+		if f == null or m.t > S.SKILL.g_dead.t - 0.6:
+			continue
+		var v := Vector3(f.pos.x - m.pos.x, 0, f.pos.z - m.pos.z)
+		m.yaw = rotate_toward(m.yaw, yaw_to(v), dt * 9.0)
+		if v.length() > f.k.rad + 1.0:
+			m.vel = v.normalized() * 4.0
+		for o in bones:
+			if o != m and flat(o.pos, m.pos) < 0.7:
+				m.vel += Vector3(m.pos.x - o.pos.x + 0.01, 0, m.pos.z - o.pos.z).normalized() * 1.6
+		var p := ground(world.push(m.pos + m.vel * dt, 0.3))
+		if absf(p.y - m.pos.y) < 1.2: m.pos = p
+		m.hit -= dt
+		if m.hit <= 0.0 and v.length() < f.k.rad + 1.5:
+			m.hit = 1.1
+			m.bite = 0.5
+			_strike(m.by, f, m.dmg, {"quiet": true, "push": 0.3, "stop": 0.0}, m.pos)
+
 func _fly(dt: float) -> void:
 	for w in shots.duplicate():
 		w.t += dt
 		var g: Foe = w.seek
-		if g and g.alive() and w.t < 0.9:
+		if g and g.alive() and w.t < 0.9 and not w.pierce:
 			var to: Vector3 = (g.pos + Vector3(0, 1.0, 0) - w.pos).normalized()
-			if to.dot(w.dir) > 0.2:
-				w.dir = w.dir.slerp(to, 1.0 - exp(-dt * 7.0)).normalized()
+			if to.dot(w.dir) > 0.2 or w.left > 0:
+				w.dir = w.dir.slerp(to, 1.0 - exp(-dt * (7.0 if w.left == 0 else 14.0))).normalized()
 		var was: Vector3 = w.pos
 		var now: Vector3 = was + w.dir * w.speed * dt
 		var end: bool = w.t > 1.6
 		var hit: Foe = null
 		for f in foes:
-			if f.alive() and not f.locked and flat(f.pos, now) < f.k.rad + 0.55 and now.y > f.pos.y - 0.4 and now.y < f.pos.y + f.k.tall + 0.4 + f.air:
+			if f.alive() and not f.locked and not f in w.had and flat(f.pos, now) < f.k.rad + (0.55 if not w.pierce else 1.3) and now.y > f.pos.y - 0.4 and now.y < f.pos.y + f.k.tall + 0.4 + f.air:
 				hit = f
 				break
 		if world.ray(was, now) < 0.99 or now.y < world.floor_at(now.x, now.y + 0.8, now.z) + 0.05:
 			end = true
 		w.pos = now
+		if hit and (w.pierce or w.left > 0) and not end: # goes on
+			w.had.append(hit)
+			happened.emit("struck", {"by": w.by, "id": w.id, "at": now})
+			_strike(w.by, hit, w.dmg, {"push": 2.0, "stun": 0.2}, was)
+			if not w.pierce:
+				w.left -= 1
+				w.t = 0.0
+				w.seek = null
+				for f in foes:
+					if f.alive() and not f.locked and not f in w.had and flat(f.pos, now) < 8.0 and (w.seek == null or flat(f.pos, now) < flat(w.seek.pos, now)):
+						w.seek = f
+				if w.seek == null: shots.erase(w)
+				else: w.dir = (w.seek.pos + Vector3(0, 1.0, 0) - now).normalized()
+			continue
 		if hit or end:
 			shots.erase(w)
 			var at := Vector3(now.x, world.floor_at(now.x, now.y + 0.8, now.z), now.z)
 			if w.burst > 0.0 and (hit or w.t < 1.6):
-				happened.emit("burst", {"id": w.id, "at": at if now.y - at.y < 3.0 else now, "r": w.burst})
+				happened.emit("burst", {"by": w.by, "id": w.id, "at": at if now.y - at.y < 3.0 else now, "r": w.burst})
 				for f in foes:
 					if f.alive() and not f.locked and f.pos.distance_to(Vector3(now.x, f.pos.y + clampf(now.y - f.pos.y, 0.0, 1.5), now.z)) - f.k.rad < w.burst:
-						_strike(f, w.dmg * _taught(w.id), {"push": 2.0, "stun": 0.2, "stop": 0.05}, now)
+						_strike(w.by, f, w.dmg, {"push": 2.0, "stun": 0.2, "stop": 0.05}, now)
 			elif hit:
-				happened.emit("struck", {"id": w.id, "at": now})
-				_strike(hit, w.dmg * _taught(w.id), {}, was)
+				happened.emit("struck", {"by": w.by, "id": w.id, "at": now})
+				_strike(w.by, hit, w.dmg, {}, was)
+
+## Whom a foe goes for: the nearest, rather a tank, rather the player; one who taunts holds it for a while.
+func _prey(f: Foe, dt: float) -> void:
+	f.tgt_t -= dt
+	if f.tgt and f.tgt.alive() and not f.tgt.has("hide") and heroes.has(f.tgt) and f.tgt_t > 0.0:
+		return
+	f.tgt_t = 0.7
+	if heroes.size() == 1:
+		f.tgt = me
+		return
+	var best := 1e9
+	for h in here():
+		if h.has("hide"): continue
+		var s: float = f.pos.distance_to(h.body.position) * (1.0 if h == me else 1.25) * (0.75 if h.cls == "tank" else 1.0) * (0.8 if h == f.tgt else 1.0)
+		if s < best:
+			best = s
+			f.tgt = h
+	if best == 1e9: f.tgt = me
 
 ## One foe for one moment. Returns 1 when it begins to strike.
 func _think(f: Foe, dt: float, busy: int) -> int:
@@ -505,9 +951,13 @@ func _think(f: Foe, dt: float, busy: int) -> int:
 		return 0
 	if f.st == IDLE and f.air <= 0.0 and (absf(f.pos.y - body.position.y) > 12.0 or flat(f.pos, body.position) > 30.0): # those far away cost nothing
 		return 0
+	_prey(f, dt)
+	var me := f.tgt
+	var body = me.body
+	var there_at: Vector3 = body.position if me.trick == Vector3.INF else me.trick # a shadow fools it
 	f.cool -= dt
 	f.stun = maxf(f.stun - dt, 0.0)
-	var d: Vector3 = body.position - f.pos
+	var d: Vector3 = there_at - f.pos
 	var far := Vector2(d.x, d.z).length()
 	var there: bool = me.alive() and not me.has("hide") and absf(d.y) < (3.2 if not f.boss else 9.0) and not calm
 	var go := Vector3.ZERO
@@ -615,15 +1065,16 @@ func _think(f: Foe, dt: float, busy: int) -> int:
 					f.pos = Vector3(p.x, y, p.z)
 				if f.mv.do == "leap":
 					f.air = sin(u * PI) * 3.2 if u < 1.0 else 0.0
-				elif not f.hit_yet and there and flat(f.pos, body.position) < f.k.rad + 0.9:
-					f.hit_yet = _reach_me(f, f.mv.get("mul", 1.0))
+				elif not f.hit_yet:
+					for h in here():
+						if flat(f.pos, h.body.position) < f.k.rad + 0.9 and absf(f.pos.y - h.body.position.y) < 3.0 and _hurt(h, f, f.dmg * f.mv.get("mul", 1.0)):
+							f.hit_yet = true
 				f.vel = (f.pos - was) / maxf(dt, 0.0001)
 			if f.t > last:
 				if f.mv.do == "leap":
 					f.air = 0.0
 					happened.emit("boom", {"at": f.pos, "r": f.mv.r, "foe": f, "big": true})
-					if there and far < f.mv.r + 0.3:
-						_reach_me(f, f.mv.get("mul", 1.0))
+					_press(f, f.pos, f.mv.r + 0.3, f.mv.get("mul", 1.0))
 				f.st = REST
 				f.t = 0.0
 		REST:
@@ -689,7 +1140,7 @@ func _aim_at(f: Foe, d: Vector3) -> void:
 			f.spots = [f.pos + (on.normalized() if on.length() > 0.1 else fwd(f.yaw)) * f.mv.far]
 			f.dash = f.pos
 		"leap":
-			var p: Vector3 = world.push(body.position, f.k.rad)
+			var p: Vector3 = world.push(f.tgt.body.position if f.tgt.trick == Vector3.INF else f.tgt.trick, f.k.rad)
 			f.spots = [f.pos + (p - f.pos).limit_length(f.mv.get("max", 18.0))]
 			f.dash = f.pos
 		_: f.spots = []
@@ -715,15 +1166,20 @@ func _walk(f: Foe, d: Vector3, far: float, busy: int) -> Vector3:
 func _let_go(f: Foe, d: Vector3, far: float, there: bool) -> void:
 	var m := f.mv
 	var mul: float = m.get("mul", 1.0)
+	var me := f.tgt
+	var body = me.body
 	match m.do:
 		"cut":
 			if absf(d.y) < 3.2 and there and far < f.k.reach + (0.35 if not f.boss else 0.6) and absf(angle_difference(f.yaw, yaw_to(d))) < (1.0 if not f.boss else 1.25) or (there and me.safe > 0.0 and me.dodged > 0.0 and far < f.k.reach + 3.2):
-				_reach_me(f, mul)
+				if me.trick == Vector3.INF: _hurt(me, f, f.dmg * mul)
+			for h in here(): # whoever else stands in its way
+				var e: Vector3 = h.body.position - f.pos
+				if h != me and absf(e.y) < 3.2 and Vector2(e.x, e.z).length() < f.k.reach and absf(angle_difference(f.yaw, yaw_to(e))) < 0.9:
+					_hurt(h, f, f.dmg * mul)
 		"slam":
 			var at: Vector3 = f.spots[0]
 			happened.emit("boom", {"at": at, "r": m.r, "foe": f, "big": f.boss})
-			if there and flat(at, body.position) < m.r + (3.0 if me.dodged > 0.0 else 0.2) and not (body.riding and body.position.y - at.y > 3.0):
-				_reach_me(f, mul)
+			_press(f, at, m.r + 0.2, mul)
 		"fan":
 			var n: int = m.n
 			var wide: float = m.get("wide", 0.30 * (n - 1))
@@ -757,11 +1213,14 @@ func _come(dt: float) -> void:
 		w.t += dt
 		var was: Vector3 = w.pos
 		w.pos = was + w.dir * w.speed * dt
-		var mid: Vector3 = body.position + Vector3(0, 1.0, 0)
-		if me.alive() and Vector2(w.pos.x - mid.x, w.pos.z - mid.z).length() < 0.62 and absf(w.pos.y - mid.y) < 1.2:
-			if _hurt(w.foe, w.dmg):
-				darts.erase(w)
-				happened.emit("dart_hit", {"at": w.pos, "col": w.col})
+		var got := false
+		for h in here():
+			var mid: Vector3 = h.body.position + Vector3(0, 1.0, 0)
+			if Vector2(w.pos.x - mid.x, w.pos.z - mid.z).length() < 0.62 and absf(w.pos.y - mid.y) < 1.2:
+				got = _hurt(h, w.foe, w.dmg, w.dir) or got
+		if got:
+			darts.erase(w)
+			happened.emit("dart_hit", {"at": w.pos, "col": w.col})
 			continue
 		if w.t > 3.2 or world.ray(was, w.pos) < 0.99:
 			darts.erase(w)
@@ -772,15 +1231,16 @@ func _come(dt: float) -> void:
 		if m.t <= 0.0:
 			marks.erase(m)
 			happened.emit("boom", {"at": m.pos, "r": m.r, "foe": m.foe, "big": false})
-			if me.alive() and flat(m.pos, body.position) < m.r + 0.1 and absf(body.position.y - m.pos.y) < 3.0:
-				_hurt(m.foe, m.dmg)
+			for h in here():
+				if flat(m.pos, h.body.position) < m.r + 0.1 and absf(h.body.position.y - m.pos.y) < 3.0:
+					_hurt(h, m.foe, m.dmg)
 
-## The blow has come as far as the player: it hurts, or it was dodged at the last moment and time stands still.
-func _reach_me(f: Foe, mul: float) -> bool:
-	return _hurt(f, f.dmg * mul)
-
-func _taught(id: String) -> float:
-	return 1.0 + 0.10 * (me.skill.get(id, 1) - 1)
+## Everybody inside a circle on the ground gets it.
+func _press(f: Foe, at: Vector3, r: float, mul: float) -> void:
+	for h in here():
+		var p: Vector3 = h.body.position
+		if flat(at, p) < r + (2.8 if h.dodged > 0.0 else 0.0) and absf(p.y - at.y) < 3.0:
+			_hurt(h, f, f.dmg * mul)
 
 func _slide(f: Foe, dt: float, go: Vector3) -> void:
 	f.vel = f.vel.lerp(go, 1.0 - exp(-dt * 9.0))
@@ -793,9 +1253,10 @@ func _slide(f: Foe, dt: float, go: Vector3) -> void:
 				var room: float = f.k.rad + g.k.rad + 0.15
 				if a.length() < room and a.length() > 0.001:
 					p += a.normalized() * (room - a.length()) * 0.5
-		var b := Vector3(p.x - body.position.x, 0, p.z - body.position.z)
-		if b.length() < f.k.rad + 0.4 and b.length() > 0.001 and absf(p.y - body.position.y) < 1.8:
-			p += b.normalized() * (f.k.rad + 0.4 - b.length())
+		for h in heroes:
+			var b := Vector3(p.x - h.body.position.x, 0, p.z - h.body.position.z)
+			if b.length() < f.k.rad + 0.4 and b.length() > 0.001 and absf(p.y - h.body.position.y) < 1.8:
+				p += b.normalized() * (f.k.rad + 0.4 - b.length())
 	p = world.push(p, f.k.rad)
 	var y: float = world.floor_at(p.x, p.y + 0.6, p.z)
 	if absf(y - f.pos.y) > 1.2 and f.st != DEAD: # does not step over an edge
@@ -803,36 +1264,92 @@ func _slide(f: Foe, dt: float, go: Vector3) -> void:
 	p.y = y
 	f.pos = p
 
-func _hurt(f: Foe, dmg: float) -> bool:
-	if me.safe > 0.0:
-		if me.dodged > 0.0:
-			me.dodged = 0.0
-			slow = 1.9
-			me.safe = maxf(me.safe, 0.5)
-			happened.emit("dodged", {"foe": f})
+## The blow has come as far as a hero: it hurts, it is caught, or it was dodged at the last moment and time stands still.
+func _hurt(h: Hero, f: Foe, dmg: float, way := Vector3.ZERO) -> bool:
+	var o: Vector3 = h.body.position
+	if h.safe > 0.0:
+		if h.dodged > 0.0:
+			h.dodged = 0.0
+			h.safe = maxf(h.safe, 0.5)
+			if h == me:
+				slow = 1.9
+				happened.emit("dodged", {"by": h, "foe": f})
 		return false
-	var d: float = dmg * rng.randf_range(0.9, 1.1) * (1.0 - me.def)
-	me.hp -= d
-	me.calm = 0.0
-	combo_t = minf(combo_t, 0.01) if combo > 0 else 0.0
-	happened.emit("hurt", {"foe": f, "dmg": d, "dead": me.hp <= 0.0})
-	if me.hp <= 0.0:
-		me.hp = 0.0
-		me.down = 3.2
-		me.buff = {}
-		slow = 0.0
-		later.clear()
-		if body.riding:
-			body.dismount()
+	var from: Vector3 = -way if way != Vector3.ZERO else f.pos - o
+	if h.hold and h.cls == "swift" and way == Vector3.ZERO and flat(f.pos, o) < 7.0 and f.alive():
+		_riposte(h, f)
+		return false
+	if h.hold and h.cls == "tank" and absf(angle_difference(h.body.yaw, yaw_to(from))) < 1.9:
+		var neat: bool = h.hold_t < 0.28
+		h.guard -= (6.0 if neat else 10.0 + 45.0 * dmg / h.hp_max)
+		h.safe = 0.2
+		h.super_m = minf(100.0, h.super_m + (9.0 if neat else 3.0))
+		if neat and way == Vector3.ZERO: # caught in the very moment: the foe loses its footing
+			if f.boss: f.poise -= 7.0
+			elif f.alive():
+				f.stun = 1.5
+				f.st = HURT
+				f.t = 0.0
+			if h == me: slow = 0.7
+		if h.guard <= 0.0:
+			h.guard = 0.0
+			h.hold = false
+			h.hold_cd = 2.5
+			happened.emit("hold", {"by": h, "on": false})
+		happened.emit("blocked", {"by": h, "foe": f, "neat": neat, "broke": h.guard <= 0.0})
+		return true
+	if h.has("aegis"):
+		h.safe = 0.2
+		happened.emit("blocked", {"by": h, "foe": f, "neat": false, "broke": false, "aegis": true})
+		return true
+	var d: float = dmg * rng.randf_range(0.9, 1.1) * (1.0 - h.def)
+	if h.has("stone"): d *= 0.5
+	if h.god_t > 0.0: d *= 0.65
+	if h.ai: d *= 0.6
+	if h.hold and h.cls == "great": d *= 0.7
+	if rule.get("god", false): d = 0.0
+	h.hp -= d
+	h.calm = 0.0
+	if h == me: combo_t = minf(combo_t, 0.01) if combo > 0 else 0.0
+	if h.has("thorn") and f and f.alive():
+		happened.emit("thorn", {"by": h, "foe": f})
+		_strike(h, f, 1.5, {"quiet": true}, o)
+	if h.hp <= 0.0 and h.has("scarab"):
+		h.buff.scarab = 0.0
+		h.hp = h.hp_max * 0.5
+		h.safe = 1.4
+		happened.emit("rose", {"by": h})
+		return true
+	happened.emit("hurt", {"by": h, "foe": f, "dmg": d, "dead": h.hp <= 0.0})
+	if h.hp <= 0.0:
+		h.hp = 0.0
+		h.down = 3.2 if h == me else 8.0
+		h.buff = {}
+		h.hold = false
+		h.trick = Vector3.INF
+		if h.god_t > 0.0: _mortal(h)
+		if h == me:
+			slow = 0.0
+			if body.riding:
+				body.dismount()
+			var up: Array = here()
+			if up.is_empty():
+				later.clear()
+			else: # somebody else goes on
+				later.append([0.9, func():
+					if not h.alive() and h == me:
+						var q: Array = here()
+						if not q.is_empty(): take(q[0])])
 	else:
-		me.safe = 0.35
+		h.safe = 0.35
+		if h.cls == "mage": h.hold = false
 	return true
 
 ## A drink from the bag.
-func drink() -> bool:
-	if not me.alive() or me.hp >= me.hp_max or me.cd.get("drink", 0.0) > 0.0:
+func drink(h: Hero = me) -> bool:
+	if not h.alive() or h.hp >= h.hp_max or h.cd.get("drink", 0.0) > 0.0:
 		return false
-	me.hp = minf(me.hp_max, me.hp + me.hp_max * 0.45)
-	me.cd["drink"] = 8.0
-	happened.emit("drink", {})
+	h.hp = minf(h.hp_max, h.hp + h.hp_max * 0.45)
+	h.cd["drink"] = 8.0
+	happened.emit("drink", {"by": h})
 	return true

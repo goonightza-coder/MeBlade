@@ -89,6 +89,12 @@ func icon(id: String, c: Vector2, r: float, col: Color) -> void:
 
 ## The picture of a skill or a key.
 func ic(id: String, c: Vector2, r: float, col: Color) -> void:
+	if G_ICON.has(id):
+		for i in 12:
+			var u := Vector2.from_angle(i * PI / 6)
+			draw_line(c + u * r * 0.98, c + u * r * (1.20 if i % 3 == 0 else 1.08), Color(col, 0.75 * col.a), r * 0.07, true)
+		ic(G_ICON[id], c, r * 0.86, col)
+		return
 	var D := Color(INK, 0.85); var ln := func(a: Array, w: float, k := col) -> void: draw_polyline(pl(c, r, a), k, r * w, true)
 	var pg := func(a: Array, k := col) -> void: draw_colored_polygon(pl(c, r, a), k)
 	var ci := func(x: float, y: float, q: float, k := col) -> void: draw_circle(c + Vector2(x, y) * r, r * q, k, true, -1, true)
@@ -153,6 +159,8 @@ func ic(id: String, c: Vector2, r: float, col: Color) -> void:
 			for i in 2: ln.call([-0.50 + i * 0.44, -0.42, -0.10 + i * 0.44, 0, -0.50 + i * 0.44, 0.42], 0.15)
 		_: ic0(id, c, r, col)
 
+## the skills of the gods borrow the picture of a kindred one and get rays around it
+const G_ICON := {"g_storm": "bolt", "g_spear": "thrust", "g_tide": "wave", "g_whirl": "hole", "g_dash": "p_dash", "g_sand": "tornado", "g_scale": "execute", "g_sun": "nova", "g_scarab": "heal", "g_gung": "judge", "g_rune": "ice", "g_smash": "quake", "g_roar": "shout", "g_raven": "rain", "g_dead": "clone", "g_reap": "cleave", "g_fear": "taunt", "g_ghost": "orb"}
 func ic0(id: String, c: Vector2, r: float, col: Color) -> void:
 	match id:
 		"fly": # a blade with two gusts of wind under it

@@ -1,5 +1,5 @@
 extends Node3D
-## Shows figures side by side: -- --out=/tmp/x.png a b c  (names of foes); --turn=radians --clip=name --t=seconds
+## Shows figures side by side: -- --out=/tmp/x.png a b c  (names of foes, or @who:class:weapon:coat:relic for a person); --turn=radians --clip=name --t=seconds
 const Rig = preload("res://scripts/body/rig.gd")
 const Stray = preload("res://scripts/body/stray.gd")
 const People = preload("res://scripts/body/people.gd")
@@ -36,7 +36,16 @@ func _ready() -> void:
 		var n: String = names[i]
 		var r: Node3D
 		var st: Object
-		if n.begins_with("x_") or n.contains("+"):
+		if n.begins_with("@"):
+			var q := n.substr(1).split(":")
+			var god := {}
+			if q.size() > 4 and q[4] != "": god = preload("res://scripts/play/skills.gd").RELIC[q[4]][1]
+			var own := {}
+			if q.size() > 5: own = str_to_var(q[5].replace(";", ":"))
+			r = People.make(q[0], q[1], q[2], q[3], own, god)
+			(r as Rig).staff = 1.0 if q[1] == "mage" else 0.0
+			(r as Rig).carry(People.POSE.get(q[1], []), true)
+		elif n.begins_with("x_") or n.contains("+"):
 			var q := n.split("+")
 			r = People.foe(q[0])
 			for x in q.slice(1):
@@ -64,6 +73,8 @@ func _ready() -> void:
 	add_child(cam)
 	cam.current = true
 	cam.look_at_from_position(Vector3(0, 1.1 * float(arg.zoom) - (rows - 1) * 1.175 * float(arg.zoom) + 1.6, 6), Vector3(0, 1.1 * float(arg.zoom) - (rows - 1) * 1.175 * float(arg.zoom), 0))
+	if arg.has("y"): cam.position.y = float(arg.y) # close to the faces
+	if arg.has("y"): cam.rotation.x = -0.1
 	for i in 6: await get_tree().process_frame
 	await RenderingServer.frame_post_draw
 	get_viewport().get_texture().get_image().save_png(arg.out)

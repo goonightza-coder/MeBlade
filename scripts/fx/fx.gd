@@ -1,6 +1,8 @@
 extends Node3D
 ## Skill effects, brought over from MeBlade: every skill is put together from a few drawn pieces (arcs, waves, cracks, signs, columns, clouds, rocks, crystals).
 const Figs = preload("res://scripts/body/people.gd")
+const More = preload("res://scripts/fx/more.gd")
+var more := More.new()
 const GOLD := [Color(1.0, 0.74, 0.26), Color(0.92, 0.36, 0.03)]
 const BLUE := [Color(0.42, 0.72, 1.0), Color(0.04, 0.16, 0.95)]
 const VIOLET := [Color(0.86, 0.46, 1.0), Color(0.34, 0.03, 0.85)]
@@ -39,6 +41,7 @@ static func of(kind: String) -> Array:
 
 
 func _ready() -> void:
+	more.fx = self
 	lamp.omni_range = 10.0
 	lamp.light_energy = 0.0
 	lamp.visible = false
@@ -322,7 +325,7 @@ func dim(k: float, secs: float) -> void:
 func light(at: Vector3, c: Color, e: float) -> void:
 	lamp.position = at
 	lamp.light_color = c
-	lamp_v = maxf(lamp_v, e)
+	lamp_v = maxf(lamp_v, minf(e, 5.0 + e * 0.25)) # a bright floor must not turn white
 
 func rush(c: Color, k: float, at := Vector3.INF) -> void:
 	if quiet or lite:
@@ -371,7 +374,14 @@ func drop(name: String) -> void:
 			e.t = maxf(e.t, e.dur * 0.72)
 		bound.erase(name)
 
+## Everything that follows this figure lets go: it is about to be taken away.
+func lose(r: Node3D) -> void:
+	for n in bound.keys():
+		if not bound[n].is_empty() and bound[n][0].on == r:
+			drop(n)
+
 func clear() -> void:
+	more.clear()
 	for e in live:
 		e.n.queue_free()
 	live.clear()
@@ -384,6 +394,7 @@ func clear() -> void:
 	lamp_v = 0.0
 
 func tick(dt: float) -> void:
+	more.tick(dt)
 	if dt > 0.0:
 		for c in get_children():
 			if c is MeshInstance3D and c.has_meta("spin"):
@@ -442,6 +453,19 @@ func tick(dt: float) -> void:
 
 ## What flies: a ball of fire or light, blades, a disc, a wave of the sword.
 func shot(id: String, k: float, col := ICE) -> Node3D:
+	if id == "g_ghost":
+		var o := Node3D.new()
+		add_child(o)
+		var m := MeshInstance3D.new()
+		m.mesh = load("res://assets/gods/w_souling.res")
+		m.material_override = _mat("soul")
+		m.layers = 3
+		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		m.scale = Vector3.ONE * 1.3
+		for q in [["c1", LIFE[0]], ["c2", LIFE[1]], ["p", Vector4(1.8, 0, 0, 0)], ["t", 0.0]]:
+			m.set_instance_shader_parameter(q[0], q[1])
+		o.add_child(m)
+		return o
 	var o := Node3D.new()
 	add_child(o)
 	var part := func(form: String, s: String, xf: Transform3D, c: Array, p: Vector4, t := 0.25) -> MeshInstance3D:
@@ -613,6 +637,7 @@ func clash(at: Vector3, c: Array, s: float) -> void:
 
 ## What lasts as long as the spell does.
 func keep(h, r: Node3D) -> void:
+	more.auras(h, r)
 	var up := Vector3(0, 1.05, 0)
 	var k := str(h.id)
 	var want := {"aegis": h.has("aegis"), "rage": h.has("rage"), "poison": h.has("poison")}
@@ -635,6 +660,8 @@ static func ahead(r: Node3D, d: float, y := 0.0) -> Vector3:
 
 ## When the key is pressed.
 func cast(id: String, r: Node3D, yaw: float, at: Vector3) -> void:
+	if more.cast(id, r, yaw, at):
+		return
 	var o := r.global_position
 	var up := Vector3(0, 1.1, 0)
 	match id:
@@ -782,6 +809,8 @@ func cast(id: String, r: Node3D, yaw: float, at: Vector3) -> void:
 
 ## When it strikes.
 func hit(id: String, r: Node3D, yaw: float, at: Vector3, rad: float, d := {}) -> void:
+	if more.hit(id, r, yaw, at, rad, d):
+		return
 	var o := r.global_position
 	var up := Vector3(0, 1.1, 0)
 	match id:

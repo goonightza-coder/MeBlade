@@ -44,9 +44,12 @@ func stick(v: Vector2) -> void:
 	g._input(e)
 func snap(n: String) -> void:
 	if not arg.has("shots"): return
-	g.hud.queue_redraw()
-	await RenderingServer.frame_post_draw
+	RenderingServer.render_loop_enabled = true
+	for i in 3:
+		g.hud.queue_redraw()
+		await RenderingServer.frame_post_draw
 	get_viewport().get_texture().get_image().save_png("%s_%s.png" % [arg.shots, n])
+	RenderingServer.render_loop_enabled = false # drawing what nobody keeps is slow without a graphics card
 func go(map: String) -> void:
 	g.ready_to_walk = false
 	g.battle.clear()
@@ -65,9 +68,11 @@ func _ready() -> void:
 		arg[q[0]] = q[1] if q.size() > 1 else "1"
 	seed(3)
 	RenderingServer.viewport_set_measure_render_time(get_viewport().get_viewport_rid(), true)
+	if arg.has("store"): Pf.trial = false
 	await start(true)
+	if arg.has("store"): check("the version to give away starts small", g.prof.gold == 3000 and g.prof.stones == 20 and g.battle.rule.is_empty())
 	var only: String = arg.get("only", "all")
-	for q in [["look", look], ["bag", bag], ["fight", fight], ["fly", fly], ["raid", raid], ["lords", lords], ["story", story], ["keep", keep]]:
+	for q in [["look", look], ["bag", bag], ["fight", fight], ["fly", fly], ["raid", raid], ["lords", lords], ["story", story], ["book", book], ["gods", gods], ["hold", hold], ["mates", mates], ["person", person], ["lesson", lesson], ["master", master], ["keep", keep]]:
 		if only in ["all", q[0]]:
 			print("== ", q[0])
 			await q[1].call()
@@ -79,12 +84,17 @@ func _ready() -> void:
 	print("PLAY bad=", bad)
 	get_tree().quit(1 if bad else 0)
 
+var first := false
 func start(fresh: bool) -> void:
 	g = load("res://main.tscn").instantiate()
 	g.save_path = "user://test_play.save"
 	if fresh:
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(g.save_path))
+	if fresh and arg.get("only", "") != "lesson" and not first: g.prof.taught.start = true
+	g.prof.taught.start = not first
 	add_child(g)
+	if first: g.prof.taught.erase("start")
+	else: g.prof.taught.start = true
 	g.battle.rng.seed = 5
 	g.battle.happened.connect(func(w, _d): seen[w] = seen.get(w, 0) + 1)
 	for i in 900:
@@ -96,10 +106,17 @@ func look() -> void:
 	await tap("who")
 	await frames(3)
 	check("the page opens", g.hud.page == "who")
+	await tap("looks")
+	await frames(2)
 	for w in People.WHO:
 		await tap("w_" + w)
+		await tap("made")
 		await frames(2)
-		check("becomes " + w, g.prof.who == w and g.show_.hero.rig.get_meta("parts").size() >= 4)
+		await tap("looks")
+		await frames(2)
+		check("becomes " + w, g.hud.page == "make" and g.prof.who == w and g.show_.hero.rig.get_meta("parts").size() >= 4)
+	await tap("made")
+	await frames(2)
 	for c in Sk.ORDER:
 		await tap("c_" + c)
 		await frames(2)
@@ -141,7 +158,7 @@ func bag() -> void:
 	await tap("sell")
 	await frames(2)
 	check("junk turns into gold", pf.gold > gold and pf.by_id(junk.id).is_empty())
-	for i in 70: pf.add(pf.thing(["weapon", "armor", "ring", "neck"][i % 4], i % 5, 3, pf.cls))
+	for i in 70: pf.add(pf.thing(Pf.SLOT[i % 7], i % 5, 3, pf.cls))
 	await frames(2)
 	await tap("fs_ring")
 	await frames(2)
@@ -156,7 +173,7 @@ func bag() -> void:
 	await frames(2)
 	await tap("clear_c")
 	await frames(2)
-	check("plain things sold at once", pf.items.all(func(q): return q.g > 0 or pf.on(q)))
+	check("plain things sold at once", pf.items.all(func(q): return q.g > 0 or pf.owner_of(q) >= 0))
 	g.hud.open("shop")
 	await frames(2)
 	n = pf.potions
@@ -169,9 +186,11 @@ func bag() -> void:
 	check("buys a weapon", pf.items.size() == n + 1)
 	g.hud.open("skill")
 	await frames(2)
-	await tap("t_" + g.battle.me.k.pick[0])
+	await tap("b_" + g.battle.me.kit[0])
 	await frames(2)
-	check("learns a skill", pf.skill_lv(g.battle.me.k.pick[0]) == 2)
+	await tap("t_" + g.battle.me.kit[0])
+	await frames(2)
+	check("learns a skill", pf.skill_lv(g.battle.me.kit[0]) == 2)
 	pf.quests[0].have = pf.quests[0].need
 	g.hud.open("quest")
 	await frames(2)
@@ -204,7 +223,7 @@ func fight() -> void:
 				if g.battle.me.busy <= 0.0 and not g.me.leaping(): break
 				await frames(1)
 			await tap("s%d" % i)
-			var w: float = Sk.SKILL[g.battle.me.k.pick[i]].get("wait", 0.25)
+			var w: float = Sk.SKILL[g.battle.me.kit[i]].get("wait", 0.25)
 			await frames(int(w * 30) + 3)
 			await snap("%s_s%d" % [c, i])
 			await frames(12)
@@ -419,6 +438,287 @@ func story() -> void:
 	check("the next gate leads on", g.story.gate == "tale")
 
 ## What was saved is there again.
+## Every skill of the book: worn by a finger, used once, and it does what it says.
+func book() -> void:
+	await go("dojo")
+	var P0 := Vector3(0, 0, -3.0)
+	var pf = g.prof
+	pf.gold = 9000000
+	pf.lv = 10
+	g.become("kael", "tank")
+	g.hud.open("skill"); await frames(2)
+	var n := 0
+	for c in ["tank", "swift", "mage", "great", "all"]:
+		await tap("line_" + c); await frames(1)
+		for id in Sk.BOOK[c]:
+			await tap("b_" + id); await frames(1)
+			if not pf.knows(id): await tap("l_" + id); await frames(1)
+			if pf.knows(id) and g.hud.keys.has("put_0"): n += 1
+	check("all %d skills can be learnt" % n, n == 55)
+	await tap("line_all"); await frames(1)
+	await tap("b_p_dash"); await frames(1); await tap("put_0"); await frames(1)
+	await tap("b_p_hp"); await frames(1); await tap("put_1"); await frames(1)
+	check("carried skills count", pf.crew[0].pas[0] == "p_dash" and g.battle.me.dashes == 2)
+	g.hud.close()
+	for c in Sk.ORDER:
+		g.become({"tank": "kael", "swift": "lyra", "mage": "neera", "great": "dorn"}[c], c)
+		for id in Sk.BOOK[c] + (Sk.SKILL.keys().filter(func(k): return k.begins_with("g_")) if c == "great" else []):
+			if id.begins_with("g_"): g.battle.me.kit = [id, "sweep", "split", "leap"]
+			else:
+				pf.put_skill(id, 0); g.changed()
+			three(P0, 12)
+			for f in g.battle.foes: f.cool = 5.0
+			g.me.put(P0 + Vector3(0, 0, 2.9), 0.0); g.eye.behind(g.me)
+			g.battle.me.cd.clear(); g.battle.me.buff.clear(); g.battle.me.hp = g.battle.me.hp_max * 0.6; g.battle.me.busy = 0.0; g.battle.me.safe = 0.0
+			seen = {}
+			await frames(3)
+			var hp: float = g.battle.me.hp
+			await tap("s0")
+			var s: Dictionary = Sk.SKILL[id]
+			await frames(4)
+			if arg.has("shots") and arg.has("clip"): await snap("k_%s_a" % id)
+			var long: float = s.get("wait", 0.2) + s.get("hits", 1) * s.get("every", 0.0)
+			await frames(int(minf(long, 1.2) * 30) + 8)
+			await snap("k_" + id)
+			await frames(int(maxf(long - 1.2, 0.0) * 30) + (60 if s.what == "summon" else 20))
+			var did: bool = seen.has("skill") and (seen.has("hit") or (s.what == "buff" and (not g.battle.me.buff.values().filter(func(v): return v > 0.0).is_empty() or g.battle.me.hp > hp)))
+			if not did: check("%s works %s" % [id, seen], false)
+	check("all skills have been used", true)
+	g.battle.clear()
+
+## The shapes of the gods, with the skills they lend.
+func gods() -> void:
+	await go("dojo")
+	var pf = g.prof
+	pf.lv = 12
+	for n in Sk.RELIC:
+		var t: Dictionary = pf.add(Pf.holy(n, 12))
+		var c: String = t.cls if t.cls != "" else "swift"
+		g.become({"tank": "aria", "swift": "lyra", "mage": "shin", "great": "leon"}[c], c)
+		pf.crew[0].worn = {}
+		pf.arm_best(0)
+		for s in ["ring", "neck", "ear", "brace"]: pf.crew[0].worn.erase(s)
+		if t.slot != "weapon":
+			pf.crew[0].worn[c] = pf.add(pf.thing("weapon", 1, 5, c)).id
+		pf.wear(t)
+		g.changed()
+		three(Vector3(0, 0, -3), 12)
+		g.me.put(Vector3(0.6, 0, 1.0), 0.0); g.eye.behind(g.me)
+		seen = {}
+		g.battle.me.god_m = 100.0; g.battle.me.busy = 0.0
+		await frames(3)
+		var was: int = g.show_.hero.rig.get_meta("parts").size()
+		await tap("god")
+		await frames(16); await snap("g_%s_a" % n); await frames(20)
+		var ok: bool = g.battle.me.god_t > 0.0 and g.battle.me.hand()[0] == Sk.RELIC[n][2][0] and g.show_.hero.rig.get_meta("parts").size() > was
+		check("turns with " + n, ok)
+		for i in Sk.RELIC[n][2].size():
+			g.battle.me.busy = 0.0
+			await tap("s%d" % i); await frames(16); await snap("g_%s_%d" % [n, i]); await frames(14)
+		g.battle.me.god_t = 0.1
+		await frames(8)
+		if g.show_.hero.rig.get_meta("parts").size() != was: check("turns back " + n, false)
+	g.battle.clear()
+
+## The big key of every class, the finishing move, strokes in the middle of the screen, the other hand.
+func hold() -> void:
+	await go("dojo")
+	for c in Sk.ORDER:
+		g.become({"tank": "kael", "swift": "lyra", "mage": "neera", "great": "dorn"}[c], c)
+		three(Vector3(0, 0, -3), 6)
+		if not c in ["tank", "swift"]:
+			for f in g.battle.foes: f.cool = 9.0
+		g.me.put(Vector3(-1.8, 0, -0.6), 0.0); g.eye.behind(g.me)
+		g.battle.me.hp = g.battle.me.hp_max; g.battle.me.safe = 0.0; g.battle.me.busy = 0.0; g.battle.me.guard = 100.0; g.battle.me.buff.clear()
+		await frames(4)
+		seen = {}
+		var p := at("hold")
+		ev(p, true, 4)
+		for i in (240 if c in ["tank", "swift"] else 45):
+			await frames(1)
+			if i == 24: await snap("h_%s" % c)
+			if seen.has("blocked") or seen.has("riposte"): break
+		if c in ["tank", "swift"]: await snap("h_%s_b" % c)
+		ev(p, false, 4)
+		await frames(6)
+		if not c in ["tank", "swift"]: await snap("h_%s_b" % c)
+		await frames(16)
+		check("%s: %s" % [c, Sk.HOLD[c][0]], seen.has({"tank": "blocked", "swift": "riposte", "mage": "release", "great": "release"}[c]) and (c == "tank" or seen.has("hit")))
+		g.battle.me.super_m = 100.0; g.battle.me.busy = 0.0; seen = {}
+		three(g.me.position + Vector3(0, 0, -3), 8)
+		await frames(2)
+		await tap("super")
+		await frames(int(Sk.SUPER_T[c] * 30) + 5); await snap("u_%s" % c); await frames(16)
+		check(c + " finishes", seen.has("super") and seen.get("hit", 0) >= 3 and g.battle.me.super_m < 60.0)
+	# a flick is a blow, two fingers a dodge, a slow stroke turns
+	three(Vector3(0, 0, -3), 8)
+	g.me.put(Vector3(0, 0, -1.0), 0.0); g.eye.behind(g.me); g.battle.me.busy = 0.0; g.battle.me.cool = 0.0
+	for f in g.battle.foes: f.st = 1
+	await frames(12)
+	seen = {}
+	var m: Vector2 = g.hud.size * Vector2(0.55, 0.4)
+	ev(m, true, 6); drag(m, m + Vector2(45, 0), 6); drag(m + Vector2(45, 0), m + Vector2(110, 0), 6); ev(m + Vector2(110, 0), false, 6)
+	check("a flick cuts", seen.has("cut"))
+	await frames(20)
+	seen = {}
+	g.battle.me.dash_n = 1
+	ev(m, true, 6); ev(m + Vector2(90, 0), true, 7)
+	drag(m, m + Vector2(70, 0), 6); drag(m + Vector2(90, 0), m + Vector2(160, 0), 7)
+	ev(m, false, 6); ev(m, false, 7)
+	check("two fingers dodge", seen.has("dodge"))
+	g.prof.set_.left = true; g.settings()
+	await frames(3); await snap("left")
+	check("the keys lie on the other side", at("attack").x < g.hud.size.x * 0.3 and g.hud.stick_home().x > g.hud.size.x * 0.7)
+	var from: Vector3 = g.me.position
+	g.battle.clear(); g.battle.me.busy = 0.0
+	stick(Vector2(0, -1)); await frames(25); stick(Vector2.ZERO)
+	check("and one walks with the right thumb", g.me.position.distance_to(from) > 1.5)
+	g.prof.set_.left = false; g.settings()
+
+func drag(a: Vector2, b: Vector2, i: int) -> void:
+	var e := InputEventScreenDrag.new()
+	e.index = i
+	e.position = b
+	e.relative = b - a
+	g._input(e)
+
+## Others come along, fight by themselves, and one can be any of them.
+func mates() -> void:
+	var pf = g.prof
+	pf.lv = 8
+	while pf.crew.size() < 4: pf.add_person(Pf.person(["rin", "neera", "leon", "mira"][pf.crew.size()], ["swift", "mage", "great", "tank"][pf.crew.size()], "เพื่อน"))
+	g.changed()
+	await go("dojo")
+	check("three come along", g.battle.heroes.size() == 4 and g.show_.crew.size() == 4)
+	three(Vector3(0, 0, -4), 8)
+	for f in g.battle.foes: f.st = 1
+	g.me.put(Vector3(0, 0, 2.0), 0.0); g.eye.behind(g.me)
+	var by := {}
+	var see := func(w, d): if w == "hit": by[d.by.id] = by.get(d.by.id, 0) + 1
+	g.battle.happened.connect(see)
+	for i in 240:
+		await frames(1)
+		if i in [60, 120]: await snap("m_%d" % i)
+		if g.battle.foes.is_empty(): three(Vector3(0, 0, -4), 8)
+		g.battle.me.hp = g.battle.me.hp_max
+	print("   hits by the others: ", by)
+	check("they fight by themselves", by.size() >= 3 and not by.has(g.battle.me.id))
+	var other = g.battle.heroes.filter(func(h): return h != g.battle.me and h.alive())[0]
+	var was = g.battle.me
+	var p: Vector3 = other.body.position
+	await frames(1)
+	p = other.body.position
+	await tap("mate_%d" % other.id)
+	check("a touch takes one over", g.battle.me == other and g.me.position.distance_to(p) < 1.0 and was.ai and pf.cur == other.who and g.show_.hero.rig.get_parent() == g.me.lean)
+	await frames(20); await snap("m_swap")
+	stick(Vector2(0, -1)); await frames(20); stick(Vector2.ZERO)
+	# when one falls another goes on
+	g.battle.me.safe = 0.0; g.battle.me.buff.clear()
+	was = g.battle.me
+	g.battle.clear()
+	var f = g.battle.add_foe("frost", g.me.position + Vector3(0, 0, -2), 8)
+	g.battle.me.hp = 0.5
+	g.battle._hurt(g.battle.me, f, 50.0)
+	await frames(60)
+	check("another goes on when one falls", g.battle.me != was and g.battle.me.alive())
+	await go("forest")
+	check("they are there after a journey", g.battle.heroes.all(func(h): return h.body.position.distance_to(g.me.position) < 6.0))
+	var a: Vector3 = g.me.position
+	for i in 200:
+		stick(toward(g.battle.foes[0].pos) if i < 120 else Vector2.ZERO); await frames(1)
+	print("   walked %.0f m, the others are %s m away" % [a.distance_to(g.me.position), g.battle.heroes.map(func(h): return snappedf(h.body.position.distance_to(g.me.position), 0.1))])
+	check("and keep up", g.battle.heroes.all(func(h): return h.body.position.distance_to(g.me.position) < 24.0 and h.body.position.is_finite()))
+	pf.set_.mates = 1; g.changed(); await frames(2)
+	check("fewer when one wants", g.battle.heroes.size() == 2 and g.show_.crew.size() == 2)
+	pf.set_.mates = 3
+	pf.team = []; g.changed(); await frames(2)
+	check("alone again", g.battle.heroes.size() == 1)
+
+## Somebody new, with gifts, and the code of the save.
+func person() -> void:
+	var pf = g.prof
+	while pf.crew.size() > 1: pf.dismiss(pf.crew.size() - 1)
+	pf.lv = 5
+	g.changed()
+	g.hud.open("who"); await frames(2)
+	await tap("add"); await frames(3)
+	check("the page for somebody new", g.hud.page == "make")
+	await tap("w_rin"); await frames(1); await tap("c_mage"); await frames(1); await tap("col_hc_5"); await frames(1); await tap("dice"); await frames(1)
+	var r: Rect2 = g.hud.keys.sl_eye
+	ev(r.get_center(), true, 1); drag(r.get_center(), Vector2(r.end.x - 20, r.get_center().y), 1); ev(Vector2(r.end.x - 20, r.get_center().y), false, 1)
+	check("a slider moves", g.hud.mk.m.get("eye", 0.0) > 0.7)
+	await frames(2)
+	await tap("made"); await frames(3)
+	check("joins the crew", pf.crew.size() == 2 and pf.crew[1].hc == 5 and pf.crew[1].cls == "mage" and 1 in pf.team and g.battle.heroes.size() == 2 and not pf.worn_in("weapon", "", 1).is_empty())
+	var hp: float = g.battle.heroes[1].hp_max
+	await tap("st_vit_10"); await frames(2)
+	check("gifts count", pf.crew[1].st.vit == 10 and pf.points(1) == 2 and g.battle.heroes[1].hp_max > hp * 1.05)
+	await tap("play"); await frames(3)
+	check("is played", pf.cur == 1 and g.battle.me.cls == "mage")
+	for s in ["shield", "ear", "brace"]:
+		var t: Dictionary = pf.add(pf.thing(s, 3, 9))
+		g.hud.sel = 0
+		g.hud.open("gear"); g.hud.sel = 0; await frames(2)
+		await tap("i_%d" % t.id); await frames(1); await tap("wear"); await frames(2)
+		if pf.owner_of(t) != 0: check("wears a " + s, false)
+	pf.gold = 777
+	var code: String = pf.code()
+	print("   a save code of %d letters" % code.length())
+	pf.gold = 1; pf.crew[1].name = "x"
+	check("a code brings everything back", pf.take_code(code) and pf.gold == 777 and pf.crew[1].name != "x")
+	check("a wrong code does nothing", not pf.take_code(code.substr(0, code.length() - 30)) and not pf.take_code("MB1hello") and pf.gold == 777)
+	g.hud.close(); g.muster(true)
+
+func lesson() -> void:
+	g.free(); await frames(2)
+	first = true
+	await start(true)
+	first = false
+	check("lessons begin", g.lesson.on())
+	await frames(3); await snap("t_0")
+	stick(Vector2(0, -1)); await frames(50); stick(Vector2.ZERO)
+	var m: Vector2 = g.hud.size * Vector2(0.55, 0.45)
+	ev(m, true, 6)
+	for i in 12: drag(m, m + Vector2(30, 0), 6); await frames(1)
+	ev(m, false, 6); await frames(2)
+	check("walking and looking", g.lesson.i == 2)
+	await frames(12); await snap("t_2")
+	var t0 := 0
+	var L: int = g.lesson.i
+	for i in 2400:
+		await frames(1)
+		if not g.lesson.on(): break
+		var f = g.battle.target(30.0)
+		match g.lesson.STEPS[g.lesson.i][0]:
+			"cut":
+				if f and f.pos.distance_to(g.me.position) > 2.5: stick(toward(f.pos))
+				else: stick(Vector2.ZERO)
+				if i % 12 == 0: await tap("attack")
+			"skill": if i % 20 == 0: await tap("s0")
+			"hold":
+				if i % 40 == 0: ev(at("hold"), true, 5)
+				elif i % 40 == 30: ev(at("hold"), false, 5)
+			"dodge": if i % 20 == 0: await tap("dodge")
+			"super": if i % 20 == 0: await tap("super")
+			"fly": if i % 100 == 0: await tap("fly")
+		if g.lesson.i != L:
+			L = g.lesson.i
+			if L >= 0: await snap("t_%d" % L)
+	check("all lessons done", not g.lesson.on() and g.prof.taught.has("start"))
+
+func master() -> void:
+	g.hud.open("master"); await frames(2)
+	var pf = g.prof
+	var n: int = pf.gold
+	await tap("m_gold"); await tap("m_relic"); await tap("m_book"); await tap("m_t_god"); await frames(2)
+	check("the master gives", pf.gold == n + 1000000 and pf.items.filter(func(t): return Pf.relic(t) != "").size() >= 12 and pf.known.size() == 55 and g.battle.rule.get("god", false))
+	await tap("m_t_god"); await tap("m_open"); await frames(1)
+	await tap("m_go_ice")
+	for i in 600:
+		await frames(1)
+		if g.ready_to_walk and g.place.world.map_name == "ice": break
+	check("and sends one anywhere", g.place.world.map_name == "ice")
+
 func keep() -> void:
 	g.prof.gold = 123456
 	g.prof.lv = 17
@@ -432,6 +732,7 @@ func keep() -> void:
 
 ## Time of the scripts for a frame in the middle of a fight (without a picture, on this machine).
 func cost() -> void:
+	four()
 	for m in ["dojo", "metro", "forest", "castle"]:
 		await go(m)
 		if m == "metro":
@@ -453,10 +754,19 @@ func cost() -> void:
 func pages() -> void:
 	for i in 40: g.prof.add(g.prof.thing(["weapon", "armor", "ring", "neck", "weapon"][i % 5], (i * 7) % 5, 3 + i % 6, g.prof.cls if i % 3 else Sk.ORDER[i % 4]))
 	g.prof.cleared = {"station": 2, "tale": 1}
-	for p in ["who", "gear", "shop", "skill", "quest", "map", "set"]:
+	g.prof.crew.append(Pf.person("rin", "swift", "ริน")); g.prof.crew.append(Pf.person("neera", "mage", "นีรา")); g.prof.crew[2].hc = 6; g.prof.crew[2].m = {"eye": 0.8}
+	g.prof.lv = 24; g.prof.team = [1, 2]; g.prof.add(Pf.holy("hammer", 20)); g.prof.add(Pf.holy("ear_soul", 20)); g.prof.add(Pf.holy("khopesh", 20))
+	for i in 3: g.prof.arm_best(i)
+	g.changed()
+	for p in ["who", "gear", "shop", "skill", "quest", "map", "set", "master"]:
 		g.hud.open(p)
 		await frames(4)
+		if p == "gear": await tap("asgod"); await frames(8)
+		if p == "who": RenderingServer.render_loop_enabled = true; await frames(24)
 		await snap("p_" + p)
+		if p == "who":
+			await tap("sel_2"); await tap("looks"); await frames(10); await snap("p_make"); await tap("near"); await frames(4); await snap("p_make2"); g.hud.open("who")
+		if p == "shop": await tap("shelf_god"); await frames(3); await snap("p_shop2")
 	g.hud.close()
 
 func tris() -> int:
@@ -465,6 +775,7 @@ func tris() -> int:
 
 ## What a frame costs in every map, standing among the first camp and looking round. Needs a screen.
 func count() -> void:
+	four()
 	for m in ["metro", "dojo", "forge", "station", "tale", "forest", "ice", "desert", "sea", "castle", "throne"]:
 		await go(m)
 		var worst := [0, 0, 0, 0]
@@ -474,6 +785,9 @@ func count() -> void:
 				if q.boss: f = q
 			var p: Vector3 = g.place.world.push(f.pos + Vector3(0, 0, 4.0), 0.5)
 			g.me.put(p, 0.0)
+		var k := 0
+		for h in g.battle.heroes:
+			if h != g.battle.me: h.body.put(g.me.position + Vector3(-2 + 2 * k, 0, 1.5), 0.0); k += 1
 		g.set_process(false)
 		for i in 8:
 			g.eye.yaw = TAU * i / 8.0
@@ -483,14 +797,16 @@ func count() -> void:
 			var all: int = await tris()
 			var far: Array = g.show_.foes.values()
 			for a in far: a.rig.visible = false
+			var two: int = await tris()
+			for h in g.show_.crew: if h != g.battle.me.id: g.show_.crew[h].rig.visible = false
 			var one: int = await tris()
 			g.me.visible = false
 			var none: int = await tris()
 			g.me.visible = true
 			for a in far: a.rig.visible = true
-			if all > worst[0]: worst = [all, all - one, one - none, none]
+			if all > worst[0]: worst = [all, all - two, one - none, none, two - one]
 		g.set_process(true)
-		print("# %-8s all %6d = foes %6d (%d) + me %6d + world %6d" % [m, worst[0], worst[1], g.battle.foes.size(), worst[2], worst[3]])
+		print("# %-8s all %6d = foes %6d (%d) + me %6d + world %6d + others %6d" % [m, worst[0], worst[1], g.battle.foes.size(), worst[2], worst[3], worst[4] if worst.size() > 4 else 0])
 
 ## The stance on the sword from three sides.
 func ride() -> void:
@@ -539,3 +855,8 @@ func fly() -> void:
 	await go("forge")
 	await tap("fly")
 	check("no flying under a low roof", not g.me.riding)
+
+func four() -> void:
+	if arg.has("crew"): # everybody along
+		while g.prof.crew.size() < 4: g.prof.add_person(Pf.person(["rin", "neera", "leon", "mira"][g.prof.crew.size()], ["swift", "mage", "great", "tank"][g.prof.crew.size()], "x"))
+		g.changed()

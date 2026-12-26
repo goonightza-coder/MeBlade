@@ -88,6 +88,9 @@ jobs:
           V=$(grep -oP 'version/name="\K[^"]+' export_presets.cfg); echo "V=$V" >> "$GITHUB_ENV"
           ~/godot/godot --headless --export-release Android "build/MeBlade-$V.apk" 2>&1 | tee export.log
           test -s "build/MeBlade-$V.apk"
+          # the version to give away: little gold at the start, no admin page
+          ~/godot/godot --headless --export-release Store "build/MeBlade-store-$V.apk" 2>&1 | tee -a export.log
+          test -s "build/MeBlade-store-$V.apk"
           BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
           "$BT/apksigner" verify --print-certs "build/MeBlade-$V.apk"
           "$BT/aapt2" dump badging "build/MeBlade-$V.apk" | grep -E "^package|sdkVersion|targetSdk|uses-permission|native-code|application-label:"
@@ -99,5 +102,5 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$V" "build/MeBlade-$V.apk" --target "$GITHUB_SHA" --title "MeBlade $V" --notes "MeBlade $V ($SIGN key)" || gh release upload "$V" "build/MeBlade-$V.apk" --clobber
+          gh release create "$V" "build/MeBlade-$V.apk" "build/MeBlade-store-$V.apk" --target "$GITHUB_SHA" --title "MeBlade $V" --notes "MeBlade $V ($SIGN key)" || gh release upload "$V" "build/MeBlade-$V.apk" --clobber
           echo "https://github.com/$GITHUB_REPOSITORY/releases/download/$V/MeBlade-$V.apk"

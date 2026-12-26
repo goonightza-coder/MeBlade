@@ -2,6 +2,7 @@ extends SceneTree
 ## Turns the slim meshes (tools/art/slim.py, first argument: folder) into engine meshes with levels of detail.
 func _init() -> void:
 	var dir: String = OS.get_cmdline_user_args()[0]
+	var into: String = OS.get_cmdline_user_args()[1] if OS.get_cmdline_user_args().size() > 1 else "" # a folder of its own, for figures that bring their colours
 	var info := {"body": {}, "box": {}, "pal": JSON.parse_string(FileAccess.get_file_as_string(dir + "/pal.json")) if FileAccess.file_exists(dir + "/pal.json") else []}
 	var foes: bool = info.pal.is_empty() # monsters: every figure brings its own colours
 	var sum := 0
@@ -59,9 +60,10 @@ func _init() -> void:
 			if h.has("wr"): info.body[n].merge({"wr": [h.wr[0], Vector3(h.wr[1][0], h.wr[1][1], h.wr[1][2]), Vector3(h.wr[2][0], h.wr[2][1], h.wr[2][2])], "sh": h.sh, "fa": h.fa, "scale": h.scale, "two": h.two}, true)
 		else:
 			info.box[n] = [Vector3(h.lo[0], h.lo[1], h.lo[2]), Vector3(h.hi[0], h.hi[1], h.hi[2])]
-		var out := "res://assets/%s/%s.res" % ["arms" if n.begins_with("w_") else ("foes" if foes else "people"), n]
+			if h.has("pal"): info.box[n].append(h.pal)
+		var out := "res://assets/%s/%s.res" % [into if into != "" else ("arms" if n.begins_with("w_") else ("foes" if foes else "people")), n]
 		ResourceSaver.save(mesh, out, ResourceSaver.FLAG_COMPRESS)
 		sum += FileAccess.get_file_as_bytes(out).size()
-	var w := FileAccess.open("res://assets/foes/foes.bin" if foes else "res://assets/people/people.bin", FileAccess.WRITE); w.store_buffer(var_to_bytes(info)); w.close()
+	var w := FileAccess.open("res://assets/%s/%s.bin" % [into, into] if into != "" else "res://assets/foes/foes.bin" if foes else "res://assets/people/people.bin", FileAccess.WRITE); w.store_buffer(var_to_bytes(info)); w.close()
 	print("total KB ", sum >> 10)
 	quit()

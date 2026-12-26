@@ -10,8 +10,14 @@ const Fx = preload("res://scripts/fx/fx.gd")
 var main: Node
 var battle: Battle
 var fx := Fx.new()
-var hero: Actor
+var crew := {} # hero -> Actor
+var hero: Actor: # the one the player steers
+	get: return crew.get(battle.me.id)
 var foes := {} # id -> Actor or Stray
+var dead_men := {} # the raised dead -> Actor
+var shade: Node3D # the shadow that fools the foes
+var _dressed := {} # hero -> what he wears, so nothing is made twice
+var _glint: MeshInstance3D # light that gathers on the weapon
 var warn_ := {} # shots and falling things of the foes -> Node3D
 var flying := {} # shot -> Node3D
 var sword: Node3D # the one that is ridden
@@ -33,36 +39,62 @@ func _ready() -> void:
 		add_child(a)
 		_ears.append(a)
 
+var soft := 0.0 # companions are heard less
 func play(n: String, db := 0.0, pitch := 1.0) -> void:
 	if not _voices.has(n):
 		_voices[n] = load("res://assets/sfx/%s.wav" % n)
 	var a := _ears[_next]
 	_next = (_next + 1) % _ears.size()
 	a.stream = _voices[n]
-	a.volume_db = db - 4.0 + linear_to_db(maxf(loud, 0.0001) / 0.8)
+	a.volume_db = db + soft - 4.0 + linear_to_db(maxf(loud, 0.0001) / 0.8)
 	a.pitch_scale = pitch * randf_range(0.96, 1.04)
 	a.play()
 
-## The player takes on another look or another class.
-func dress(who: String, cls: String, tier: String, coat := "r") -> void:
-	if hero:
-		hero.rig.queue_free()
-	var r := People.make(who, cls, tier, coat)
-	main.me.lean.add_child(r)
-	hero = Actor.new(r, cls)
-	hero.arm(false, true)
+## A hero takes on another look, another class or the shape of a god. q: {who, cls, arm, coat, shield, me}
+func dress(h, q: Dictionary) -> void:
+	var god: Dictionary = h.god.parts if h.god_t > 0.0 and not h.god.is_empty() else {}
+	var sign := str(q) + str(god)
+	if _dressed.get(h.id, "") == sign and crew.has(h.id):
+		return
+	_dressed[h.id] = sign
+	h.set_meta("look", q)
+	var look: Dictionary = q.me.duplicate()
+	look.shield = q.shield
+	var r := People.make(q.who, q.cls, q.arm, q.coat, look, god)
+	var was: Actor = crew.get(h.id)
+	if h == battle.me: main.me.lean.add_child(r)
+	else: add_child(r)
+	r.transform.origin = Vector3.ZERO if h == battle.me else h.body.position
+	r.set_meta("god", h.god.get("of", "zeus"))
+	r.set_meta("size", r.scale)
+	crew[h.id] = Actor.new(r, q.cls)
+	crew[h.id].arm(was != null and was.armed, true)
+	if was:
+		r.rotation = was.rig.rotation
+		fx.lose(was.rig)
+		was.rig.queue_free()
+	if h != battle.me:
+		return
 	if sword:
 		sword.queue_free()
+	var t: String = q.arm if q.arm.length() == 1 else "n"
 	sword = MeshInstance3D.new()
-	sword.mesh = load("res://assets/arms/w_%s_%s.res" % ["great" if cls == "great" else "sword", tier if tier != "g" else "n"])
+	sword.mesh = load("res://assets/arms/w_%s_%s.res" % ["great" if q.cls == "great" else "sword", t if t != "g" else "n"])
 	sword.set_surface_override_material(0, People._arm)
 	sword.layers = 3
-	var z := 1.95 if cls != "great" else 1.35
+	var z := 1.95 if q.cls != "great" else 1.35
 	sword.transform = Transform3D(Basis(Vector3.RIGHT, -PI / 2) * Basis.from_scale(Vector3(z * 1.35, z, z)), Vector3(0.05, -0.04, 0.85))
 	sword.visible = false
 	main.me.lean.add_child(sword)
 	if main.me.riding:
 		_ride(true)
+
+func forget(h) -> void: # somebody stays at home
+	if crew.has(h.id):
+		fx.lose(crew[h.id].rig)
+		crew[h.id].rig.queue_free()
+		crew.erase(h.id)
+		_dressed.erase(h.id)
 
 func _ride(on: bool) -> void:
 	hero.ride(on)
@@ -86,6 +118,9 @@ func tick(dt: float) -> void:
 	var v: Vector3 = me.vel
 	var loc := v.rotated(Vector3.UP, -me.yaw)
 	hero.tick(dt, Vector2(loc.x, -loc.z) if me.on_floor and not me.dashing() else Vector2.ZERO, me.yaw)
+	_mates(dt)
+	_bones(dt)
+	_gather()
 	_steps(dt, v.length())
 	_wake(dt)
 	# foes
@@ -133,10 +168,109 @@ func tick(dt: float) -> void:
 			_glow.erase(r)
 	_fly(dt)
 	_threats()
-	fx.keep(b.me, hero.rig)
+	for h in b.heroes:
+		if crew.has(h.id): fx.keep(h, crew[h.id].rig)
 	People.fade(hero.rig, maxf(main.eye.close, 0.62 if b.me.has("hide") else 0.0))
 	fx.tick(dt)
 	_was = me.position
+
+## Those who come along.
+func _mates(dt: float) -> void:
+	for h in battle.heroes:
+		if h == battle.me or not crew.has(h.id): continue
+		var a: Actor = crew[h.id]
+		a.rig.visible = not main.me.riding and not h.has("hide")
+		if not a.rig.visible: continue
+		a.rig.position = h.body.position
+		if a.lock <= 0.0: a.arm(h.calm < 6.0 or battle.me.calm < 3.0)
+		var v: Vector3 = h.body.vel.rotated(Vector3.UP, -h.body.yaw)
+		a.tick(dt * (1.0 if battle.slow <= 0.0 else 0.6), Vector2(v.x, -v.z) if not h.body.dashing() else Vector2.ZERO, h.body.yaw)
+		People.plain(a.rig, h.god_t <= 0.0)
+
+## The raised dead, and the shadow that is left behind.
+func _bones(dt: float) -> void:
+	var seen := {}
+	for m in battle.bones:
+		seen[m.n] = true
+		if not dead_men.has(m.n):
+			var r := People.foe("bramble")
+			add_child(r)
+			People.plain(r, true)
+			People.flash(r, Color(0.10, 0.55, 0.28), 0.6)
+			dead_men[m.n] = Actor.new(r, "bramble")
+			dead_men[m.n].rise()
+		var a: Actor = dead_men[m.n]
+		a.rig.position = m.pos
+		var v: Vector3 = m.vel.rotated(Vector3.UP, -m.yaw)
+		if m.bite > 0.45: a.cut(["ltr", "rtl"][randi() % 2], 0.12, 0.4, 20.0)
+		a.tick(dt, Vector2(v.x, -v.z), m.yaw)
+	for k in dead_men.keys():
+		if not seen.has(k):
+			dead_men[k].rig.queue_free()
+			dead_men.erase(k)
+	var who = null
+	for h in battle.heroes:
+		if h.trick != Vector3.INF: who = h
+	if who == null:
+		if shade:
+			shade.queue_free()
+			shade = null
+		return
+	if shade == null:
+		var q: Dictionary = who.get_meta("look")
+		shade = People.make(q.who, q.cls, q.arm, q.coat, q.me)
+		add_child(shade)
+		var m := StandardMaterial3D.new()
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+		m.albedo_color = Color(0.5, 0.18, 0.9, 0.30)
+		for p in People.parts(shade):
+			p.material_override = m
+			p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		shade.play_clip("Sword_Idle", true)
+	shade.position = who.trick
+	var f = battle.foes.filter(func(g): return g.alive() and g.pos.distance_to(who.trick) < 9.0)
+	if not f.is_empty(): shade.rotation.y = Battle.yaw_to(f[0].pos - who.trick)
+	shade.advance(dt)
+
+## Strength gathers on the weapon as long as the key is held.
+func _gather() -> void:
+	var h = battle.me
+	var on: bool = h.hold and h.cls in ["mage", "great"] and h.hold_t > 0.08
+	if _glint == null:
+		_glint = MeshInstance3D.new()
+		_glint.mesh = QuadMesh.new()
+		var m := StandardMaterial3D.new()
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+		m.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+		m.billboard_keep_scale = true
+		var g := GradientTexture2D.new()
+		g.fill = GradientTexture2D.FILL_RADIAL
+		g.fill_from = Vector2(0.5, 0.5)
+		g.fill_to = Vector2(0.5, 0.0)
+		g.width = 64
+		g.height = 64
+		g.gradient = Gradient.new()
+		g.gradient.offsets = [0.0, 0.25, 1.0]
+		g.gradient.colors = [Color(1, 1, 1, 1), Color(1, 1, 1, 0.45), Color(1, 1, 1, 0)]
+		m.albedo_texture = g
+		_glint.mesh.material = m
+		_glint.layers = 3
+		_glint.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(_glint)
+	_glint.visible = on
+	if not on:
+		return
+	var c: float = battle.charge_of(h)
+	_glint.global_position = hero.rig.tip if h.cls == "mage" else hero.rig.tip.lerp(hero.rig.base, 0.35)
+	_glint.scale = Vector3.ONE * (0.3 + 1.4 * c + (0.2 * sin(Time.get_ticks_msec() * 0.026) if c >= 1.0 else 0.0))
+	_glint.mesh.material.albedo_color = Color(h.k.col.lightened(0.35 if c >= 1.0 else 0.0), 0.35 + 0.6 * c)
+	if c >= 1.0 and not h.has_meta("rang"):
+		h.set_meta("rang", true)
+		play("charge", -9.0, 2.1)
 
 func _steps(dt: float, speed: float) -> void:
 	if main.me.riding or not main.me.on_floor or speed < 1.0:
@@ -164,7 +298,7 @@ func _fly(dt: float) -> void:
 	for w in battle.shots:
 		seen[w.n] = true
 		if not flying.has(w.n):
-			flying[w.n] = fx.shot(w.id, 0.35)
+			flying[w.n] = fx.shot(w.id, 0.35 if w.id != "nova" or w.burst < 2.0 else 0.3 + 0.25 * w.burst)
 			flying[w.n].set_meta("last", 0.0)
 			flying[w.n].set_meta("was", w.pos)
 		var n: Node3D = flying[w.n]
@@ -192,9 +326,21 @@ func shake(k: float) -> void:
 	main.eye.shake = maxf(main.eye.shake, k)
 
 func _on(what: String, d: Dictionary) -> void:
+	var h = d.get("by", battle.me)
+	if not crew.has(h.id):
+		return
+	var mine: bool = h == battle.me
+	var hero: Actor = crew[h.id]
 	var r = hero.rig
-	var me: Node3D = main.me
+	var me = h.body
 	var yaw: float = me.yaw
+	soft = 0.0 if mine else -9.0
+	fx.quiet = not mine
+	_event(what, d, h, mine, hero, r, me, yaw)
+	soft = 0.0
+	fx.quiet = false
+
+func _event(what: String, d: Dictionary, h, mine: bool, hero: Actor, r, me, yaw: float) -> void:
 	match what:
 		"cut":
 			hero.arm(true)
@@ -204,8 +350,8 @@ func _on(what: String, d: Dictionary) -> void:
 				return
 			hero.cut(d.name, d.hit, 0.32 if not d.last else 0.5, 19.0)
 			var v: Vector2 = S.ATK[d.name].dir
-			fx.later(maxf(d.hit - 0.05, 0.0), func(): fx.cut(r, me.yaw, v, battle.me.cls, d.last))
-			play("swing_big" if d.last or battle.me.cls == "great" else ["swing1", "swing2"][d.i % 2], -3.0, 0.85 if battle.me.cls == "great" else 1.0)
+			fx.later(maxf(d.hit - 0.05, 0.0), func(): fx.cut(r, me.yaw, v, h.cls, d.last))
+			play("swing_big" if d.last or h.cls == "great" else ["swing1", "swing2"][d.i % 2], -3.0, 0.85 if h.cls == "great" else 1.0)
 		"air_cut":
 			hero.cast(0.34, 1.7)
 			play("wave", -6.0, 1.35)
@@ -213,36 +359,40 @@ func _on(what: String, d: Dictionary) -> void:
 		"dodge":
 			if me.riding:
 				play("wave", -5.0, 1.5)
-				fx.shock(me.global_position, 2.0, Fx.ICE, 0.4)
+				fx.shock(r.global_position, 2.0, Fx.ICE, 0.4)
 			else:
 				hero.act("Slide_Start" if not d.back else "NinjaJump_Start", 0.30, 2.4 if not d.back else 2.2, 0.08 if not d.back else 0.3, 20.0, 0.1)
 				play("swing2", -4.0, 0.7)
-			var c: Array = Fx.CLASS_C[battle.me.cls]
+			var c: Array = Fx.CLASS_C[h.cls]
 			for i in 4:
 				fx.later(0.02 + i * 0.05, func(): fx.ghost(hero.rig, c, 0.32, 0.6))
 		"skill": _skill(d.id, d)
 		"area": _area(d.id, d)
 		"burst":
 			if d.id == "wave":
-				fx.shock(d.at, d.r * 1.3, Fx.RED if battle.me.cls == "great" else Fx.BLUE, 0.45)
-				fx.flash(d.at + Vector3(0, 0.6, 0), 2.0, Fx.CLASS_C[battle.me.cls], 0.3, 7.0)
+				fx.shock(d.at, d.r * 1.3, Fx.RED if h.cls == "great" else Fx.BLUE, 0.45)
+				fx.flash(d.at + Vector3(0, 0.6, 0), 2.0, Fx.CLASS_C[h.cls], 0.3, 7.0)
 				play("bash", -6.0, 1.3)
 			else:
 				fx.hit("nova" if d.id == "nova" else "fire", r, yaw, d.at, d.r)
 				play("burn", -3.0, 1.1)
 				shake(0.45)
 		"struck":
-			fx.flash(d.at, 1.1, Fx.CLASS_C[battle.me.cls], 0.25, 6.0)
+			fx.flash(d.at, 1.1, Fx.CLASS_C[h.cls], 0.25, 6.0)
 		"hit":
 			var a = foes.get(d.foe.id)
 			var f = d.foe
 			var at: Vector3 = f.pos + Vector3(0, 1.15 + f.air, 0)
 			if f.still or f.boss: # where the blade meets something big
 				at = f.pos.move_toward(me.position, f.k.rad * 0.9) + Vector3(0, 1.3, 0)
-			main.hud.number(f.pos + Vector3(0, minf(f.k.tall, 2.6) * 0.8 + f.air, 0), d.dmg, d.crit)
-			fx.clash(at, Fx.CLASS_C[battle.me.cls], 1.6 if d.crit else 1.0)
+			if d.get("tick", false):
+				main.hud.number(f.pos + Vector3(0, 1.0, 0), d.dmg, false, true)
+				if d.dead and a: a.die()
+				return
+			main.hud.number(f.pos + Vector3(0, minf(f.k.tall, 2.6) * 0.8 + f.air, 0), d.dmg, d.crit, not mine)
+			fx.clash(at, Fx.CLASS_C[h.cls], 1.6 if d.crit else 1.0)
 			play("crit" if d.crit else ["hit1", "hit2"][randi() % 2], -2.0)
-			shake(0.42 if d.crit else 0.24)
+			if mine: shake(0.42 if d.crit else 0.24)
 			if a == null:
 				if d.dead:
 					fx.slam(f.pos, 3.0, [f.k.col, f.k.col * 0.4], false)
@@ -250,7 +400,7 @@ func _on(what: String, d: Dictionary) -> void:
 			_glow[a.rig] = [Color(0.8, 0.85, 1.0), 0.75 if not f.boss else 0.35]
 			if d.dead:
 				a.die()
-				fx.fall(a.rig, Fx.CLASS_C[battle.me.cls], f.boss)
+				fx.fall(a.rig, Fx.CLASS_C[h.cls], f.boss)
 				if f.boss:
 					fx.dim(0.6, 1.4)
 					play("roar", 0.0, 0.7)
@@ -334,25 +484,120 @@ func _on(what: String, d: Dictionary) -> void:
 				a.cut("down" if a is Stray else "ltr", 0.35, 0.4, 14.0)
 		"drink":
 			play("heal", -2.0, 1.2)
-			fx.sparks(me.global_position, "up", 20, 2.4, Fx.LIFE, 0.9, 0.4)
+			fx.sparks(r.global_position, "up", 20, 2.4, Fx.LIFE, 0.9, 0.4)
 		"hurt":
 			_glow[r] = [Color(1.0, 0.25, 0.2), 0.7]
 			play("hurt", -1.0)
-			shake(0.7)
-			fx.rush(Color(0.8, 0.05, 0.05), 0.5)
+			if mine: shake(0.7)
+			if mine: fx.rush(Color(0.8, 0.05, 0.05), 0.5)
+			hero.brace(false) if hero.guard else null
 			if d.dead:
 				hero.die()
 			elif hero.lock <= 0.1:
 				hero.act("Hit_Chest", 0.28, 1.2, 0.0, 22.0, 0.12)
 		"dodged":
-			fx.flash(me.global_position + Vector3(0, 1.1, 0), 2.4, Fx.ICE, 0.4, 7.0)
-			fx.shock(me.global_position, 7.0, Fx.ICE, 0.9, 0.14)
+			fx.flash(r.global_position + Vector3(0, 1.1, 0), 2.4, Fx.ICE, 0.4, 7.0)
+			fx.shock(r.global_position, 7.0, Fx.ICE, 0.9, 0.14)
 			fx.rush(Color(0.45, 0.70, 1.0), 0.7)
 			play("warp", -1.0, 0.55)
 			main.hud.pop("หลบสมบูรณ์แบบ", Color(0.55, 0.85, 1.0))
 		"up":
-			main.back_on_feet()
+			if mine: main.back_on_feet()
 			hero.rise()
+		"hold":
+			hero.arm(true)
+			hero.brace(d.on)
+			h.remove_meta("rang")
+			if d.on: play("block" if h.cls == "tank" else "swing1", -12.0, 1.3 if h.cls == "tank" else 0.6)
+		"release":
+			hero.brace(false)
+			if h.cls == "mage":
+				hero.act("Spell_Simple_Shoot", 0.4, 1.3, 0.0, 22.0, 0.2)
+				play("fire", 0.0, 1.5)
+				play("charge", -7.0, 1.6)
+			else:
+				hero.cut("ltr", 0.15, 0.5, 22.0)
+				play("swing_big", 0.0, 0.8)
+			shake(0.3 + 0.4 * d.charge)
+		"riposte":
+			fx.ghost(r, Fx.VIOLET, 0.6)
+			fx.hit("riposte", r, yaw, d.foe.pos, 1.5)
+			hero.cut("rtl", 0.06, 0.4, 24.0)
+			play("swing2", -2.0, 1.2)
+			if mine: main.hud.pop("สวนกลับ!", Color(0.90, 0.60, 1.0))
+		"blocked":
+			var c: Vector3 = r.global_position + Vector3(0, 1.2, 0) + Battle.fwd(yaw) * 0.6
+			var kc: Array = Fx.BLUE if h.cls == "tank" else Fx.ICE
+			fx.clash(c, Fx.GOLD if d.neat else kc, 1.7 if d.neat else 1.2)
+			fx.shock(r.global_position, 2.4, kc, 0.5)
+			if h.cls == "tank" and not d.has("aegis"):
+				fx.put("ball", "dome", Transform3D(Basis.from_scale(Vector3(1.25, 1.35, 1.25)), r.global_position + Vector3(0, 1.05, 0)), Fx.BLUE, 0.5, Vector4(0.95, 0.9, 0, 0))
+			play("parry" if d.neat else "block", 0.0)
+			if mine:
+				shake(0.6 if d.neat else 0.4)
+				if d.neat:
+					main.hud.pop("กันพอดีจังหวะ", Color(1.0, 0.85, 0.45))
+					battle.stop = maxf(battle.stop, 0.08)
+			if d.broke:
+				play("break", -3.0, 1.2)
+				if mine: main.hud.pop("โล่แตก", Color(1.0, 0.5, 0.45))
+		"super":
+			hero.arm(true)
+			if h.cls == "mage": hero.act("Spell_Simple_Enter", 0.7, 1.4, 0.0, 16.0)
+			else: hero.cut("down", 0.12, 0.5, 20.0)
+			var n: String = {"tank": "light", "swift": "storm", "mage": "meteor", "great": "rage"}[h.cls]
+			play("charge", 0.0, 1.4)
+			play(n, 0.0, 1.0 if h.cls != "mage" else 1.4)
+			fx.later(S.SUPER_T[h.cls], func(): play("slam", 1.0, 0.85))
+			fx.finale(h.cls, r, yaw, d.at)
+			if mine:
+				shake(1.0)
+				main.hud.pop(S.SUPER[h.cls], h.k.col)
+		"god":
+			dress(h, h.get_meta("look"))
+			hero = crew[h.id]
+			hero.arm(true, true)
+			if d.on:
+				hero.act("Chest_Open", 0.95, 1.5, 0.0, 14.0, 0.2)
+				fx.more.ascend(h.god.of, hero.rig)
+				play("meteor", 0.0, 1.3)
+				play("charge", 0.0, 0.8)
+				fx.later(0.42, func():
+					play("thunder")
+					play("roar", -3.0, 0.8))
+				if mine:
+					shake(1.0)
+					main.hud.banner("ร่าง" + S.GOD[h.god.of][0], h.god.names[0], S.GOD[h.god.of][1])
+			else:
+				fx.smoke(hero.rig.global_position + Vector3(0, 0.8, 0), "ball", 10, 1.2, 0.9, Color(0.9, 0.8, 0.5), 0.8)
+				play("light", -6.0, 0.8)
+		"thorn": fx.streak(r.global_position + Vector3(0, 1.1, 0), d.foe.pos + Vector3(0, 1.1, 0), 0.5, Fx.GOLD, 0.35)
+		"rose":
+			fx.beam(r.global_position, 1.0, 6.0, Fx.More.SAND, 1.0)
+			fx.sigil(r.global_position, 2.4, Fx.More.SAND, 1.6, 6.0)
+			play("heal", 2.0)
+			if mine: main.hud.pop("ด้วงคืนชีพ", Color(1.0, 0.75, 0.35))
+		"healed":
+			fx.sparks(r.global_position, "up", 20, 2.4, Fx.LIFE, 0.9, 0.4)
+		"crumble":
+			fx.smoke(d.at, "ring", 7, 0.9, 0.7, Color(0.16, 0.34, 0.24), 0.9)
+			fx.rocks(d.at + Vector3(0, 0.5, 0), 8, 2.6, 0.08, Color(0.5, 1.0, 0.6), 1.0, 1.0)
+		"blink": fx.smoke(d.at + Vector3(0, 0.8, 0), "ball", 5, 0.8, 0.7, Color(0.5, 0.5, 0.7), 0.6)
+		"take":
+			var w: Actor = crew.get(d.was.id)
+			if w: # they change places in the tree as well
+				w.rig.reparent(self, false)
+				w.rig.position = d.was.body.position
+				People.fade(w.rig, 0.0)
+				if w.guard: w.brace(false)
+			hero.rig.reparent(main.me.lean, false)
+			hero.rig.position = Vector3.ZERO
+			hero.rig.visible = true
+			People.plain(hero.rig, false)
+			fx.shock(main.me.global_position, 2.6, Fx.CLASS_C[h.cls], 0.5)
+			fx.beam(main.me.global_position, 0.6, 3.4, Fx.CLASS_C[h.cls], 0.5)
+			play("charge", -8.0, 1.9)
+			main._taken()
 
 static func col(f) -> Array:
 	return [f.k.col, Color(f.k.col.r * 0.55, f.k.col.g * 0.22, f.k.col.b * 0.55)]
@@ -411,10 +656,11 @@ func _threats() -> void:
 
 ## The moves and sounds of the sixteen skills, as in MeBlade.
 func _skill(id: String, d: Dictionary) -> void:
-	var a := hero
+	var a: Actor = crew[d.by.id]
 	a.arm(true)
+	if a.guard: a.brace(false)
 	var w: float = S.SKILL[id].get("wait", 0.2)
-	fx.cast(id, a.rig, main.me.yaw, d.at)
+	fx.cast(id, a.rig, d.by.body.yaw, d.at)
 	match id:
 		"bash": a.act("Shield_OneShot", 0.5, 1.4, 0.0, 20.0, 0.15)
 		"charge":
@@ -455,6 +701,51 @@ func _skill(id: String, d: Dictionary) -> void:
 		"rage":
 			a.act("Chest_Open", 0.6, 2.2, 0.0, 14.0, 0.3)
 			play("rage")
+		"disk":
+			a.cut("down", w, 0.35, 16.0)
+			play("wave", 0.0, 1.3)
+		"wave":
+			a.cut("rtl", w, 0.45, 16.0)
+			play("wave")
+		"shout":
+			a.act("Chest_Open", 0.85, 1.7, 0.0, 14.0, 0.2)
+			play("roar", 0.0, 1.35)
+		"clone": play("shadow", 0.0, 1.1)
+		"poison":
+			a.act("Sword_Block", 0.4, 2.0, 0.1, 18.0, 0.3)
+			play("poison")
+		"wall", "barrier":
+			if a.kind == "mage": a.cast(0.5, 1.2)
+			else: a.act("Shield_OneShot", 0.45, 1.3, 0.0, 18.0, 0.3)
+			play("light")
+	if NEW.has(id):
+		var q: Array = NEW[id]
+		match q[0]:
+			"cast": a.cast(maxf(0.55, w + 0.25), 1.1)
+			"big": a.act("Spell_Simple_Enter", maxf(0.8, w + 0.4), 1.0, 0.0, 12.0, 0.35)
+			"call": a.act("Chest_Open", 0.85, 1.7, 0.0, 14.0, 0.3)
+			"shield": a.act("Shield_OneShot", 0.5, 1.4, 0.0, 20.0, 0.15)
+			"smash":
+				a.cut("down", w, 0.5, 14.0)
+				a.hop(w + 0.05)
+			"whirl":
+				a.cut("rtl", 0.12, 0.9, 18.0)
+				a.twirl(q[4], q[5])
+			_: a.cut(q[0], w, 0.45, 16.0)
+		play(q[1], q[2], q[3])
+
+## the newer skills: move, sound, how loud, pitch
+const NEW := {"judge": ["down", "charge", -4, 1.3], "rock": ["smash", "swing_big", -4, 0.7], "chain": ["rtl", "wave", -2, 1.2], "taunt": ["call", "roar", 0, 1.15], "thorn": ["call", "light", 0, 0.8], "banner": ["call", "win", -6, 1.3],
+	"rain": ["rise", "blades", 0, 0.9], "disc": ["whirl", "storm", -3, 1.2, 1.0, 0.45], "step": ["charge", "shadow", 0, 1.35], "smoke": ["down", "burn", -4, 0.7], "drain": ["call", "poison", 0, 0.8], "mark": ["ltr", "blades", -2, 1.4],
+	"hole": ["big", "shadow", 0, 0.6], "tornado": ["cast", "storm", 0, 0.75], "ray": ["cast", "charge", -1, 1.6], "chainbolt": ["cast", "charge", -5, 2.0], "firewall": ["cast", "fire", 0, 0.7], "slow": ["big", "warp", 0, 0.6],
+	"erupt": ["down", "swing_big", 0, 0.7], "spin": ["whirl", "storm", 0, 0.8, 3.0, 1.25], "stab": ["charge", "swing_big", 0, 1.1], "blood": ["call", "rage", 0, 0.85], "execute": ["down", "swing_big", 0, 0.75], "pull": ["whirl", "storm", 0, 0.65, 1.0, 0.5],
+	"g_storm": ["call", "charge", 0, 0.8], "g_spear": ["ltr", "swing_big", 0, 1.0], "g_tide": ["rtl", "wave", 0, 0.6], "g_whirl": ["cast", "wave", 0, 0.5], "g_dash": ["call", "light", 0, 1.4], "g_sand": ["cast", "storm", 0, 0.6], "g_scale": ["down", "light", 0, 0.7], "g_sun": ["big", "meteor", 0, 0.8], "g_scarab": ["call", "heal", 0, 0.8],
+	"g_gung": ["call", "charge", 0, 0.6], "g_rune": ["smash", "charge", 0, 1.2], "g_smash": ["smash", "charge", 0, 0.7], "g_roar": ["call", "roar", 0, 0.7], "g_raven": ["cast", "shadow", 0, 1.6], "g_dead": ["big", "roar", 0, 0.55], "g_reap": ["whirl", "swing_big", 0, 0.7, 1.0, 0.45], "g_fear": ["call", "roar", 1, 1.6], "g_ghost": ["cast", "shadow", 0, 1.3]}
+## and what is heard and felt when they land: sound, how loud, pitch, how much the picture shakes
+const LAND := {"judge": ["light", 0, 1.0, 0.8], "rock": ["slam", 0, 0.8, 0.6], "chain": ["clang2", 0, 0.7, 0.4], "rain": ["blades", -6, 1.1, 0.25], "disc": ["swing1", -7, 1.4, 0.15], "spin": ["swing_big", -5, 1.2, 0.3], "step": ["swing2", -1, 1.3, 0.4], "smoke": ["bash", -3, 0.6, 0.4], "mark": ["zap", -8, 0.7, 0.2],
+	"hole": ["zap", -10, 0.5, 0.3], "tornado": ["storm", -9, 0.9, 0.2], "ray": ["thunder", -2, 1.5, 0.8], "chainbolt": ["zap", -2, 1.2, 0.35], "firewall": ["burn", -8, 0.9, 0.12], "slow": ["ice", -2, 0.6, 0.3], "erupt": ["slam", 1, 0.7, 1.0], "stab": ["crit", 0, 0.8, 0.6], "execute": ["slam", 0, 1.1, 0.9], "pull": ["bash", 0, 0.8, 0.7],
+	"g_storm": ["thunder", 2, 1.0, 1.2], "g_spear": ["thunder", 0, 1.3, 1.0], "g_tide": ["slam", 0, 0.55, 0.9], "g_whirl": ["wave", -9, 0.7, 0.2], "g_sand": ["storm", -9, 0.7, 0.2], "g_scale": ["slam", 0, 1.0, 0.9], "g_sun": ["burn", -2, 0.7, 0.5], "g_gung": ["meteor", 2, 1.0, 1.3], "g_rune": ["ice", 1, 0.8, 0.8], "g_smash": ["thunder", 2, 0.8, 1.3], "g_roar": ["zap", -3, 0.9, 0.4], "g_raven": ["hit1", -10, 1.5, 0.1], "g_dead": ["slam", -2, 0.6, 0.6], "g_reap": ["crit", 0, 0.7, 0.8], "g_fear": ["shadow", 0, 0.5, 0.9],
+	"strike": ["zap", -5, 1.3, 0.2], "star": ["ice", -7, 1.6, 0.2], "scales": ["ice", -8, 1.3, 0.1]}
 
 func _area(id: String, d: Dictionary) -> void:
 	if d.get("free", false): # lightning of its own accord, at the end of a long chain
@@ -466,7 +757,14 @@ func _area(id: String, d: Dictionary) -> void:
 		play("thunder", -4.0, 1.2)
 		shake(0.6)
 		return
-	fx.hit(id, hero.rig, main.me.yaw, d.at, d.r)
+	var hero: Actor = crew[d.by.id]
+	var mine: bool = d.by == battle.me
+	fx.hit(id, hero.rig, d.by.body.yaw, d.at, d.r, d)
+	if LAND.has(id):
+		var q: Array = LAND[id]
+		play(q[0], q[1], q[2])
+		if mine: shake(q[3])
+		return
 	match id:
 		"bash", "charge": play("bash")
 		"quake", "split", "leap":
@@ -477,5 +775,6 @@ func _area(id: String, d: Dictionary) -> void:
 		"bolt": play("thunder")
 		"ice": play("ice")
 		"meteor": play("slam", 1.0, 0.8)
-	if d.i == 0:
+		"cleave": play("bash", -3.0, 0.7)
+	if d.i == 0 and mine:
 		shake({"meteor": 1.1, "bolt": 0.9, "quake": 0.9, "split": 0.8, "leap": 0.8, "bash": 0.7, "charge": 0.7}.get(id, 0.35))

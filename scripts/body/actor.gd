@@ -4,6 +4,11 @@ const Rig = preload("res://scripts/body/rig.gd")
 const People = preload("res://scripts/body/people.gd")
 const S = preload("res://scripts/play/skills.gd")
 const CAST := {"ua_l": 1.0, "fa_l": 1.0, "hd_l": 1.0, "chest": 0.55, "head": 0.3}
+const ARM_L := {"ua_l": 1.0, "fa_l": 1.0, "hd_l": 1.0, "chest": 0.4}
+## while the big key is held: counter stance, gathered magic, the blade over the shoulder
+const BRACE := {"swift": [[Vector3(0.13, 0.12, -0.40), Vector3(-0.75, 1, -0.30)], [Vector3(-0.13, 0.06, -0.43), Vector3(0.75, 1, -0.30)]],
+	"mage": [[Vector3(0.27, 0.30, -0.40), Vector3(0.04, 1, -0.30)], []],
+	"great": [[Vector3(0.24, 0.27, -0.16), Vector3(0.30, 0.85, 0.80)], []]}
 const REST := {"tank": "Idle_Shield_Loop", "swift": "Sword_Idle", "mage": "Idle_Loop", "great": "Sword_Idle", "brute": "Idle_Shield_Loop"}
 var rig: Rig
 var kind := ""
@@ -18,6 +23,7 @@ var hop_t := -1.0
 var hop_d := 0.5
 var dead := false
 var riding := false
+var guard := false
 
 func _init(r: Rig, k: String) -> void:
 	rig = r
@@ -66,6 +72,13 @@ func cut(name: String, T: float, tail := 0.34, flow := 16.0) -> void:
 	if a.clip == "Sword_Regular_A" or a.clip == "Sword_Regular_B":
 		next = [a.clip + "_Rec", 1.25, 0.45]
 
+func brace(on: bool) -> void:
+	guard = on
+	if kind == "tank":
+		rig.overlay("Idle_Shield_Loop", ARM_L, on)
+	else:
+		rig.carry(BRACE.get(kind, []) if on else (People.POSE.get(kind, []) if armed else []))
+
 func cast(secs := 0.42, speed := 1.25) -> void:
 	rig.overlay("Spell_Simple_Shoot", CAST, true, false, speed)
 	rig.up_w = maxf(rig.up_w, 0.5)
@@ -93,7 +106,7 @@ func tick(dt: float, v: Vector2, yaw: float) -> void:
 	lock -= dt
 	if over_t > 0.0:
 		over_t -= dt
-		if over_t <= 0.0:
+		if over_t <= 0.0 and not guard:
 			rig.overlay("", {}, false)
 	if not dead and not riding:
 		if lock <= 0.0 and not next.is_empty() and v.length() < 0.6:

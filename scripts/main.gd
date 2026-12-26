@@ -10,6 +10,7 @@ const Show = preload("res://scripts/play/show.gd")
 const Story = preload("res://scripts/play/story.gd")
 const Profile = preload("res://scripts/play/profile.gd")
 const People = preload("res://scripts/body/people.gd")
+const Lesson = preload("res://scripts/play/lesson.gd")
 const S = preload("res://scripts/play/skills.gd")
 
 var place := Place.new()
@@ -21,6 +22,7 @@ var battle := Battle.new()
 var show_ := Show.new()
 var story := Story.new()
 var prof := Profile.new()
+var lesson := Lesson.new()
 var ready_to_walk := false
 var save_path := "user://meblade_world.save"
 var start_map := "metro"
@@ -36,18 +38,19 @@ func _ready() -> void:
 	add_child(eye)
 	battle.body = me
 	battle.world = place.world
-	battle.be(prof.cls)
-	battle.arm(prof.stats(prof.cls))
-	battle.me.hp = battle.me.hp_max
 	show_.main = self
 	show_.battle = battle
 	add_child(show_)
-	dress()
+	muster(true)
 	var ui := CanvasLayer.new()
 	add_child(ui)
 	hud.main = self
 	ui.add_child(hud)
 	touch.pressed.connect(press)
+	touch.lifted.connect(_lift)
+	touch.slashed.connect(_flick)
+	touch.darted.connect(func(v): _dart(v))
+	lesson.main = self
 	me.burnt.connect(func(): eye.behind(me))
 	me.rode.connect(show_._ride)
 	story.main = self
@@ -56,10 +59,52 @@ func _ready() -> void:
 	place.arrived.connect(_arrived)
 	place.go(start_map)
 
+## How somebody of the crew looks with the things he wears.
+func look_of(i: int) -> Dictionary:
+	var p: Dictionary = prof.crew[i]
+	var a: Dictionary = prof.worn_in("weapon", "", i)
+	var arm: String = Profile.GRADE[a.get("g", 0)]
+	if a.get("pic", "") in ["spear_z", "gungnir"]: arm = a.pic
+	var s: Dictionary = prof.worn_in("shield", "", i)
+	return {"who": p.who, "cls": p.cls, "arm": arm, "coat": Profile.GRADE[prof.worn_in("armor", "", i).get("g", 0)], "shield": Profile.GRADE[s.get("g", 0)] if p.cls == "tank" else "",
+		"me": {"hc": p.hc, "iris": p.iris, "skin": p.skin, "tall": p.tall, "wide": p.wide, "m": p.m}}
+
+## Everybody who is on the field gets the numbers and the looks he has in the profile.
+func muster(fresh := false) -> void:
+	battle.rule = prof.cheat if Profile.trial else {}
+	battle.me.who = prof.cur
+	var want: Array = prof.team.slice(0, int(prof.set_.mates))
+	for h in battle.heroes.duplicate():
+		if h != battle.me and not h.who in want:
+			battle.leave(h)
+			show_.forget(h)
+	for i in want:
+		if not battle.heroes.any(func(h): return h.who == i):
+			battle.join(i).hp = -1.0
+	for h in battle.heroes:
+		var c: String = prof.crew[h.who].cls
+		var born: bool = h.k.is_empty()
+		if h.cls != c or born: battle.be(c, h)
+		battle.arm(prof.stats("", h.who), h)
+		if fresh or born: h.hp = h.hp_max
+		show_.dress(h, look_of(h.who))
+
 func dress() -> void:
-	var a: Dictionary = prof.worn_in("weapon")
-	var c: Dictionary = prof.worn_in("armor")
-	show_.dress(prof.who, prof.cls, Profile.GRADE[a.get("g", 0)], Profile.GRADE[c.get("g", 0)])
+	show_.dress(battle.me, look_of(prof.cur))
+
+## Steers somebody else from now on.
+func swap(h) -> void:
+	if battle.me.body.riding:
+		hud.say("ลงพื้นก่อนถึงสลับตัวได้")
+	elif not h.alive():
+		hud.say("ยังลุกไม่ไหว")
+	else:
+		battle.take(h)
+
+func _taken() -> void:
+	prof.cur = battle.me.who
+	prof.team = battle.heroes.filter(func(h): return h != battle.me).map(func(h): return h.who) + prof.team.filter(func(i): return not battle.heroes.any(func(h): return h.who == i))
+	keep()
 
 func settings() -> void:
 	var q: Dictionary = prof.set_
@@ -69,6 +114,7 @@ func settings() -> void:
 	show_.loud = q.sound
 	eye.feel = q.look
 	eye.tremble = q.shake
+	touch.left = q.left
 
 func _arrived(at: Transform3D) -> void:
 	me.put(at.origin, at.basis.get_euler().y)
@@ -76,7 +122,11 @@ func _arrived(at: Transform3D) -> void:
 	eye.behind(me)
 	_gate_wait = 1.5
 	ready_to_walk = true
+	for h in battle.heroes:
+		if h != battle.me: h.body.put(me.position, me.yaw)
 	story.arrive(place.world.map_name)
+	if place.world.map_name == "metro" and not prof.taught.has("start"):
+		lesson.begin()
 	hud.arrived(place.world.map_name)
 	keep()
 
@@ -107,13 +157,15 @@ func _process(real: float) -> void:
 		battle.aim = Vector3(stick.x, 0, stick.y).rotated(Vector3.UP, eye.yaw)
 		if up and touch.holds("attack"):
 			battle.attack()
-		me.held = 0.0 if battle.me.busy > 0.0 else (0.22 if battle.me.slow_t > 0.0 else 1.0)
+		me.held = (0.0 if battle.me.busy > 0.0 else (0.22 if battle.me.slow_t > 0.0 else (0.45 if battle.me.hold else 1.0))) * battle.me.walk * (1.3 if battle.me.has("wings") else 1.0)
+		touch.flicks = prof.set_.swipe and up and not me.riding and battle.foes.any(func(f): return f.alive() and not f.locked and not f.st in [Battle.IDLE, Battle.HOME] and f.pos.distance_to(me.position) < 11.0)
 		me.climb = float(touch.holds("up")) - float(touch.holds("down"))
 		me.move(stick, Vector2(eye.yaw, eye.tilt), dt, place.world)
 		place.world.focus(me.position, me.vel)
 		if hud.page == "": # the game waits while one looks into the bag
 			battle.tick(dt)
-			story.tick(dt)
+			lesson.tick(dt)
+			if not lesson.on(): story.tick(dt)
 		eye.want = Eye.FAR
 		for f in battle.foes:
 			if f.boss and f.alive() and not f.st in [Battle.IDLE, Battle.HOME] and f.pos.distance_to(me.position) < 26.0:
@@ -173,6 +225,17 @@ func use() -> void:
 			elif n.contains("ลานซ้อม"): practice()
 			else: hud.open("quest")
 
+## The big key is let go.
+func _lift(key: String) -> void:
+	if key == "hold": battle.hold(false)
+func _flick(v: Vector2) -> void:
+	if battle.me.alive() and hud.page == "":
+		battle.attack()
+func _dart(v: Vector2) -> void:
+	if hud.page != "": return
+	battle.aim = Vector3(v.x, 0, v.y).rotated(Vector3.UP, eye.yaw)
+	battle.dodge()
+
 func practice() -> void:
 	battle.clear()
 	for i in 3:
@@ -182,7 +245,7 @@ func practice() -> void:
 func press(key: String) -> void:
 	if hud.page != "":
 		return # pages take their touches themselves
-	if not key in ["attack", "dodge", "up", "down"]:
+	if not key in ["attack", "dodge", "up", "down", "hold"]:
 		show_.play("tap", -14.0)
 	match key:
 		"attack": battle.attack()
@@ -198,26 +261,37 @@ func press(key: String) -> void:
 				me.landing = not me.landing
 			elif battle.me.alive() and not me.mount(place.world):
 				hud.say("ที่นี่เพดานต่ำ ขี่ดาบไม่ได้")
+		"hold": battle.hold(true)
+		"super":
+			if not battle.finisher(): hud.say("เกจไม้ตายยังไม่เต็ม" if battle.me.super_m < 100.0 else "ยังใช้ไม่ได้")
+		"god":
+			if not battle.ascend() and battle.me.god_t <= 0.0: hud.say("เกจร่างเทพยังไม่เต็ม ตีศัตรูเพื่อเติม" if battle.me.god_m < 100.0 else "ยังใช้ไม่ได้")
+		"skip": lesson.finish(false)
 		"who": hud.open("who")
 		"menu": hud.open("gear")
 		"map": hud.open("map")
 		_:
 			if key.begins_with("s") and key.length() == 2:
-				var id: String = battle.me.k.pick[int(key[1])]
+				var id: String = battle.me.hand()[int(key[1])]
 				if not battle.skill(id) and battle.ready_skill(id):
 					hud.say("ไม่มีศัตรูอยู่ใกล้")
+			elif key.begins_with("mate_"):
+				for h in battle.heroes:
+					if h.id == int(key.substr(5)):
+						swap(h)
+						break
 
 # ---------------------------------------------------------------- growing
 func gain(exp: int, gold: int, stones: int, why := "") -> void:
+	gold = int(gold * (1.0 + prof.stats().gold / 100.0)) if gold > 0 else gold
 	prof.gold += gold
 	prof.stones += stones
 	var n: int = prof.learn(exp)
 	hud.gained(exp, gold, stones, why)
 	if n > 0:
-		battle.arm(prof.stats(prof.cls))
-		battle.me.hp = battle.me.hp_max
+		muster(true)
 		show_.level_up()
-		hud.banner("เลเวล %d" % prof.lv, "พลังโจมตีและเลือดเพิ่มขึ้น", Color(1.0, 0.82, 0.40))
+		hud.banner("เลเวล %d" % prof.lv, "ได้แต้มค่าสถานะ %d แต้มทุกคน" % (n * Profile.PTS), Color(1.0, 0.82, 0.40))
 
 func found_thing(t: Dictionary) -> void:
 	if prof.items.size() >= Profile.BAG:
@@ -236,17 +310,16 @@ func result(f, exp: int, gold: int, stones: int, loot: Array) -> void:
 
 ## Anything about the player has changed: new numbers, new looks.
 func changed(looks := true) -> void:
-	var c: String = battle.me.cls
-	if c != prof.cls:
-		battle.be(prof.cls)
-	battle.arm(prof.stats(prof.cls))
-	if looks:
-		dress()
+	muster()
 	keep()
 
 func become(w: String, c: String) -> void:
-	prof.who = w
-	prof.cls = c
+	if prof.who != w:
+		if prof.crew[prof.cur].name == People.NAMES[prof.who]: prof.crew[prof.cur].name = People.NAMES[w]
+		prof.who = w
+	if prof.cls != c:
+		prof.cls = c
+		if prof.worn_in("weapon").is_empty() or (c == "tank" and prof.worn_in("shield").is_empty()): prof.arm_best()
 	changed()
 
 func keep() -> void:

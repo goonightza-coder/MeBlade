@@ -1,0 +1,104 @@
+extends SubViewport
+## A little stage of its own for the pages: shows one person live, or takes the picture of a face.
+const People = preload("res://scripts/body/people.gd")
+const Actor = preload("res://scripts/body/actor.gd")
+var turn := 0.35
+var act: Actor
+var cam := Camera3D.new()
+var near := false # only the face
+var wide := false # wings need room
+var _sign := ""
+var _seen := 0 # frames since somebody looked
+var faces := {} # how somebody looks -> picture
+var _wait: Array = [] # [sign, look] still to be taken
+var _shot := 0
+var _was := {}
+
+func _ready() -> void:
+	size = Vector2i(440, 620)
+	transparent_bg = true
+	own_world_3d = true
+	msaa_3d = Viewport.MSAA_4X
+	render_target_update_mode = SubViewport.UPDATE_DISABLED
+	var env := WorldEnvironment.new()
+	env.environment = Environment.new()
+	var e := env.environment
+	e.background_mode = Environment.BG_COLOR
+	e.background_color = Color(0, 0, 0, 0)
+	e.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	e.ambient_light_color = Color(0.62, 0.64, 0.84)
+	e.ambient_light_energy = 0.9
+	e.tonemap_mode = Environment.TONE_MAPPER_ACES
+	e.tonemap_white = 5.0
+	add_child(env)
+	var sun := DirectionalLight3D.new()
+	sun.rotation = Vector3(-0.55, 0.6, 0)
+	sun.light_energy = 1.8
+	add_child(sun)
+	cam.fov = 26.0
+	add_child(cam)
+	cam.current = true
+
+func _place(face: bool, tall: float) -> void:
+	if face: cam.look_at_from_position(Vector3(0.0, 1.66 * tall, 1.55), Vector3(0, 1.615 * tall, 0))
+	else: cam.look_at_from_position(Vector3(0, 1.25, 5.4 if not wide else 8.2), Vector3(0, 1.10 if not wide else 1.35, 0))
+
+## q: {who, cls, arm, coat, shield, me}; god: the parts of a shape. Call it every frame the figure is wanted.
+func stand(q: Dictionary, god := {}, armed := true, face := false) -> Texture2D:
+	_seen = 0
+	near = face
+	wide = god.has("back")
+	var s := str(q) + str(god) + str(armed)
+	if s != _sign and _wait.is_empty():
+		_sign = s
+		_build(q, god, armed)
+	_was = q
+	return get_texture()
+
+func _build(q: Dictionary, god: Dictionary, armed: bool) -> void:
+	if act: act.rig.queue_free()
+	var look: Dictionary = q.me.duplicate()
+	look.shield = q.get("shield", "")
+	var r := People.make(q.who, q.cls, q.arm, q.coat, look, god)
+	add_child(r)
+	act = Actor.new(r, q.cls)
+	act.arm(armed, true)
+
+## The picture of a face, null until it is taken.
+func face_of(q: Dictionary) -> Texture2D:
+	var s: String = q.who + str(q.me) + q.cls
+	if not faces.has(s) and not _wait.any(func(w): return w[0] == s) and DisplayServer.get_name() != "headless":
+		_wait.append([s, q])
+	return faces.get(s)
+
+func tick(dt: float) -> void:
+	_seen += 1
+	if not _wait.is_empty():
+		var w: Array = _wait[0]
+		_shot += 1
+		if _shot == 1:
+			_sign = ""
+			_build(w[1], {}, false)
+			act.rig.play_clip("Idle_Loop", true)
+			for i in 6: act.tick(0.05, Vector2.ZERO, PI - 0.28)
+			size = Vector2i(200, 200)
+			_place(true, act.rig.scale.y / (1.03 if People.WHO[w[1].who][0] == "m" else 0.98))
+			render_target_update_mode = SubViewport.UPDATE_ALWAYS
+		elif _shot == 4:
+			var im := get_texture().get_image()
+			if im: faces[w[0]] = ImageTexture.create_from_image(im)
+			_wait.pop_front()
+			_shot = 0
+			size = Vector2i(440, 620)
+			if _wait.is_empty(): render_target_update_mode = SubViewport.UPDATE_DISABLED
+		return
+	var on := _seen < 3
+	render_target_update_mode = SubViewport.UPDATE_ALWAYS if on else SubViewport.UPDATE_DISABLED
+	if on and act:
+		_place(near, act.rig.scale.y)
+		act.lock = maxf(act.lock, 0.0)
+		act.tick(dt, Vector2.ZERO, PI - turn)
+	elif not on and act: # nobody looks any more
+		act.rig.queue_free()
+		act = null
+		_sign = ""

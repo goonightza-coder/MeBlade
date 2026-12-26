@@ -38,6 +38,9 @@ static func _ready_info() -> void:
 		return
 	info = bytes_to_var(FileAccess.get_file_as_bytes(D + "people.bin"))
 	info.body.merge(bytes_to_var(FileAccess.get_file_as_bytes("res://assets/foes/foes.bin")).body, true)
+	var gods: Dictionary = bytes_to_var(FileAccess.get_file_as_bytes("res://assets/gods/gods.bin"))
+	info.body.merge(gods.body, true)
+	info.box.merge(gods.box, true)
 	var f := PackedFloat32Array()
 	for r in info.pal:
 		f.append_array(PackedFloat32Array(r))
@@ -57,9 +60,25 @@ static func _mat(s: String, p: Dictionary, line := 0.0) -> ShaderMaterial:
 		m.next_pass = i
 	return m
 
-static func _head_mats(who: String) -> Array:
+## Colours one can choose from: [root, tip] of the hair, the eyes, the skin.
+const HAIRS := [[Color(0.030, 0.036, 0.042), Color(0.15, 0.185, 0.21)], [Color(0.105, 0.055, 0.050), Color(0.47, 0.27, 0.20)], [Color(0.34, 0.21, 0.10), Color(0.90, 0.68, 0.38)], [Color(0.33, 0.34, 0.40), Color(0.88, 0.90, 0.98)], [Color(0.16, 0.020, 0.040), Color(0.62, 0.085, 0.13)], [Color(0.06, 0.10, 0.28), Color(0.25, 0.45, 0.92)], [Color(0.20, 0.06, 0.28), Color(0.66, 0.38, 0.92)], [Color(0.34, 0.10, 0.20), Color(0.98, 0.58, 0.72)], [Color(0.03, 0.16, 0.13), Color(0.20, 0.62, 0.50)]]
+const EYES := [Color(0.12, 0.42, 0.38), Color(0.13, 0.38, 0.65), Color(0.62, 0.36, 0.10), Color(0.62, 0.12, 0.18), Color(0.45, 0.22, 0.65), Color(0.18, 0.48, 0.20), Color(0.30, 0.20, 0.14), Color(0.85, 0.62, 0.14)]
+const SKINS := [Color(0.95, 0.82, 0.79), Color(0.93, 0.775, 0.70), Color(0.89, 0.735, 0.655), Color(0.83, 0.645, 0.545), Color(0.70, 0.50, 0.40), Color(0.56, 0.385, 0.30)]
+## Who somebody is once the choices of the player are laid over the born colours.
+static func look(who: String, me := {}) -> Array:
+	var w: Array = WHO[who].duplicate()
+	if me.get("skin", -1) >= 0: w[2] = SKINS[me.skin]
+	if me.get("hc", -1) >= 0:
+		w[3] = HAIRS[me.hc][0]
+		w[4] = HAIRS[me.hc][1]
+		w[5] = w[3].lerp(w[4], 0.35)
+	if me.get("iris", -1) >= 0: w[6] = EYES[me.iris]
+	return w
+
+static func _head_mats(who_: String, me := {}) -> Array:
+	var who := "%s%d%d%d" % [who_, me.get("skin", -1), me.get("hc", -1), me.get("iris", -1)]
 	if not _heads.has(who):
-		var w: Array = WHO[who]
+		var w: Array = look(who_, me)
 		_heads[who] = [
 			_mat("skin", {"a": load(D + "face_%s.png" % w[1]), "ref": lin(Color(0.925, 0.775, 0.705)), "tone": lin(w[2])}, 0.0016),
 			_mat("hair", {"hc0": lin(w[3]), "hc1": lin(w[4]), "strands": load(D + "strands.png")}, 0.0016),
@@ -94,6 +113,100 @@ static func _coat(g: String) -> ImageTexture:
 			f.append_array(PackedFloat32Array(q))
 		_coats[g] = ImageTexture.create_from_image(Image.create_from_data(4, info.pal.size(), false, Image.FORMAT_RGBAF, f.to_byte_array()))
 	return _coats[g]
+
+static var _own := {} # figure -> its own table of colours
+static func _pal_of(n: String, q: Array) -> ImageTexture:
+	if not _own.has(n):
+		var f := PackedFloat32Array()
+		for r in q:
+			f.append_array(PackedFloat32Array(r))
+		_own[n] = ImageTexture.create_from_image(Image.create_from_data(4, q.size(), false, Image.FORMAT_RGBAF, f.to_byte_array()))
+	return _own[n]
+
+## The file of a weapon: "l" and the like are steps of the class's own kind, longer words are weapons of the gods.
+static func arm_of(cls: String, tier: String) -> String:
+	return "w_" + tier if tier.length() > 1 else ARMS[cls] + tier # only the spear and Gungnir have files of their own
+
+## What can be changed in a face, each from -1 to 1.
+const FACE := {"eye": "ตาโต", "jaw": "แก้มกว้าง", "chin": "คางยาว", "nose": "จมูกโด่ง", "mouth": "ปากกว้าง"}
+static var _marks := {} # head -> where its eyes, nose, mouth and chin are
+static func _mark(head: String) -> Dictionary:
+	if _marks.has(head):
+		return _marks[head]
+	var a: Array = (load(D + "e_%s.res" % head) as ArrayMesh).surface_get_arrays(0)
+	var P: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
+	var C: PackedColorArray = a[Mesh.ARRAY_COLOR]
+	var s := [Vector3.ZERO, Vector3.ZERO, Vector3.ZERO]
+	var n := [0, 0, 0]
+	for i in P.size():
+		var k := 2 if C[i].b > 0.75 else ((0 if P[i].x < 0.0 else 1) if C[i].b > 0.25 else -1)
+		if k >= 0:
+			s[k] += P[i]
+			n[k] += 1
+	for k in 3: s[k] /= maxf(n[k], 1.0)
+	var F: PackedVector3Array = (load(D + "h_%s.res" % head) as ArrayMesh).surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+	var f := signf(s[0].z) # which way the face looks
+	var nose: Vector3 = s[2]
+	var chin := 9.0
+	for p in F:
+		if absf(p.x) < 0.012 and p.z * f > 0.0:
+			if p.y < s[0].y - 0.01 and p.y > s[2].y + 0.008 and p.z * f > nose.z * f: nose = p
+			if p.z * f > s[2].z * f - 0.05 and p.y < s[2].y: chin = minf(chin, p.y)
+	_marks[head] = {"eyes": [s[0], s[1]], "mouth": s[2], "nose": nose, "chin": maxf(chin, s[2].y - 0.06), "f": f}
+	return _marks[head]
+
+## A head with the sliders worked in; the coarser versions keep working because only points are moved.
+static func _shaped(n: String, head: String, m: Dictionary) -> ArrayMesh:
+	var from: ArrayMesh = load(D + n + ".res")
+	if m.values().all(func(v): return absf(v) < 0.03):
+		return from
+	var q := _mark(head)
+	var o: ArrayMesh = from.duplicate()
+	var L: Array = from.get("_surfaces").duplicate(true)
+	var eye: float = m.get("eye", 0.0)
+	var jaw: float = m.get("jaw", 0.0)
+	var chin: float = m.get("chin", 0.0)
+	var nose: float = m.get("nose", 0.0)
+	var mouth: float = m.get("mouth", 0.0)
+	var low: float = q.chin
+	var mid: float = q.eyes[0].y
+	for s in L:
+		var nv: int = s.vertex_count
+		var b: PackedByteArray = s.vertex_data
+		var P := b.slice(0, nv * 12).to_float32_array()
+		for i in nv:
+			var p := Vector3(P[i * 3], P[i * 3 + 1], P[i * 3 + 2])
+			var front: float = smoothstep(-0.01, 0.05, p.z * q.f)
+			if front <= 0.0: continue
+			var d := Vector3.ZERO
+			if eye != 0.0:
+				for c in q.eyes:
+					var v: Vector3 = p - c
+					var u: float = clampf(1.0 - v.length_squared() / 0.0030, 0.0, 1.0)
+					d += Vector3(v.x, v.y * 1.25, 0) * 0.30 * eye * u * u
+			var under: float = smoothstep(mid - 0.01, lerpf(mid, low, 0.75), p.y) * smoothstep(low - 0.045, low - 0.005, p.y)
+			d.x += p.x * 0.11 * jaw * under * front
+			d.y -= 0.014 * chin * smoothstep(q.mouth.y + 0.006, low, p.y) * smoothstep(low - 0.05, low - 0.005, p.y) * front
+			var v: Vector3 = p - q.nose
+			var u: float = clampf(1.0 - v.length_squared() / 0.0009, 0.0, 1.0)
+			d += Vector3(v.x * 0.18, 0.0, 0.0055 * q.f) * nose * u * u
+			v = p - q.mouth
+			u = clampf(1.0 - v.length_squared() / 0.0014, 0.0, 1.0)
+			d.x += v.x * 0.28 * mouth * u * u
+			P[i * 3] += d.x
+			P[i * 3 + 1] += d.y
+			P[i * 3 + 2] += d.z
+		s.vertex_data = P.to_byte_array() + b.slice(nv * 12)
+	o.set("_surfaces", L)
+	return o
+
+static var _none: ShaderMaterial
+static func _nothing() -> ShaderMaterial:
+	if _none == null:
+		_none = ShaderMaterial.new()
+		_none.shader = Shader.new()
+		_none.shader.code = "shader_type spatial; void vertex() { VERTEX = vec3(0.0); }"
+	return _none
 
 static func _part(path: String, mats: Array, shadow := true) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
@@ -135,36 +248,60 @@ static func _frame(body: String) -> Rig:
 static func _hold(r: Rig, mesh: String, bones: Array, mat: Material) -> Array:
 	var o := []
 	for b in bones:
-		var m := _part("res://assets/arms/%s.res" % mesh, [mat])
+		var m := _part("res://assets/%s/%s.res" % ["gods" if info.box[mesh].size() > 2 else "arms", mesh], [mat])
 		r.b[b].add_child(m)
 		o.append(m)
 	return o
 
-## A person: who (WHO), cls (tank ..), tier of the weapon (c r l n)
-static func make(who: String, cls: String, tier := "l", coat := "r") -> Rig:
-	var w: Array = WHO[who]
-	var body := "o_%s_%s" % [w[0], cls]
+## A person: who (WHO), cls (tank ..), tier of the weapon (c r l n g, or the name of a god's weapon).
+## own: what the player has made of the person: hc, iris, skin (numbers of a colour, -1 the born one), tall, wide, shape, shield (tier).
+## god: parts of the shape of a god: outfit, crown, back, arms, souls
+static func make(who: String, cls: String, tier := "l", coat := "r", me := {}, god := {}) -> Rig:
+	var w: Array = look(who, me)
+	var suit: bool = god.has("outfit")
+	var body := "o_%s_%s" % [w[0], god.outfit if suit else cls]
 	var r := _frame(body)
-	r.scale = Vector3.ONE * (1.03 if w[0] == "m" else 0.98)
+	r.scale = Vector3(1.0 + 0.07 * me.get("wide", 0.0), 1.0 + 0.07 * me.get("tall", 0.0), 1.0 + 0.07 * me.get("wide", 0.0)) * (1.03 if w[0] == "m" else 0.98)
 	r.two_handed = false
-	var own := _mat("body", {"pal": _coat(coat)}, 0.0020) # the player thins out alone
+	var own := _mat("body", {"pal": _pal_of(body, info.body[body].pal) if suit else _coat(coat)}, 0.0020) # the player thins out alone
 	var arm := _mat("body", {"pal": _pal}, 0.0014)
-	var b := _part(D + body + ".res", [own])
+	var held := arm_of(cls, tier)
+	var arm2: ShaderMaterial = _mat("body", {"pal": _pal_of(held, info.box[held][2])}, 0.0014) if info.box[held].size() > 2 else arm
+	var b := _part(("res://assets/gods/" if suit else D) + body + ".res", [own])
 	b.set_instance_shader_parameter("tone", lin(w[2]))
 	_wear(r, b, info.body[body].bind)
-	var hm := _head_mats(who)
+	var hm := _head_mats(who, me)
 	var h := _part(D + "h_%s.res" % w[1], [hm[0], hm[1]])
-	h.set_instance_shader_parameter("tuck", 1.0 if w[7] else 0.0)
+	h.mesh = _shaped("h_" + w[1], w[1], me.get("m", {}))
+	h.set_instance_shader_parameter("tuck", 1.0 if w[7] and not suit else 0.0)
 	_wear(r, h, info.body["h_" + w[1]].bind)
+	if god.get("crown", "") == "anubis": # a cloth crown leaves no room for hair
+		h.set_surface_override_material(1, _nothing())
 	var e := _part(D + "e_%s.res" % w[1], [hm[2], hm[3]], false)
+	e.mesh = _shaped("e_" + w[1], w[1], me.get("m", {}))
 	_wear(r, e, info.body["e_" + w[1]].bind)
-	var arms := _hold(r, ARMS[cls] + tier, ["weapon", "hd_l"] if cls == "swift" else ["weapon"], arm)
-	r.blade_len = info.box[ARMS[cls] + tier][1].y
+	var arms := _hold(r, held, ["weapon", "hd_l"] if cls == "swift" else ["weapon"], arm2)
+	r.blade_len = info.box[held][1].y
 	if cls == "tank":
-		arms += _hold(r, "w_shield_" + tier, ["shield"], arm)
+		arms += _hold(r, "w_shield_" + (me.get("shield", "") if me.get("shield", "") != "" else (tier if tier.length() == 1 else "g")), ["shield"], arm)
 	r.set_meta("arms", arms)
-	r.set_meta("parts", [b, h, e] + arms)
-	r.set_meta("mats", [own, arm] + hm)
+	var more := []
+	var mats: Array = [own, arm, arm2] + hm
+	for k in ["crown", "back", "arms", "souls"]:
+		if god.get(k, "") != "":
+			var n: String = "x_%s_%s" % [k, god[k]]
+			var m := _mat("body", {"pal": _pal_of(n, info.body[n].pal)}, 0.0016 if k in ["crown", "arms"] else 0.0)
+			var x := _part("res://assets/gods/%s.res" % n, [m])
+			var bind: Array = info.body[n].bind
+			if n == "x_crown_anubis": # a little wider, so that no scalp shows
+				var c := Transform3D(Basis(), Vector3(0, 1.62, 0))
+				bind = bind.map(func(b): return b * c * Transform3D(Basis.from_scale(Vector3.ONE * 1.08), Vector3.ZERO) * c.inverse())
+			_wear(r, x, bind)
+			x.custom_aabb = AABB(Vector3(-2.2, -0.6, -2.2), Vector3(4.4, 4.4, 4.4))
+			more.append(x)
+			mats.append(m)
+	r.set_meta("parts", [b, h, e] + arms + more)
+	r.set_meta("mats", mats)
 	for p in parts(r):
 		p.lod_bias = 0.6 # the camera never comes near enough to tell
 	return r
