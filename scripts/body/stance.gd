@@ -4,10 +4,17 @@ extends RefCounted
 ## In the space of the figure: -z is where one flies to, x is to the right.
 const Rig = preload("res://scripts/body/rig.gd")
 const Clips = preload("res://scripts/body/clips.gd")
-const CLIP := {"board": "Idle_Loop", "skate": "Idle_FoldArms_Loop", "seat": "Sitting_Idle_Loop", "wing": "Swim_Idle_Loop"}
+const CLIP := {"sword": "Swim_Idle_Loop", "board": "Idle_Loop", "skate": "Swim_Idle_Loop", "seat": "Sitting_Idle_Loop", "wing": "Swim_Idle_Loop"}
 ## Resting in the air and racing. hip: place. pelvis, chest, head: [turned to the right, bent forward, to the side]. feet, right and left: [place, toes to the right, toes down, knee].
 ## arms, right and left: how far the recorded arm is moved, seen from the chest: [swung forward, away from the body], or [place of the hand, elbow, true] when it lies on something
 const POSE := {
+	"sword": [
+		{"hip": Vector3(0.03, 0.918, 0.03), "pelvis": [0.42, 0.0, 0.07], "chest": [0.20, -0.07, -0.045], "head": [-0.02, -0.02, 0.02],
+			"feet": [[Vector3(0.055, 0.075, 0.155), 0.80, 0.0, Vector3(0.55, 0.0, -1.0)], [Vector3(-0.035, 0.075, -0.135), 0.02, 0.0, Vector3(-0.10, 0.0, -1.0)]],
+			"arms": [[0.02, -0.70], [0.02, -0.66]]},
+		{"hip": Vector3(0.02, 0.892, -0.05), "pelvis": [0.40, 0.13, 0.05], "chest": [0.18, 0.12, -0.03], "head": [-0.02, 0.0, 0.0],
+			"feet": [[Vector3(0.055, 0.075, 0.185), 0.75, 0.0, Vector3(0.50, 0.0, -1.0)], [Vector3(-0.035, 0.075, -0.155), 0.02, 0.0, Vector3(-0.10, 0.0, -1.0)]],
+			"arms": [[-0.34, -0.62], [-0.28, -0.58]]}],
 	"board": [
 		{"hip": Vector3(0.03, 0.918, 0.03), "pelvis": [0.42, 0.0, 0.07], "chest": [0.20, -0.07, -0.045], "head": [-0.02, -0.02, 0.02],
 			"feet": [[Vector3(0.055, 0.075, 0.155), 0.80, 0.0, Vector3(0.55, 0.0, -1.0)], [Vector3(-0.035, 0.075, -0.135), 0.02, 0.0, Vector3(-0.10, 0.0, -1.0)]],
@@ -18,10 +25,10 @@ const POSE := {
 	"skate": [
 		{"hip": Vector3(0.02, 0.915, 0.01), "pelvis": [0.20, 0.0, 0.06], "chest": [0.08, -0.06, -0.04], "head": [0.0, 0.0, 0.03],
 			"feet": [[Vector3(0.115, 0.075, 0.085), 0.40, 0.0, Vector3(0.30, 0.0, -1.0)], [Vector3(-0.10, 0.075, -0.075), -0.05, 0.0, Vector3(-0.10, 0.0, -1.0)]],
-			"arms": [[0.0, 0.0], [0.0, 0.0]]},
+			"arms": [[0.02, -0.64], [0.02, -0.68]]},
 		{"hip": Vector3(0.01, 0.875, -0.05), "pelvis": [0.18, 0.15, 0.04], "chest": [0.08, 0.15, -0.02], "head": [0.0, 0.02, 0.0],
 			"feet": [[Vector3(0.115, 0.075, 0.170), 0.34, 0.0, Vector3(0.30, 0.0, -1.0)], [Vector3(-0.10, 0.075, -0.125), -0.05, 0.0, Vector3(-0.10, 0.0, -1.0)]],
-			"arms": [[0.0, 0.0], [0.0, 0.0]]}],
+			"arms": [[-0.40, -0.58], [-0.34, -0.62]]}],
 	"seat": [
 		{"hip": Vector3(0.0, 0.66, 0.06), "pelvis": [1.15, -0.04, 0.0], "chest": [0.92, -0.02, 0.03], "head": [0.36, 0.05, 0.06],
 			"feet": [[Vector3(0.415, 0.245, -0.045), 1.10, 0.75, Vector3(0.6, 1.0, -0.2)], [Vector3(0.325, 0.185, 0.005), 1.00, 0.85, Vector3(0.6, 1.0, -0.2)]],
@@ -37,7 +44,7 @@ const POSE := {
 			"feet": [[Vector3(0.055, 0.30, 0.30), 0.25, 1.20, Vector3(0.42, 0.0, -0.90)], [Vector3(-0.050, 0.110, 0.140), -0.05, 1.20, Vector3(-0.08, 0.0, -1.0)]],
 			"arms": [[-0.45, -0.72], [-0.45, -0.72]]}]}
 ## how far the coat is blown up: hovering, racing
-const BLOW := {"board": [0.24, 0.62], "skate": [0.24, 0.56], "seat": [0.12, 0.36], "wing": [0.20, 0.24]}
+const BLOW := {"sword": [0.24, 0.62], "board": [0.24, 0.62], "skate": [0.24, 0.56], "seat": [0.12, 0.36], "wing": [0.20, 0.24]}
 const UPPER := [["ua_r", "fa_r", "hd_r"], ["ua_l", "fa_l", "hd_l"]]
 var kind := ""
 var w := 0.0 # how much of the pose is ours, the rest is the clip
@@ -120,7 +127,7 @@ func bend(o: Dictionary, sh_w: float, fa: float) -> void:
 		else: # the recorded arm goes along with the chest, a little later than it
 			var m := lerpf(P.arms[k][0], Q.arms[k][0], a.x) - 0.10 * a.z + 0.05 * b2
 			var out := lerpf(P.arms[k][1], Q.arms[k][1], a.x) + 0.10 * a.y * sg + 0.05 * absf(a.z) + 0.025 * b1
-			if kind in ["skate", "seat"]: # they hold on to each other or lie in the lap
+			if kind == "seat": # it lies in the lap
 				m *= 0.0
 				out *= 0.0
 			var late := (B.chest as Basis) * Basis(Vector3.BACK, sg * out) * Basis(Vector3.RIGHT, m)

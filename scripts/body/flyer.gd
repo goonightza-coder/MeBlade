@@ -3,7 +3,7 @@ extends RefCounted
 const People = preload("res://scripts/body/people.gd")
 ## kind: name, how the body holds itself (stance.gd), how much the whole of it tips forward at full speed, metres a second, how fast it turns, how fast it climbs, what is said about it
 const KIND := {
-	"blade": {"name": "ขี่ดาบ", "pose": "board", "tip": 0.05, "speed": 17.0, "turn": 3.2, "climb": 9.0, "txt": "สมดุลทุกด้าน"},
+	"blade": {"name": "ขี่ดาบ", "pose": "sword", "tip": 0.05, "speed": 17.0, "turn": 3.2, "climb": 9.0, "txt": "สมดุลทุกด้าน"},
 	"shield": {"name": "โต้โล่", "pose": "board", "tip": 0.05, "speed": 14.5, "turn": 5.0, "climb": 8.0, "txt": "นิ่งที่สุด เลี้ยวง่าย"},
 	"staff": {"name": "ขี่ไม้เท้า", "pose": "seat", "tip": 0.04, "speed": 16.0, "turn": 3.4, "climb": 13.0, "txt": "ขึ้นลงเร็ว"},
 	"twin": {"name": "เหยียบมีดคู่", "pose": "skate", "tip": 0.06, "speed": 20.0, "turn": 4.2, "climb": 8.0, "txt": "พุ่งเร็ว"},
