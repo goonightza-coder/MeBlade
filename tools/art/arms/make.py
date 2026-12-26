@@ -181,9 +181,7 @@ def layers(n,col,edge,r=.118,grow=.010,w=1.75,step=.042,pts=None):
 def top(k=.0):return SH+V(.055,.105,0)+V(.02,.03,0)*k
 def armour(n):
     s=Mesh();q=Mesh() # s: one side, q: the middle
-    # the guard of the forearm: long and open on the inner side, drawn in to the wrist so that it lies on the sleeve. t0, t1: where it begins and ends, the radii there
-    G={'lion':(.12,.80,.090,.082),'tort':(.12,.80,.090,.082),'zeus':(.12,.80,.090,.082),'odin':(.12,.80,.090,.082),'lotus':(.02,.60,.082,.150),'drag':(.02,.60,.082,.150),'ra':(-.04,.40,.084,.096),'death':(-.04,.40,.084,.096)}.get(n,(.10,.78,.082,.058))
-    fore=lambda c='main',e='trim',pts=None:on(shell(EL+(WR-EL)*G[0],EL+(WR-EL)*G[1],G[2],G[3],-1.75,1.75,c,e,4,10,face=(.6,.5,.35),pts=pts,lip=.006),'fa_r')
+    fore=lambda c='main',e='trim',r=.082,pts=None:on(shell(EL+(WR-EL)*.18,EL+(WR-EL)*.86,r+.010,r-.004,-1.25,1.25,c,e,4,9,face=(.6,.5,.35),pts=pts),'fa_r')
     shin=lambda c='main',e='trim',pts=None:on(shell(KN+V(0,-.02,0),KN+(AN-KN)*.80,.098,.076,-1.15,1.15,c,e,4,9,pts=pts),'sn_r')
     tas=lambda c='main',e='trim',l=.24,w=.085,a=.95:on(shell(V(.03,.985,.0),V(.055,.985-l,.0),.205,.245,a-.52,a+.52,c,e,4,7,face=(0,0,-1),pts=lambda x,y:-.16*y*(2*abs(x-.5))**2),'pelvis')
     tip=lambda x,y:.26*y*(1-2*abs(x-.5)) # plates that run out in a point
