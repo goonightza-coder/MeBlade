@@ -4,7 +4,7 @@ extends RefCounted
 ## In the space of the figure: -z is where one flies to, x is to the right.
 const Rig = preload("res://scripts/body/rig.gd")
 const Clips = preload("res://scripts/body/clips.gd")
-const CLIP := {"sword": "Swim_Idle_Loop", "board": "Idle_Loop", "skate": "Swim_Idle_Loop", "seat": "Sitting_Idle_Loop", "wing": "Swim_Idle_Loop"}
+const CLIP := {"sword": "Swim_Idle_Loop", "board": "Idle_Loop", "skate": "Swim_Idle_Loop", "seat": "Sitting_Idle_Loop", "wing": "Swim_Idle_Loop", "mount": "Sitting_Idle_Loop"}
 ## Resting in the air and racing. hip: place. pelvis, chest, head: [turned to the right, bent forward, to the side]. feet, right and left: [place, toes to the right, toes down, knee].
 ## arms, right and left: how far the recorded arm is moved, seen from the chest: [swung forward, away from the body], or [place of the hand, elbow, true] when it lies on something
 const POSE := {
@@ -42,14 +42,24 @@ const POSE := {
 			"arms": [[0.05, -0.62], [0.05, -0.62]]},
 		{"hip": Vector3(0.0, 0.98, 0.0), "pelvis": [0.08, 0.06, 0.0], "chest": [0.0, -0.14, 0.0], "head": [0.0, -0.40, 0.0],
 			"feet": [[Vector3(0.055, 0.30, 0.30), 0.25, 1.20, Vector3(0.42, 0.0, -0.90)], [Vector3(-0.050, 0.110, 0.140), -0.05, 1.20, Vector3(-0.08, 0.0, -1.0)]],
-			"arms": [[-0.45, -0.72], [-0.45, -0.72]]}]}
+			"arms": [[-0.45, -0.72], [-0.45, -0.72]]}],
+	"mount": [ # astride a servant: knees round the flanks, the left hand at the mane, the right one with the weapon. The saddle is at zero
+		{"hip": Vector3(0.0, 0.10, 0.03), "pelvis": [0.0, 0.10, 0.0], "chest": [0.0, 0.08, 0.0], "head": [0.0, 0.02, 0.0],
+			"feet": [[Vector3(0.36, -0.50, 0.10), 0.25, -0.12, Vector3(0.75, 0.15, -1.0)], [Vector3(-0.36, -0.50, 0.10), -0.25, -0.12, Vector3(-0.75, 0.15, -1.0)]],
+			"arms": [[Vector3(0.38, 0.30, -0.26), Vector3(0.8, -0.5, 0.5), true], [Vector3(-0.09, 0.30, -0.36), Vector3(-0.7, -0.6, 0.35), true]]},
+		{"hip": Vector3(0.0, 0.15, 0.08), "pelvis": [0.0, 0.32, 0.0], "chest": [0.0, 0.42, 0.0], "head": [0.0, 0.08, 0.0],
+			"feet": [[Vector3(0.36, -0.50, 0.16), 0.25, -0.12, Vector3(0.75, 0.15, -1.0)], [Vector3(-0.36, -0.50, 0.16), -0.25, -0.12, Vector3(-0.75, 0.15, -1.0)]],
+			"arms": [[Vector3(0.40, 0.26, -0.34), Vector3(0.8, -0.5, 0.5), true], [Vector3(-0.09, 0.28, -0.42), Vector3(-0.7, -0.6, 0.35), true]]}]}
 ## how far the coat is blown up: hovering, racing
-const BLOW := {"sword": [0.24, 0.62], "board": [0.24, 0.62], "skate": [0.24, 0.56], "seat": [0.12, 0.36], "wing": [0.20, 0.24]}
+const BLOW := {"sword": [0.24, 0.62], "board": [0.24, 0.62], "skate": [0.24, 0.56], "seat": [0.12, 0.36], "wing": [0.20, 0.24], "mount": [0.10, 0.40]}
 const UPPER := [["ua_r", "fa_r", "hd_r"], ["ua_l", "fa_l", "hd_l"]]
 var kind := ""
 var w := 0.0 # how much of the pose is ours, the rest is the clip
+var swing := 0.0 # a blow from the saddle: 1 the arm is up .. 0 it is through
+var trot := 0.0 # how far the steps of what one sits on throw one up, -1..1
 var gust := Vector4.ZERO # for the cloth, see shaders/people/flow.gdshaderinc
 var foot := [Vector3.ZERO, Vector3.ZERO] # how far the feet are from where they rest: what is under them goes along
+var nose := 0.0 # how far what carries one points up: one leans against it and stays over the feet, never back
 var _t := 0.0
 var _ix := {}
 ## springs: [value, speed]. The later ones are softer and swing a little past the end
@@ -67,11 +77,12 @@ static func _spring(s: Array, to: Vector3, f: float, damp: float, dt: float) -> 
 
 func tick(dt: float, on: bool, speed: float, curve: float, up: float) -> void:
 	_t += dt
+	swing = move_toward(swing, 0.0, dt * 3.2)
 	w = move_toward(w, 1.0 if on else 0.0, dt * 2.8)
 	var to := Vector3(clampf(speed, 0.0, 1.0), clampf(curve, -1.0, 1.0), clampf(up, -1.0, 1.0))
 	_spring(_hip, to, 0.75, 0.85, dt)
-	_spring(_chest, _hip[0], 0.90, 0.60, dt)
-	_spring(_arms, _chest[0], 0.80, 0.50, dt)
+	_spring(_chest, to, 1.05, 0.72, dt) # the chest goes first, so that the head is never left behind
+	_spring(_arms, _chest[0], 0.95, 0.55, dt)
 	_spring(_cloth, to, 0.85, 0.42, dt)
 
 static func turned(yaw: float, pitch := 0.0, roll := 0.0) -> Basis: # yaw to the right, then bent forward and to the side as seen along the flight
@@ -93,15 +104,25 @@ func bend(o: Dictionary, sh_w: float, fa: float) -> void:
 	var b3 := sin(_t * 0.73 + 2.0)
 	var hip: Vector3 = (P.hip as Vector3).lerp(Q.hip, h.x)
 	hip += Vector3(0.035 * h.y + 0.012 * b3, 0.010 * b1 - 0.025 * absf(h.y) - 0.03 * h.z, 0.010 * b2)
+	if kind == "mount": hip = hip * Vector3(1, 0, 1) + Vector3(0.0, lerpf(P.hip.y, Q.hip.y, h.x * absf(trot)) + 0.035 * trot, 0.0)
 	var B := {}
 	B.pelvis = _mix(P.pelvis, Q.pelvis, h.x, 0.14 * h.y + 0.02 * b3, 0.012 * b1, 0.10 * h.y + 0.018 * b1)
-	var chest := _mix(P.chest, Q.chest, c.x, 0.16 * c.y + 0.03 * b2, 0.018 * b2 - 0.08 * c.z, -0.06 * c.y - 0.020 * b1)
-	var head := _mix(P.head, Q.head, a.x, 0.26 * h.y + 0.04 * b3, 0.02 * b3 - 0.16 * c.z, -0.05 * a.y)
+	var chest := _mix(P.chest, Q.chest, c.x, 0.16 * c.y + 0.03 * b2, 0.018 * b2 + 0.03 * maxf(c.z, 0.0) * h.x - 0.06 * minf(c.z, 0.0), -0.06 * c.y - 0.020 * b1)
+	var head := _mix(P.head, Q.head, c.x, 0.26 * h.y + 0.04 * b3, 0.02 * b3 - 0.07 * c.z, -0.05 * a.y)
 	# what the recorded person does on top of standing still
 	var was: Basis = Basis(o.q[_ix.chest] as Quaternion)
 	var face: Basis = Basis(o.q[_ix.head] as Quaternion)
-	B.chest = chest * _rest(was, _mean.get(kind, [Basis(), Basis()])[0], 1.6)
-	B.head = head * _rest(face, _mean.get(kind, [Basis(), Basis()])[1], 1.2)
+	if kind == "mount": chest = turned(-swing * (1.0 - swing) * 1.0, 0.05 * trot) * chest
+	B.chest = chest * _rest(was, _mean.get(kind, [Basis(), Basis()])[0], lerpf(1.6, 0.45, clampf(c.x, 0.0, 1.0))) # racing it is held still
+	B.head = head * _rest(face, _mean.get(kind, [Basis(), Basis()])[1], lerpf(1.2, 0.45, clampf(c.x, 0.0, 1.0)))
+	var up := maxf(nose, 0.0)
+	if up > 0.001 and kind != "mount":
+		var R := Basis(Vector3.RIGHT, -up)
+		if kind in ["sword", "board", "skate"]:
+			hip = R * (hip - Vector3(0, up * 0.24, 0)) # the knees give, both feet stay down
+			B.pelvis = R * (B.pelvis as Basis)
+		B.chest = R * (B.chest as Basis)
+		B.head = R * (B.head as Basis)
 	var root := Transform3D(B.pelvis, hip)
 	var body := Transform3D(B.chest, hip + (B.pelvis as Basis).slerp((B.chest as Basis).orthonormalized(), 0.4) * Vector3(0, 0.15, 0))
 	var back := was.inverse()
@@ -122,6 +143,11 @@ func bend(o: Dictionary, sh_w: float, fa: float) -> void:
 		if (P.arms[k] as Array).size() == 3:
 			var s := body * Vector3((sh_w - 0.19) * sg, 0.40, -0.07)
 			var place: Vector3 = (P.arms[k][0] as Vector3).lerp(Q.arms[k][0], c.x) + (body.origin - Vector3(0, 0.15, 0) - (P.hip as Vector3).lerp(Q.hip, c.x)) * (1.0 if kind == "board" else 0.0)
+			if kind == "mount":
+				place.y += 0.02 * trot + 0.02 * b2
+				if k == 0 and swing > 0.0: # up over the head, down in front, and home again
+					var go := smoothstep(0.0, 1.0, 1.0 - swing)
+					place = place.lerp(Vector3(0.34 - 0.22 * go, 1.20 - 1.05 * go, -0.05 - 0.62 * sin(minf(go * 1.3, 1.0) * PI * 0.5)), sin(swing * PI))
 			var L := _on(place, P.arms[k][1], s, fa, sg)
 			for j in 3: B[N[j]] = L[j]
 		else: # the recorded arm goes along with the chest, a little later than it
@@ -159,10 +185,10 @@ static func learn() -> void:
 			q.append(Basis(sum.normalized()))
 		_mean[k] = q
 static func _rest(now: Basis, mean: Basis, k: float) -> Basis:
-	var q := (mean.inverse() * now).get_rotation_quaternion()
+	var q := (mean.inverse() * now).orthonormalized().get_rotation_quaternion().normalized()
 	if q.w < 0.0: q = -q
 	var a := q.get_angle()
-	return Basis(q.get_axis(), clampf(a * k, 0.0, 0.35)) if a > 0.0001 else Basis()
+	return Basis(q.get_axis().normalized(), clampf(a * k, 0.0, 0.35)) if a > 0.002 else Basis()
 
 static func _mix(a: Array, b: Array, u: float, yaw: float, pitch: float, roll: float) -> Basis:
 	return turned(lerpf(a[0], b[0], u) + yaw, lerpf(a[1], b[1], u) + pitch, lerpf(a[2], b[2], u) + roll)

@@ -2,6 +2,7 @@ extends RefCounted
 ## Everything that belongs to the player and is kept: level, gold, things, skills, what has been done. Knows no scene.
 const S = preload("res://scripts/play/skills.gd")
 const Sets = preload("res://scripts/play/sets.gd")
+const Pets = preload("res://scripts/play/pets.gd")
 const GRADE := ["c", "r", "l", "n", "g"]
 const GNAME := ["ธรรมดา", "หายาก", "ตำนาน", "อภินิหาร", "เทพ"]
 const GCOL := [Color(0.72, 0.76, 0.84), Color(0.42, 0.68, 1.0), Color(1.0, 0.74, 0.30), Color(0.82, 0.45, 1.0), Color(1.0, 0.36, 0.30)]
@@ -59,6 +60,9 @@ var found := {}
 var set_ := {"quality": 1, "music": 0.7, "sound": 0.8, "look": 1.0, "shake": 1.0, "left": false, "swipe": true, "mates": 3}
 var taught := {} # lessons that are over
 var cheat := {} # what the master has switched on
+var pets := {"wolf": {"lv": 1, "exp": 0}} # the servants one has a contract with
+var pet := "wolf" # the one that comes when it is called
+var pet_out := false
 var next := 1
 ## of the one who is played
 var who: String:
@@ -323,6 +327,8 @@ func stats(c := "", i := cur) -> Dictionary:
 		if worn_sets[s] >= 6: full = s
 	var known_well: Dictionary = skill.duplicate()
 	for id in arts(i, c): known_well[id] = maxi(skill_lv(id), art_lv(i, c))
+	if pet_out: # what the servant gives as long as it is out
+		for q in Pets.gifts(pet, pet_lv()): o[q[0]] += q[1]
 	var a: Dictionary = p.st
 	o.atk += a.str * 1.5
 	o.hp += a.vit * 2.5
@@ -341,6 +347,36 @@ func stats(c := "", i := cur) -> Dictionary:
 	return {"lv": lv, "atk": k.atk * grow * (1.0 + o.atk / 100.0), "hp": k.hp * grow * (1.0 + o.hp / 100.0), "def": minf(o.def, 60.0), "crit": minf(o.crit, 70.0), "cd": minf(o.cd, 45.0),
 		"pow": o.pow, "walk": minf(o.walk, 40.0), "gold": o.gold, "regen": o.regen, "dash": int(o.dash), "skill": known_well, "kit": hand(i) if c == p.cls else k.pick, "god": god_of(i),
 		"cdmg": o.cdmg, "boss": o.boss, "leech": minf(o.leech, 12.0), "gauge": o.gauge, "brk": o.brk, "perk": perks, "whole": full, "six": Sets.SET[full].six if full != "" else {}}
+
+# ---------------------------------------------------------------- servants
+func pet_lv(k := pet) -> int: return pets.get(k, {}).get("lv", 1)
+func add_pet(k: String) -> bool: # false when there is a contract already
+	if pets.has(k): return false
+	pets[k] = {"lv": 1, "exp": 0}
+	return true
+## The bond grows with every foe that falls while it is out. True when it reached another level.
+func pet_learn(n: int, k := pet) -> bool:
+	var q: Dictionary = pets[k]
+	if q.lv >= Pets.MAX: return false
+	q.exp += n
+	var had: int = q.lv
+	while q.lv < Pets.MAX and q.exp >= Pets.need(q.lv):
+		q.exp -= Pets.need(q.lv)
+		q.lv += 1
+	if q.lv >= Pets.MAX: q.exp = 0
+	return q.lv > had
+func pet_feed(k := pet) -> bool:
+	var c: Array = Pets.feed(pet_lv(k))
+	if not pets.has(k) or pet_lv(k) >= Pets.MAX or gold < c[0] or stones < c[1]: return false
+	gold -= c[0]
+	stones -= c[1]
+	pets[k].lv += 1
+	pets[k].exp = 0
+	return true
+func buy_pet(k: String) -> bool:
+	if pets.has(k) or gold < Pets.PET[k].cost: return false
+	gold -= Pets.PET[k].cost
+	return add_pet(k)
 
 func fight_power(i := cur) -> int:
 	var s := stats("", i)
@@ -456,7 +492,7 @@ func dungeon_lv(d: String, floor_ := 0) -> int:
 	return S.DUN[d].lv + (2 * floor_ if d == "castle" else 0) + 12 * round_
 
 # ---------------------------------------------------------------- keeping
-const KEEP := ["crew", "cur", "team", "lv", "exp", "gold", "stones", "potions", "items", "skill", "known", "taught", "cheat", "cleared", "castle", "round_", "kills", "best_combo", "quests", "found", "set_", "next"]
+const KEEP := ["crew", "cur", "team", "lv", "exp", "gold", "stones", "potions", "items", "skill", "known", "taught", "cheat", "cleared", "castle", "round_", "kills", "best_combo", "quests", "found", "set_", "pets", "pet", "pet_out", "next"]
 func bundle() -> Dictionary:
 	var d := {}
 	for k in KEEP:
@@ -506,6 +542,13 @@ func unpack(q) -> bool:
 			var r := RandomNumberGenerator.new()
 			r.seed = hash([t.id, t.pic])
 			gift(t, r)
+	var mine := {} # only what there is, and always the first one
+	for k in Pets.ORDER:
+		var had = pets.get(k)
+		if had is Dictionary: mine[k] = {"lv": clampi(int(had.get("lv", 1)), 1, Pets.MAX), "exp": maxi(0, int(had.get("exp", 0)))}
+	if not mine.has("wolf"): mine.wolf = {"lv": 1, "exp": 0}
+	pets = mine
+	if not pets.has(pet): pet = "wolf"
 	team = team.filter(func(j): return j >= 0 and j < crew.size() and j != cur)
 	for i in crew.size():
 		if worn_in("weapon", "", i).is_empty() or worn_in("armor", "", i).is_empty() or (crew[i].cls == "tank" and worn_in("shield", "", i).is_empty()): arm_best(i)

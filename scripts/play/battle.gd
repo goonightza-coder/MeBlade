@@ -4,6 +4,8 @@ extends RefCounted
 signal happened(what: String, d: Dictionary)
 const S = preload("res://scripts/play/skills.gd")
 const Mate = preload("res://scripts/play/mate.gd")
+const Pets = preload("res://scripts/play/pets.gd")
+const Servant = preload("res://scripts/play/servant.gd")
 const SEE := 13.0 # how far a foe notices one
 const COMBO := 3.2 # seconds until the count of blows is forgotten
 const SLOW := 0.18 # how fast the others are while time stands almost still
@@ -63,6 +65,7 @@ class Hero:
 	var whole := "" # the set that is worn whole
 	var six := {} # what it makes of the skills
 	var wait := {} # seconds until a power may work again
+	var beast := "" # which servant it is, see pets.gd
 	var trick := Vector3.INF # where the shadow stands that fools the foes
 	func alive() -> bool: return down <= 0.0
 	func has(b: String) -> bool: return buff.get(b, 0.0) > 0.0
@@ -119,6 +122,7 @@ class Foe:
 
 var me := Hero.new() # the one the player steers
 var heroes: Array = [me]
+var pet: Hero # the servant that is out, null when it rests. No foe ever goes for it
 var body: Node3D: # the walker
 	set(v):
 		body = v
@@ -200,6 +204,45 @@ func join(who: int) -> Hero:
 	return h
 func leave(h: Hero) -> void:
 	if h != me: heroes.erase(h)
+
+## A servant comes out, or goes to rest.
+func call_pet(kind: String) -> Hero:
+	send_pet()
+	var h := Hero.new()
+	_n += 1
+	h.id = _n
+	h.who = -1
+	h.ai = true
+	h.cls = "pet"
+	h.beast = kind
+	h.k = Pets.klass(kind)
+	h.kit = Pets.PET[kind].skills
+	h.body = Servant.new()
+	pet = h
+	h.body._there(self, body.position + Vector3(-1.8, 0, -0.6).rotated(Vector3.UP, body.yaw))
+	happened.emit("called", {"by": h})
+	return h
+func send_pet() -> void:
+	if pet == null: return
+	if on_pet(): body.dismount()
+	var h := pet
+	pet = null
+	happened.emit("sent", {"by": h})
+## Its strength follows that of its master and the level of the bond.
+func arm_pet(lv: int) -> void:
+	if pet == null: return
+	pet.lv = lv
+	pet.atk = me.atk * Pets.share(lv)
+	pet.crit = me.crit
+	pet.cdmg = me.cdmg
+	pet.boss = me.boss
+	pet.swift = me.swift * 0.5
+	for id in pet.kit: pet.skill[id] = lv
+func on_pet() -> bool: return pet != null and body.riding and not body.beast.is_empty()
+## Where a shot leaves somebody.
+func _muzzle(h: Hero) -> Vector3:
+	if h.cls == "pet": return h.body.mouth
+	return h.body.position + Vector3(0, 1.25, 0) + fwd(h.body.yaw) * 0.7
 
 ## The player slips into somebody else: the two change places under the camera.
 func take(h: Hero) -> bool:
@@ -288,7 +331,7 @@ func target(reach: float, h: Hero = me) -> Foe:
 		if far > reach:
 			continue
 		var s := far + 2.2 * absf(Vector2(dir.x, dir.z).angle_to(Vector2(d.x, d.z))) * (1.0 if h.aim.length() > 0.3 else 0.6) + (3.0 if f.still else 0.0)
-		if s < bs and (f.still or world.ray(o + Vector3(0, 1.2, 0), f.pos + Vector3(0, 1.2, 0)) > 0.97):
+		if s < bs and (f.still or world.ray(o + Vector3(0, 1.2, 0) if h.cls != "pet" else h.body.mouth, f.pos + Vector3(0, 1.2, 0)) > 0.97):
 			bs = s
 			best = f
 	return best
@@ -302,11 +345,14 @@ func attack(h: Hero = me, at: Foe = null) -> bool:
 	h.calm = 0.0
 	if b.riding: # from the air every class throws light
 		var g := target(34.0, h)
-		var from: Vector3 = b.position + Vector3(0, 1.0, 0)
+		var from: Vector3 = b.position + Vector3(0, 1.0, 0) if not on_pet() else pet.body.mouth - fwd(b.yaw)
 		var d: Vector3 = (g.pos + Vector3(0, 1.0, 0) - from).normalized() if g else (fwd(b.yaw) + Vector3(0, -0.12, 0)).normalized()
 		h.cool = 0.32
 		h.step = (h.step + 1) % 2
-		_shot(h, "nova" if h.cls == "mage" else "wave", from + d * 1.2, d, 30.0, 0.9, g, 1.6)
+		if on_pet():
+			h.cool = maxf(0.30, pet.k.cut * 0.55)
+			_shot(h, "sv_%s0" % pet.beast, from + d * 1.2, d, 30.0, 0.9 + 0.5 * pet.k.mult[0] * (h.cool / 0.42), g, 1.8)
+		else: _shot(h, "nova" if h.cls == "mage" else "wave", from + d * 1.2, d, 30.0, 0.9, g, 1.6)
 		happened.emit("air_cut", {"by": h, "dir": d})
 		return true
 	if h.chain_t <= 0.0:
@@ -317,7 +363,7 @@ func attack(h: Hero = me, at: Foe = null) -> bool:
 	h.cool = c.cut * (1.55 if last else 1.0)
 	h.chain_t = h.cool + 0.55
 	h.slow_t = h.cool
-	var ranged: bool = h.cls == "mage"
+	var ranged: bool = h.cls == "mage" or h.k.get("far", false)
 	var f := at if at else target(c.reach if ranged else 6.0, h)
 	if f:
 		b.yaw = yaw_to(f.pos - b.position)
@@ -327,9 +373,9 @@ func attack(h: Hero = me, at: Foe = null) -> bool:
 	happened.emit("cut", {"by": h, "name": c.chain[i], "i": i, "last": last, "hit": c.hit, "to": f})
 	if ranged:
 		later.append([c.hit, func():
-			var from: Vector3 = h.body.position + Vector3(0, 1.25, 0) + fwd(h.body.yaw) * 0.7
+			var from: Vector3 = _muzzle(h)
 			var d: Vector3 = (f.pos + Vector3(0, 1.1, 0) - from).normalized() if f and f.alive() else fwd(h.body.yaw)
-			_shot(h, "nova" if last else "orb", from, d, 21.0, mult, f, 1.7 if last else 0.0)])
+			_shot(h, "sv_%s0" % h.beast if h.cls == "pet" else "nova" if last else "orb", from, d, 21.0, mult, f, 1.7 if last else 0.0)])
 		return true
 	if f: # one step into the blow, never through the foe
 		var gap: float = flat(f.pos, b.position) - f.k.rad - 1.15
@@ -491,7 +537,7 @@ func skill(id: String, h: Hero = me, at_: Foe = null) -> bool:
 			if x != "more": s[x] = h.six[id][x]
 		s.self = S.SKILL[id].get("self", {}).merged(h.six[id].get("self", {}), true)
 	var b = h.body
-	var f := at_ if at_ else target(12.0, h)
+	var f := at_ if at_ else target(12.0 if h.cls != "pet" else 22.0, h)
 	if s.get("strong", false): # looks for the strongest
 		for g in foes:
 			if g.alive() and not g.locked and not g.still and flat(g.pos, b.position) < 14.0 and (f == null or g.hp > f.hp):
@@ -583,7 +629,7 @@ func skill(id: String, h: Hero = me, at_: Foe = null) -> bool:
 					if f and f.alive() and id != "meteor" and (i == 0 or s.has("follow")):
 						spot[0] = ground(f.pos)
 					elif s.has("follow"):
-						var g := target(12.0, h)
+						var g := target(12.0 if h.cls != "pet" else 22.0, h)
 						if g: spot[0] = ground(g.pos)
 					_area(h, id, spot[0], s, i)])
 		"line":
@@ -631,7 +677,7 @@ func skill(id: String, h: Hero = me, at_: Foe = null) -> bool:
 			var n: int = s.get("count", 1)
 			for i in n:
 				later.append([wait + i * 0.07, func():
-					var from: Vector3 = h.body.position + Vector3(0, 1.25, 0) + fwd(h.body.yaw) * 0.7
+					var from: Vector3 = _muzzle(h)
 					var d: Vector3 = (f.pos + Vector3(0, 1.0, 0) - from).normalized() if f and f.alive() else fwd(h.body.yaw)
 					_shot(h, id, from, d.rotated(Vector3.UP, (i - (n - 1) * 0.5) * (0.16 if not s.has("home") else 0.5)), s.speed, s.dmg * _taught(h, id), f, s.get("burst", 0.0), s.has("pierce"))])
 	return true
@@ -640,7 +686,7 @@ func skill(id: String, h: Hero = me, at_: Foe = null) -> bool:
 func _stage(h: Hero, id: String, s: Dictionary, i: int, f: Foe, yaw: float) -> void:
 	if not h.alive(): return
 	var o: Vector3 = h.body.position
-	var g := f if f and f.alive() and flat(f.pos, o) < 14.0 else target(12.0, h)
+	var g := f if f and f.alive() and flat(f.pos, o) < (14.0 if h.cls != "pet" else 24.0) else target(12.0 if h.cls != "pet" else 22.0, h)
 	if s.get("strong", false):
 		for q in foes:
 			if q.alive() and not q.locked and not q.still and flat(q.pos, o) < 13.0 and (g == null or q.hp > g.hp): g = q
@@ -674,7 +720,7 @@ func _raise(h: Hero, id: String, s: Dictionary, i := 0) -> void:
 
 func _shot(h: Hero, id: String, from: Vector3, dir: Vector3, speed: float, dmg: float, to: Foe, burst: float, pierce := false) -> void:
 	_n += 1
-	shots.append({"n": _n, "id": id, "pos": from, "dir": dir, "speed": speed, "dmg": dmg, "t": 0.0, "burst": burst, "seek": to, "by": h, "pierce": pierce, "had": [], "left": 3 if id == "disk" else 0, "home": id.begins_with("w_")})
+	shots.append({"n": _n, "id": id, "pos": from, "dir": dir, "speed": speed, "dmg": dmg, "t": 0.0, "burst": burst, "seek": to, "by": h, "pierce": pierce, "had": [], "left": 3 if id == "disk" else 0, "home": id.begins_with("w_") or (id.begins_with("sv_") and not id.ends_with("0"))})
 
 func _swing(h: Hero, reach: float, wide: float, mult: float, s: Dictionary) -> void:
 	if not h.alive():
@@ -765,7 +811,8 @@ func _strike(h: Hero, f: Foe, mult: float, s: Dictionary, from: Vector3) -> void
 	f.hp -= d
 	h.calm = 0.0
 	if s.has("drain") or h.has("drain"):
-		h.hp = minf(h.hp_max, h.hp + minf(d * (s.get("drain", 0.0) + (0.12 if h.has("drain") else 0.0)), h.hp_max * 0.12))
+		var to: Hero = h if h.cls != "pet" else me # what the servant drinks is for its master
+		to.hp = minf(to.hp_max, to.hp + minf(d * (s.get("drain", 0.0) + (0.12 if h.has("drain") else 0.0)), to.hp_max * (0.12 if to == h else 0.04)))
 	elif h.leech > 0.0 and not s.has("tick"):
 		h.hp = minf(h.hp_max, h.hp + minf(d * h.leech, h.hp_max * 0.03))
 	if s.has("mark"): f.mark = s.mark
@@ -786,7 +833,7 @@ func _strike(h: Hero, f: Foe, mult: float, s: Dictionary, from: Vector3) -> void
 	away.y = 0
 	if not f.still and not s.has("tick"):
 		f.knock = (away.normalized() if away.length() > 0.05 else fwd(h.body.yaw)) * s.get("push", 0.8) * (0.12 if f.boss else 1.0)
-		if f.tgt_t <= 0.0 and h != f.tgt and rng.randf() < 0.3: # turns to whoever hurts it
+		if f.tgt_t <= 0.0 and h != f.tgt and h.cls != "pet" and rng.randf() < 0.3: # turns to whoever hurts it
 			f.tgt = h
 	var dead := f.hp <= 0.0
 	if not h.perk.is_empty() and not s.has("tick") and not s.has("proc"): _powers(h, f, crit, dead)
@@ -875,6 +922,10 @@ func tick(dt: float) -> void:
 			if not body.riding: h.body.think(self, h, n, dt)
 			else: h.body.position = body.position
 			n += 1
+	if pet:
+		_live(pet, dt)
+		if on_pet(): pet.body.carry(self, pet, dt)
+		else: pet.body.think(self, pet, 0, dt)
 	_fly(dt)
 	_dead_men(dt)
 	var ft := dt * (SLOW if slow > 0.0 else 1.0)

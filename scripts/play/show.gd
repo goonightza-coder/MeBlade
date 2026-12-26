@@ -5,6 +5,7 @@ const People = preload("res://scripts/body/people.gd")
 const Actor = preload("res://scripts/body/actor.gd")
 const Stray = preload("res://scripts/body/stray.gd")
 const Beast = preload("res://scripts/body/beast.gd")
+const Pet = preload("res://scripts/body/pet.gd")
 const S = preload("res://scripts/play/skills.gd")
 const Fx = preload("res://scripts/fx/fx.gd")
 var main: Node
@@ -88,7 +89,119 @@ func forget(h) -> void: # somebody stays at home
 		crew.erase(h.id)
 		_dressed.erase(h.id)
 
+func cc(h) -> Array: return Fx.CLASS_C[h.cls] if h.cls != "pet" else Battle.Pets.PET[h.beast].col
+
+# ------------------------------------------------ the servant
+var _sent: Array = [] # those who are leaving: [node, seconds left]
+func _called(h) -> void:
+	var r = Pet.make(h.beast)
+	add_child(r)
+	r.position = h.body.position
+	r.rotation.y = h.body.yaw
+	r.set_meta("come", 0.0)
+	crew[h.id] = r
+	fx.pets.come(h.beast, r.position, h.body.yaw)
+	r.roar(0.9)
+	play("roar", -5.0, {"wolf": 1.5, "tiger": 1.2, "horse": 1.7, "qilin": 1.35, "pega": 1.8, "sphinx": 1.3, "bird": 2.0, "drag": 0.9, "lava": 0.65}[h.beast])
+	play("light", -6.0, 0.9)
+func _gone(h) -> void:
+	var r = crew.get(h.id)
+	if r == null: return
+	crew.erase(h.id)
+	fx.lose(r)
+	var p: Transform3D = r.global_transform
+	if r.get_parent() != self: r.reparent(self, false)
+	r.global_transform = p
+	_sent.append([r, 0.45])
+	fx.pets.leave(h.beast, p.origin, p.basis.get_euler().y)
+	play("warp", -5.0, 1.4)
+func pet_grown() -> void:
+	var p = battle.pet
+	if p == null or not crew.has(p.id): return
+	var o: Vector3 = crew[p.id].global_position
+	fx.beam(o, 1.0, 6.0, cc(p), 1.2)
+	fx.sigil(o, 2.2, cc(p), 1.6, 8.0)
+	fx.shock(o, 3.4, cc(p), 0.7)
+	play("heal", 0.0, 1.5)
+	main.hud.pop("สายใยกับ%sเลเวล %d" % [Battle.Pets.PET[p.beast].short, p.lv], cc(p)[0])
+
+func _beast(dt: float) -> void:
+	for q in _sent.duplicate():
+		q[1] -= dt
+		q[0].scale = Vector3.ONE * maxf(0.02, q[1] / 0.45)
+		q[0].position.y += dt * 1.6
+		if q[1] <= 0.0:
+			q[0].queue_free()
+			_sent.erase(q)
+	var p = battle.pet
+	if p == null or not crew.has(p.id): return
+	var r = crew[p.id]
+	var me: Node3D = main.me
+	var come: float = minf(1.0, r.get_meta("come", 1.0) + dt * 2.6)
+	r.set_meta("come", come)
+	var z := 1.0 - pow(1.0 - come, 3.0) * 0.92
+	var t: float = dt * (0.6 if battle.slow > 0.0 else 1.0)
+	if battle.on_pet():
+		if r.get_parent() != me.lean:
+			r.reparent(me.lean, false)
+			r.position = Vector3.ZERO
+		var v: Vector3 = me.vel.rotated(Vector3.UP, -me.yaw)
+		r.fly = move_toward(r.fly, 0.0 if me.gallop else 1.0, dt * 3.0)
+		r.up = lerpf(r.up, clampf(me.vel.y / 9.0, -1.0, 1.0), 1.0 - exp(-dt * 5.0))
+		r.bank = lerpf(r.bank, me.curve, 1.0 - exp(-dt * 5.0))
+		r.visible = true
+		r.scale = Vector3.ONE
+		People.plain(r, false)
+		_fine(r, true)
+		r.tick(dt, Vector2(v.x, -v.z), me.yaw)
+		_sit(r)
+		return
+	if r.get_parent() != self:
+		r.reparent(self, false)
+		r.position = me.position
+	var to: Vector3 = p.body.position
+	var y: float = r.position.y
+	r.position = to
+	if y - to.y > 0.3: r.position.y = maxf(to.y, y - dt * 13.0) # comes down after its master got off in the air
+	r.fly = move_toward(r.fly, clampf((r.position.y - to.y) * 0.6, 0.0, 1.0), dt * 3.0)
+	r.up = lerpf(r.up, 0.0, 1.0 - exp(-dt * 5.0))
+	r.bank = lerpf(r.bank, 0.0, 1.0 - exp(-dt * 5.0))
+	r.visible = Vector2(to.x - main.eye.position.x, to.z - main.eye.position.z).length() > 2.2 # never in front of the lens
+	r.scale = Vector3.ONE * z
+	People.plain(r, r.position.distance_to(main.eye.position) > 14.0)
+	_fine(r, false)
+	var v: Vector3 = p.body.vel.rotated(Vector3.UP, -p.body.yaw)
+	r.tick(t, Vector2(v.x, -v.z) if not p.body.dashing() else Vector2.ZERO, p.body.yaw)
+
+## With four people, a lord and a beast every triangle counts: the fine fur is for the one who rides.
+func _fine(r, on: bool) -> void:
+	if r.get_meta("fine", true) == on: return
+	r.set_meta("fine", on)
+	var x: MeshInstance3D = r.get_meta("parts")[0]
+	x.mesh = load("res://assets/beasts/%s.res" % r.name_) if on else r.light(r.name_)
+
+## The rider goes where the back of the beast goes.
+func _sit(r) -> void:
+	var s: Transform3D = r.transform * r.seat()
+	var k: Vector3 = hero.rig.get_meta("size", Vector3.ONE)
+	hero.rig.transform = Transform3D(s.basis.orthonormalized() * Basis.from_scale(k), s.origin)
+	hero.stance.trot = sin(r.phase * TAU + 0.9) * clampf(r.speed.length() / 9.0, 0.0, 1.0) * (1.0 - r.fly)
+
 func _ride(on: bool, new := true) -> void:
+	var beast: Dictionary = main.me.beast
+	if on and not beast.is_empty():
+		for m in mount:
+			if is_instance_valid(m): m.queue_free()
+		mount = []
+		wings = []
+		hero.ride(true, beast)
+		hero.arm(true, true)
+		if not new: return
+		fx.shock(main.me.global_position, 2.8, cc(battle.pet), 0.5)
+		fx.sparks(main.me.global_position, "up", 16, 2.4, cc(battle.pet), 0.7, 0.3)
+		play("step", 1.0, 0.8)
+		return
+	hero.rig.transform = Transform3D(Basis(Vector3.UP, main.me.yaw).scaled(hero.rig.get_meta("size", Vector3.ONE)), Vector3.ZERO)
 	for m in mount:
 		if is_instance_valid(m): m.queue_free()
 	mount = []
@@ -120,7 +233,9 @@ func tick(dt: float) -> void:
 	var v: Vector3 = me.vel
 	var loc := v.rotated(Vector3.UP, -me.yaw)
 	if me.riding: hero.air = Vector3(Vector2(v.x, v.z).length() / me.fly.speed, me.curve, v.y / 9.0)
+	hero.stance.nose = main.me.lean.rotation.x
 	hero.tick(dt, Vector2(loc.x, -loc.z) if me.on_floor and not me.dashing() else Vector2.ZERO, me.yaw)
+	_beast(dt)
 	_mates(dt)
 	_bones(dt)
 	_gather()
@@ -277,6 +392,13 @@ func _gather() -> void:
 		play("charge", -9.0, 2.1)
 
 func _steps(dt: float, speed: float) -> void:
+	if main.me.gallop and speed > 1.0 and main.me.on_floor:
+		step_t += dt * clampf(speed / 9.0, 0.5, 1.4)
+		if step_t > 0.15:
+			step_t = 0.0
+			play("step", -7.0, randf_range(0.65, 0.85))
+			if speed > 8.0: fx.smoke(main.me.global_position - main.me.vel * 0.05, "ring", 3, 0.7, 0.55, Color(0.6, 0.55, 0.5), 0.6)
+		return
 	if main.me.riding or not main.me.on_floor or speed < 1.0:
 		return
 	step_t += dt * clampf(speed / 6.0, 0.4, 1.1)
@@ -289,6 +411,11 @@ func _wake(dt: float) -> void:
 	if not main.me.riding:
 		return
 	trail_t += dt
+	if battle.on_pet():
+		if trail_t > 0.07 and main.me.vel.length() > 6.0 and crew.has(battle.pet.id):
+			trail_t = 0.0
+			fx.pets.wake(battle.pet.beast, crew[battle.pet.id], main.me.vel, main.me.gallop)
+		return
 	Flyer.follow(mount, hero.stance)
 	for m in mount + wings: Flyer.beat(m, Time.get_ticks_msec() * 0.001, 1.0 if main.me.climb > 0.0 else 0.55)
 	var v: Vector3 = main.me.vel
@@ -332,22 +459,33 @@ func shake(k: float) -> void:
 	main.eye.shake = maxf(main.eye.shake, k)
 
 func _on(what: String, d: Dictionary) -> void:
+	match what:
+		"called":
+			_called(d.by)
+			return
+		"sent":
+			_gone(d.by)
+			return
 	var h = d.get("by", battle.me)
 	if not crew.has(h.id):
 		return
-	var mine: bool = h == battle.me
-	var hero: Actor = crew[h.id]
+	var mine: bool = h == battle.me or (h == battle.pet and battle.on_pet())
+	var hero = crew[h.id]
 	var r = hero.rig
 	var me = h.body
 	var yaw: float = me.yaw
-	soft = 0.0 if mine else -9.0
+	soft = 0.0 if mine else (-9.0 if h.cls != "pet" else -5.0)
 	fx.quiet = not mine
 	_event(what, d, h, mine, hero, r, me, yaw)
 	soft = 0.0
 	fx.quiet = false
 
-func _event(what: String, d: Dictionary, h, mine: bool, hero: Actor, r, me, yaw: float) -> void:
+func _event(what: String, d: Dictionary, h, mine: bool, hero, r, me, yaw: float) -> void:
 	match what:
+		"cut" when h.cls == "pet":
+			hero.cut("x", d.hit, 0.3)
+			fx.later(maxf(d.hit - 0.04, 0.0), func(): if is_instance_valid(r): fx.pets.bite(h.beast, r, me.yaw, d.last, h.k.far))
+			play("swing2" if not h.k.far else "wave", -4.0, {"wolf": 1.2, "tiger": 0.95, "lava": 0.6}.get(h.beast, 1.0))
 		"cut":
 			hero.arm(true)
 			if d.name == "cast":
@@ -359,7 +497,12 @@ func _event(what: String, d: Dictionary, h, mine: bool, hero: Actor, r, me, yaw:
 			fx.later(maxf(d.hit - 0.05, 0.0), func(): if is_instance_valid(r): fx.cut(r, me.yaw, v, h.cls, d.last))
 			play("swing_big" if d.last or h.cls == "great" else ["swing1", "swing2"][d.i % 2], -3.0, 0.85 if h.cls == "great" else 1.0)
 		"air_cut":
-			hero.cast(0.34, 1.7)
+			if battle.on_pet():
+				hero.stance.swing = 1.0
+				var q = crew.get(battle.pet.id)
+				if q: q.cut("x", 0.10, 0.2)
+				fx.pets.spit(battle.pet.beast, battle.pet.body.mouth)
+			else: hero.cast(0.34, 1.7)
 			play("wave", -6.0, 1.35)
 		"swung": pass
 		"dodge":
@@ -369,7 +512,7 @@ func _event(what: String, d: Dictionary, h, mine: bool, hero: Actor, r, me, yaw:
 			else:
 				hero.act("Slide_Start" if not d.back else "NinjaJump_Start", 0.30, 2.4 if not d.back else 2.2, 0.08 if not d.back else 0.3, 20.0, 0.1)
 				play("swing2", -4.0, 0.7)
-			var c: Array = Fx.CLASS_C[h.cls]
+			var c: Array = cc(h)
 			for i in 4:
 				fx.later(0.02 + i * 0.05, func(): fx.ghost(hero.rig, c, 0.32, 0.6))
 		"skill": _skill(d.id, d)
@@ -377,14 +520,18 @@ func _event(what: String, d: Dictionary, h, mine: bool, hero: Actor, r, me, yaw:
 		"burst":
 			if d.id == "wave":
 				fx.shock(d.at, d.r * 1.3, Fx.RED if h.cls == "great" else Fx.BLUE, 0.45)
-				fx.flash(d.at + Vector3(0, 0.6, 0), 2.0, Fx.CLASS_C[h.cls], 0.3, 7.0)
+				fx.flash(d.at + Vector3(0, 0.6, 0), 2.0, cc(h), 0.3, 7.0)
 				play("bash", -6.0, 1.3)
 			else:
-				fx.hit("nova" if d.id == "nova" else "fire", r, yaw, d.at, d.r)
+				if d.id.begins_with("sv_"):
+					fx.flash(d.at, 2.0, Fx.Pets.col_of(d.id), 0.3, 9.0)
+					fx.shock(d.at, d.r * 1.3, Fx.Pets.col_of(d.id), 0.45)
+					fx.sparks(d.at, "ball", 12, 1.8, Fx.Pets.col_of(d.id), 0.5, 0.4)
+				else: fx.hit("nova" if d.id == "nova" else "fire", r, yaw, d.at, d.r)
 				play("burn", -3.0, 1.1)
-				shake(0.45)
+				if not d.id.begins_with("sv_") or mine: shake(0.45)
 		"struck":
-			fx.flash(d.at, 1.1, Fx.CLASS_C[h.cls], 0.25, 6.0)
+			fx.flash(d.at, 1.1, cc(h), 0.25, 6.0)
 		"hit":
 			var a = foes.get(d.foe.id)
 			var f = d.foe
@@ -396,7 +543,7 @@ func _event(what: String, d: Dictionary, h, mine: bool, hero: Actor, r, me, yaw:
 				if d.dead and a: a.die()
 				return
 			main.hud.number(f.pos + Vector3(0, minf(f.k.tall, 2.6) * 0.8 + f.air, 0), d.dmg, d.crit, not mine)
-			fx.clash(at, Fx.CLASS_C[h.cls], 1.6 if d.crit else 1.0)
+			fx.clash(at, cc(h), 1.6 if d.crit else 1.0)
 			play("crit" if d.crit else ["hit1", "hit2"][randi() % 2], -2.0)
 			if mine: shake(0.42 if d.crit else 0.24)
 			if a == null:
@@ -406,7 +553,7 @@ func _event(what: String, d: Dictionary, h, mine: bool, hero: Actor, r, me, yaw:
 			_glow[a.rig] = [Color(0.8, 0.85, 1.0), 0.75 if not f.boss else 0.35]
 			if d.dead:
 				a.die()
-				fx.fall(a.rig, Fx.CLASS_C[h.cls], f.boss)
+				fx.fall(a.rig, cc(h), f.boss)
 				if f.boss:
 					fx.dim(0.6, 1.4)
 					play("roar", 0.0, 0.7)
@@ -607,8 +754,8 @@ func _event(what: String, d: Dictionary, h, mine: bool, hero: Actor, r, me, yaw:
 			hero.rig.position = Vector3.ZERO
 			hero.rig.visible = true
 			People.plain(hero.rig, false)
-			fx.shock(main.me.global_position, 2.6, Fx.CLASS_C[h.cls], 0.5)
-			fx.beam(main.me.global_position, 0.6, 3.4, Fx.CLASS_C[h.cls], 0.5)
+			fx.shock(main.me.global_position, 2.6, cc(h), 0.5)
+			fx.beam(main.me.global_position, 0.6, 3.4, cc(h), 0.5)
 			play("charge", -8.0, 1.9)
 			main._taken()
 
@@ -669,6 +816,19 @@ func _threats() -> void:
 
 ## The moves and sounds of the sixteen skills, as in MeBlade.
 func _skill(id: String, d: Dictionary) -> void:
+	if d.by.cls == "pet":
+		var q = crew[d.by.id]
+		fx.cast(id, q, d.by.body.yaw, d.at)
+		var m: Array = Fx.Pets.MOVE[id]
+		match m[0]:
+			"roar": q.roar(m[1])
+			"bite": q.cut("x", m[1], 0.4)
+			"leap":
+				q.hop(m[1], 1.9)
+				fx.later(m[1] * 0.4, func(): if is_instance_valid(q): q.cut("x", m[1] * 0.6, 0.3))
+		play(m[2], m[3], m[4])
+		if battle.on_pet(): main.hud.pop(S.SKILL[id].name, cc(d.by)[0])
+		return
 	var a: Actor = crew[d.by.id]
 	a.arm(true)
 	if a.guard: a.brace(false)
@@ -776,9 +936,14 @@ func _area(id: String, d: Dictionary) -> void:
 		play("thunder", -4.0, 1.2)
 		shake(0.6)
 		return
-	var hero: Actor = crew[d.by.id]
-	var mine: bool = d.by == battle.me
+	var hero = crew[d.by.id]
+	var mine: bool = d.by == battle.me or (d.by == battle.pet and battle.on_pet())
 	fx.hit(id, hero.rig, d.by.body.yaw, d.at, d.r, d)
+	if Fx.Pets.LAND.has(id):
+		var q: Array = Fx.Pets.LAND[id]
+		if d.i % 10 == 0 or d.i == 0 or d.get("n", 1) < 4: play(q[0], q[1], q[2])
+		if mine: shake(q[3])
+		return
 	if LAND.has(id):
 		var q: Array = LAND[id]
 		play(q[0], q[1], q[2])

@@ -59,7 +59,7 @@ def group(S,kind):
 def compact(g,T):
     u,inv=np.unique(T,return_inverse=True);o={k:g[k][u] for k in'PNAUCIW'};o['T']=inv.reshape(-1,3);return o
 def weld(g):
-    key=np.concatenate([np.round(g['P']*2e4),np.round(g['N']*40),np.round(g['U']*400),np.round(g['C']*60),np.round(g['W']*20),g['I']],1).astype(np.int32)
+    key=np.concatenate([np.round(g['P']*2e4),np.round(g['N']*40),np.round(g['U']*400),np.round(g['C']*[60,60,60,255]),np.round(g['W']*20),g['I']],1).astype(np.int32)
     _,f,inv=np.unique(key,axis=0,return_index=True,return_inverse=True);T=inv.reshape(-1)[g['T']];k=(T[:,0]!=T[:,1])&(T[:,1]!=T[:,2])&(T[:,0]!=T[:,2]);return compact({k_:g[k_][f] for k_ in'PNAUCIW'},T[k])
 def simp(g,T,err,nw=.35,lock=None,prune=True,target=0):
     P=np.ascontiguousarray(g['P'],np.float32);A=np.ascontiguousarray(np.concatenate([g['N'],g['C'][:,:3],g['U']*.5],1),np.float32);w=np.array([nw]*3+[.12,.06,.03]+[.04,.04],np.float32)

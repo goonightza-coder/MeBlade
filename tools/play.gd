@@ -72,11 +72,12 @@ func _ready() -> void:
 	await start(true)
 	if arg.has("store"): check("the version to give away starts small", g.prof.gold == 3000 and g.prof.stones == 20 and g.battle.rule.is_empty())
 	var only: String = arg.get("only", "all")
-	for q in [["look", look], ["bag", bag], ["fight", fight], ["fly", fly], ["raid", raid], ["lords", lords], ["guards", guards], ["story", story], ["book", book], ["gods", gods], ["sets", sets], ["hold", hold], ["mates", mates], ["person", person], ["lesson", lesson], ["master", master], ["keep", keep]]:
+	for q in [["look", look], ["bag", bag], ["fight", fight], ["fly", fly], ["raid", raid], ["lords", lords], ["guards", guards], ["story", story], ["book", book], ["gods", gods], ["sets", sets], ["pets", pets], ["hold", hold], ["mates", mates], ["person", person], ["lesson", lesson], ["master", master], ["keep", keep]]:
 		if only == "all" or q[0] in only.split(","):
 			print("== ", q[0])
 			await q[1].call()
 	if only == "film": await film()
+	if only == "petfilm": await petfilm()
 	if only == "count": await count()
 	if only == "ride": await ride()
 	if only == "cost": await cost()
@@ -124,7 +125,7 @@ func look() -> void:
 		await tap("c_" + c)
 		await frames(2)
 		check("takes up " + c, g.battle.me.cls == c)
-	for t in ["gear", "skill", "quest", "map", "set", "who"]:
+	for t in ["gear", "skill", "pet", "quest", "map", "set", "who"]:
 		await tap("tab_" + t)
 		await frames(3)
 		check("page " + t, g.hud.page == t and g.hud.keys.has("close"))
@@ -471,6 +472,8 @@ func story() -> void:
 			g.me.put(g.place.world.push(s.pos + Vector3(0, 0, 0.8), 0.4), 0.0)
 			await frames(3)
 			check("place " + s.name, g.near.get("kind", "") == "spot")
+			g.battle.me.calm = 9.0 # the key only shows a while after the last blow
+			await frames(1)
 			await tap("use")
 			await frames(2)
 			check("opens a page", g.hud.page != "")
@@ -784,6 +787,8 @@ func lesson() -> void:
 			"dodge": if i % 20 == 0: await tap("dodge")
 			"super": if i % 20 == 0: await tap("super")
 			"fly": if i % 100 == 0: await tap("fly")
+			"pet": if i % 60 == 0 and g.battle.pet == null: await tap("pet")
+			"mount": if i % 40 == 0 and not g.me.riding: await tap("fly")
 		if g.lesson.i != L:
 			L = g.lesson.i
 			if L >= 0: await snap("t_%d" % L)
@@ -842,7 +847,7 @@ func pages() -> void:
 	g.prof.lv = 24; g.prof.team = [1, 2]; g.prof.add(Pf.holy("hammer", 20)); g.prof.add(Pf.holy("ear_soul", 20)); g.prof.add(Pf.holy("khopesh", 20))
 	for i in 3: g.prof.arm_best(i)
 	g.changed()
-	for p in ["who", "gear", "shop", "skill", "quest", "map", "set", "master"]:
+	for p in ["who", "gear", "shop", "skill", "pet", "quest", "map", "set", "master"]:
 		g.hud.open(p)
 		await frames(4)
 		if p == "gear": await tap("asgod"); await frames(8)
@@ -852,6 +857,276 @@ func pages() -> void:
 			await tap("one_2"); await frames(10); await snap("p_one"); await tap("looks"); await frames(10); await snap("p_make"); await tap("near"); await frames(4); await snap("p_make2"); g.hud.open("who")
 		if p == "shop": await tap("shelf_god"); await frames(3); await snap("p_shop2")
 	g.hud.close()
+
+## The servants: called, put away, fighting alone, carrying one over land and through the air, page, bond, contract, keeping.
+func pets() -> void:
+	var pf = g.prof
+	var B = g.battle
+	await go("dojo")
+	pf.pets = {"wolf": {"lv": 1, "exp": 0}}
+	pf.pet = "wolf"
+	if pf.pet_out: g.call_servant(false)
+	B.clear()
+	await frames(4)
+	check("nobody is out", B.pet == null and g.hud.keys.has("pet"))
+	await tap("pet")
+	await frames(20)
+	check("the servant comes", B.pet != null and g.show_.crew.has(B.pet.id) and pf.pet_out)
+	await snap("pet_out")
+	var walk: float = g.battle.me.walk
+	stick(Vector2(0, -1))
+	await frames(40)
+	stick(Vector2.ZERO)
+	await frames(30)
+	check("it follows", B.pet.body.position.distance_to(g.me.position) < 6.0)
+	g.me.put(g.place.world.push(g.me.position + Vector3(0, 0, 40), 0.5), 0.0)
+	await frames(30)
+	check("it is there in a wink when one is far", B.pet.body.position.distance_to(g.me.position) < 8.0)
+	await go("dojo")
+	check("it comes along to another map", B.pet != null and B.pet.body.position.distance_to(g.me.position) < 6.0)
+	for k in Pf.Pets.ORDER: # each fights by itself, with both skills
+		pf.add_pet(k)
+		pf.pet = k
+		g.call_servant(true)
+		three(g.me.position + Vector3(0, 0, -6), 6)
+		B.calm = true
+		B.me.hp = B.me.hp_max * 0.5
+		for h in B.heroes: h.hp = h.hp_max * 0.5
+		for f in B.foes:
+			f.hp_max *= 30.0
+			f.hp = f.hp_max * 0.99 # one of the master's blows has begun the fight
+		var got := {"n": 0, "hurt": 0.0, "at": 0}
+		var note := func(w, e):
+			if e.get("by") == B.pet and w == "skill": got[e.id] = true
+			if e.get("by") == B.pet and w == "hit":
+				got.n += 1
+				got.hurt += e.dmg
+			if w in ["hit"] and e.foe.tgt == B.pet: got.at += 1
+		B.happened.connect(note)
+		for i in 30 * 14:
+			await frames(1)
+			if arg.has("talk") and k == arg.talk and i % 15 == 0: print(i, " ", B.pet.body.position, " v ", B.pet.body.vel, " way ", B.pet.body._way, " slow ", B.pet.slow_t, " busy ", B.pet.busy, " prey ", B.pet.body.prey.pos if B.pet.body.prey else null, " foes ", B.foes.map(func(f): return [f.pos, f.st, f.hp < f.hp_max]))
+		B.happened.disconnect(note)
+		check(k + " fights by itself with both skills", got.n > 8 and got.has("sv_%s1" % k) and got.has("sv_%s2" % k))
+		check("no foe goes for " + k, got.at == 0)
+		if not (got.has("sv_%s1" % k) and got.has("sv_%s2" % k)): print("   ?? ", got, " ", B.pet.cd, " busy ", B.pet.busy, " at ", B.pet.body.position, " prey ", B.pet.body.prey, " me ", g.me.position)
+		print("   %s: %d blows, %.1f times the master's strength in 14 s" % [k, got.n, got.hurt / B.me.atk])
+	# riding
+	B.calm = false
+	for k in Pf.Pets.ORDER:
+		if k == "wolf": await go("metro")
+		if k != "wolf": g._arrived(g.Place.as_place(g.place.world.spawn()))
+		g.story.state = g.story.QUIET
+		B.clear()
+		pf.pet = k
+		g.call_servant(true)
+		await frames(8)
+		await tap("fly")
+		await frames(6)
+		check("one sits on " + k, g.me.riding and g.me.gallop and B.on_pet())
+		var from: Vector3 = g.me.position
+		stick(Vector2(0.4, -1).normalized())
+		var top := 0.0
+		for i in 45:
+			await frames(1)
+			top = maxf(top, Vector2(g.me.vel.x, g.me.vel.z).length())
+		await snap("run_" + k)
+		check("%s runs faster than its master (%.1f)" % [k, top], top > 9.5 and g.me.gallop)
+		var p := at("up")
+		ev(p, true, 5)
+		await frames(50)
+		check("%s flies (%.0f m up)" % [k, g.me.position.y - from.y], not g.me.gallop and g.me.riding and g.me.position.y > from.y + 4.0)
+		await snap("sky_" + k)
+		ev(p, false, 5)
+		await frames(3)
+		seen = {}
+		var f = B.add_foe("brute", g.me.position + B.fwd(g.me.yaw) * 12.0, 3)
+		f.pos = g.place.world.push(B.ground(g.me.position + B.fwd(g.me.yaw) * 9.0), 0.6)
+		f.hp_max *= 20.0; f.hp = f.hp_max
+		stick(Vector2.ZERO)
+		await frames(2)
+		for i in 2:
+			B.pet.cd.clear(); B.pet.busy = 0.0
+			var was: int = seen.get("skill", 0)
+			await tap("pet%d" % i)
+			await frames(2)
+			if seen.get("skill", 0) == was: print("   ?? foe ", f.pos, " alive ", f.alive(), " me ", g.me.position, " below ", B.pet.body.position, " free ", g.place.world.ray(B.pet.body.mouth, f.pos + Vector3(0, 1.2, 0)))
+			check("%s uses skill %d with somebody on its back" % [k, i + 1], seen.get("skill", 0) > was)
+			await frames(44)
+		p = at("attack")
+		ev(p, true, 3); await frames(20); ev(p, false, 3)
+		check("one shoots from the back of " + k, seen.get("air_cut", 0) >= 1)
+		await tap("fly")
+		var down := false
+		for i in 400:
+			await frames(1)
+			if g.me.gallop: down = true; break
+		check(k + " lands and goes on running", down and g.me.riding)
+		await tap("fly")
+		await frames(12)
+		check("one gets off " + k, not g.me.riding and g.show_.hero.rig.position.length() < 0.01 and absf(g.show_.hero.rig.rotation.x) < 0.01 and g.show_.crew[B.pet.id].get_parent() == g.show_)
+	# travelling on its back, falling, putting it away in the air
+	await tap("fly")
+	await frames(4)
+	await go("station")
+	check("one rides through a gate", g.me.riding and g.me.gallop)
+	B.me.hp = 1.0; B.me.safe = 0.0; B.me.buff.clear(); B.me.perk = {} # nothing worn may save him
+	var foe = B.foes[0]
+	B._hurt(B.me, foe, 99999.0)
+	await frames(6)
+	if g.me.riding or B.me.alive(): print("   ?? ", B.me.hp, " safe ", B.me.safe, " buff ", B.me.buff, " cls ", B.me.cls, " hold ", B.me.hold, " rule ", B.rule, " riding ", g.me.riding, " down ", B.me.down, " perk ", B.me.perk)
+	check("who falls, falls from the saddle", not g.me.riding and not B.me.alive())
+	for i in 200:
+		await frames(1)
+		if B.me.alive(): break
+	await go("metro")
+	g.story.state = g.story.QUIET
+	B.clear()
+	await tap("fly")
+	var q := at("up")
+	ev(q, true, 5); await frames(50); ev(q, false, 5)
+	await tap("pet")
+	await frames(90)
+	check("put away in the air one comes down by oneself", B.pet == null and not g.me.riding and g.me.on_floor)
+	# page, bond, contract, keeping
+	pf.pets = {"wolf": {"lv": 1, "exp": 0}}; pf.pet = "wolf"
+	g.hud.open("pet")
+	await frames(3)
+	pf.gold = 1000000; pf.stones = 100
+	await tap("pt_drag"); await frames(2)
+	await snap("p_pet_new")
+	await tap("pet_buy"); await frames(2); await tap("pet_buy"); await frames(2)
+	check("a contract for gold", pf.pets.has("drag") and pf.gold < 1000000)
+	var gift: float = pf.stats().pow
+	await tap("pet_use"); await frames(3)
+	check("called from the page, its gift counts", B.pet and B.pet.beast == "drag" and pf.stats().pow > gift)
+	var strong: float = B.pet.atk
+	await tap("pet_feed"); await frames(2)
+	check("the bond makes it stronger", pf.pet_lv("drag") == 2 and B.pet.atk > strong)
+	for x in ["run", "sky"]: await tap("pose_" + x); await frames(6)
+	await tap("pet_rest"); await frames(2)
+	check("put away from the page", B.pet == null)
+	g.hud.close()
+	var other = Pf.new()
+	check("contracts are kept", other.take_code(pf.code()) and other.pets.has("drag") and other.pets.drag.lv == 2)
+	var old: Dictionary = pf.bundle()
+	old.d.erase("pets"); old.d.erase("pet"); old.d.erase("pet_out")
+	var o2 = Pf.new()
+	check("a save from before has the wolf", o2.unpack(old) and o2.pets.has("wolf") and o2.pet == "wolf")
+	# the lord of the forest leaves his contract, at the latest the fourth time
+	g.story.here = "forest"
+	pf.cleared.forest = 3
+	pf.pets.erase("tiger")
+	var lord = B.add_foe("b_forest", g.me.position + Vector3(0, 0, -5), 7)
+	g.story._fallen(lord)
+	B.foes.erase(lord)
+	check("a lord leaves the contract of his servant", pf.pets.has("tiger"))
+	g.hud.shown = {}
+	g.hud.close()
+	g.story.here = "metro"
+	check("the bond grows by fighting", pf.pet_learn(200, "wolf") and pf.pet_lv("wolf") > 1)
+
+## Films the servants. --what=skills|ride --pet=a,b --shots=
+func petfilm() -> void:
+	var pf = g.prof
+	var B = g.battle
+	RenderingServer.render_loop_enabled = true
+	g.hud.visible = arg.has("hud")
+	for k in Pf.Pets.ORDER: pf.add_pet(k)
+	var k_ := [0]
+	var shoot := func() -> void:
+		await RenderingServer.frame_post_draw
+		get_viewport().get_texture().get_image().save_jpg("%s_%05d.jpg" % [arg.get("shots", "/tmp/pf"), k_[0]], 0.92)
+		k_[0] += 1
+	var L: Array = arg.pet.split(",") if arg.has("pet") else Pf.Pets.ORDER
+	if arg.get("what", "") == "poster": # every servant with a rider on a clear ground, for a picture with names
+		g.hud.visible = false
+		var bt = g.hud.booth
+		for k in L:
+			for ps in ["run", "sky"]:
+				bt.turn = 0.35
+				for j in 46:
+					bt.beast(k, ps, g.look_of(pf.cur))
+					bt.size = Vector2i(1140, 900)
+					await get_tree().process_frame
+				await RenderingServer.frame_post_draw
+				bt.get_texture().get_image().save_png("%s_%s_%s.png" % [arg.shots, k, ps])
+		return
+	if arg.get("what", "") == "page":
+		g.hud.visible = true
+		for k in ["horse", "lava"]: pf.pets.erase(k)
+		pf.pets.bird.lv = 4
+		pf.pet = "bird"
+		g.call_servant(true)
+		g.hud.open("pet")
+		for i in L.size():
+			g.hud.beast = L[i]
+			g.hud.pose = ["stand", "run", "sky"][i % 3] if not arg.has("pose") else arg.pose
+			for j in 40: await get_tree().process_frame
+			await shoot.call()
+		return
+	if arg.get("what", "skills") == "skills":
+		await go(arg.get("map", "throne"))
+		var stand: Vector3 = g.me.position
+		var face: float = g.me.yaw
+		for k in L:
+			pf.pet = k
+			g.call_servant(true)
+			for s in Pf.Pets.PET[k].skills:
+				B.clear(); g.show_.fx.clear(); B.calm = true
+				g.me.put(stand, face)
+				for q in [["frost", -1.6, 7.0], ["stalker", 0.2, 7.8], ["brute", 1.7, 7.0]]: B.add_foe(q[0], stand + B.fwd(face) * q[2] + Vector3(q[1], 0.3, 0).rotated(Vector3.UP, face), 90).locked = false
+				g.eye.behind(g.me)
+				g.eye.yaw = face + 0.5
+				g.eye.tilt = -0.30
+				B.pet.body.put(stand + B.fwd(face) * 2.4 + Vector3(-0.6, 0, 0).rotated(Vector3.UP, face), face)
+				for h in B.pet.kit: B.pet.cd[h] = 99.0
+				await frames(16)
+				B.pet.body.put(stand + B.fwd(face) * 2.4 + Vector3(-0.6, 0, 0).rotated(Vector3.UP, face), face)
+				B.pet.cd.clear(); B.pet.busy = 0.0; B.pet.slow_t = 0.0
+				B.skill(s, B.pet, B.foes[1])
+				B.pet.cool = 9.0
+				for h in B.pet.kit: B.pet.cd[h] = 99.0
+				print("# ", s, " ", k_[0])
+				for i in int(arg.get("n", "66")):
+					await frames(1)
+					if i % int(arg.get("every", "2")) == 0: await shoot.call()
+	else:
+		await go(arg.get("map", "metro"))
+		g.story.state = g.story.QUIET
+		B.clear()
+		var stand: Vector3 = g.me.position
+		var face: float = g.me.yaw
+		for k in L:
+			if g.me.riding: g.me.dismount()
+			g.call_servant(false)
+			g.me.put(stand, face)
+			g.eye.behind(g.me)
+			g.eye.yaw = face + 0.9
+			pf.pet = k
+			await frames(8)
+			g.call_servant(true)
+			print("# ", k, " ", k_[0])
+			var st := int(arg.get("step", "2"))
+			for i in 14:
+				for j in 2 / st:
+					await frames(st); await shoot.call()
+			g.press("fly")
+			await frames(4)
+			stick(Vector2(-0.55, -0.85))
+			var up := false
+			for i in int(arg.get("n", "60")):
+				g.eye.yaw = lerp_angle(g.eye.yaw, g.me.yaw + 0.75, 0.10)
+				g.eye.tilt = -0.20
+				stick(Vector2(0, -1).rotated(-angle_difference(g.eye.yaw, face - 0.1 * i / 10.0)))
+				if i == 26:
+					g.hud.visible = true; g.hud.queue_redraw(); await frames(2)
+					ev(at("up"), true, 5); up = true
+					g.hud.visible = arg.has("hud")
+				if i == 46: ev(Vector2(-99, -99), false, 5)
+				for j in 2 / st:
+					await frames(st); await shoot.call()
+			stick(Vector2.ZERO)
 
 func tris() -> int:
 	await frames(3)
@@ -927,6 +1202,20 @@ func fly() -> void:
 	check("rises", g.me.position.y > y0 + 8.0)
 	stick(Vector2(0.25, -1)); await frames(40); await snap("sky2"); await frames(30)
 	check("flies fast", Vector2(g.me.vel.x, g.me.vel.z).length() > 12.0)
+	var tilt: float = g.eye.tilt # racing and climbing: the head is never left behind the hips
+	for t in [0.0, 0.3, 0.5]:
+		stick(Vector2(0, -1))
+		var least := 9.0
+		for i in 60:
+			g.eye.tilt = t
+			await frames(1)
+			var r = g.show_.hero.rig
+			if i > 25: least = minf(least, ((r.b["head"].global_transform * Vector3(0, 0.12, 0)) - r.b["pelvis"].global_position).dot(g.Battle.fwd(g.me.yaw)))
+		check("the head stays over the hips at tilt %.1f (%.2f)" % [t, least], least > 0.0)
+	stick(Vector2.ZERO)
+	g.eye.tilt = tilt
+	g.me.put(g.me.position, g.me.yaw)
+	await frames(20)
 	await tap("attack"); await frames(8); await snap("sky3")
 	check("throws light from the air", seen.has("air_cut"))
 	await tap("dodge"); await frames(6); await snap("sky4")

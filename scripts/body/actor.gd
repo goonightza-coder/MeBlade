@@ -40,7 +40,7 @@ func arm(on: bool, now := false) -> void:
 	if armed == on and not now:
 		return
 	armed = on
-	People.show_arms(rig, on and not riding)
+	People.show_arms(rig, on and (not riding or stance.kind == "mount"))
 	rig.staff = 1.0 if on and kind == "mage" else 0.0
 	rig.carry(People.POSE.get(kind, []) if on else [], now)
 
@@ -53,7 +53,7 @@ func ride(on: bool, how := {}) -> void:
 	riding = on
 	lock = 0.0
 	next = []
-	People.show_arms(rig, armed and not on)
+	People.show_arms(rig, armed and (not on or how.get("pose", "") == "mount")) # on the back of a servant the hands are free for the weapon
 	rig.carry(People.POSE.get(kind, []) if armed and not on else [])
 	if on:
 		stance.kind = how.get("pose", "board")

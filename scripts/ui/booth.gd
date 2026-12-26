@@ -3,6 +3,8 @@ extends SubViewport
 const People = preload("res://scripts/body/people.gd")
 const Flyer = preload("res://scripts/body/flyer.gd")
 const Actor = preload("res://scripts/body/actor.gd")
+const Pet = preload("res://scripts/body/pet.gd")
+const ROOM := {"wolf": [5.6, 0.95], "tiger": [5.8, 0.95], "horse": [6.6, 1.25], "qilin": [6.3, 1.2], "pega": [6.6, 1.35], "sphinx": [7.0, 1.35], "bird": [7.6, 1.2], "drag": [9.6, 1.0], "lava": [8.8, 1.5]} # how far the camera stands, how high it looks
 var turn := 0.35
 var act: Actor
 var cam := Camera3D.new()
@@ -64,16 +66,62 @@ func stand(q: Dictionary, god := {}, armed := true, face := false, fly := {}) ->
 	_was = q
 	return get_texture()
 
-var mount: Array = []
-func _build(q: Dictionary, god: Dictionary, armed: bool) -> void:
+## A servant, standing, running or in the air, with somebody on its back when q is given.
+var animal: Node3D
+var _pose := ""
+var _far := 0.0
+func beast(k: String, pose: String, q := {}) -> Texture2D:
+	_seen = 0
+	var s := "beast" + k + str(q)
+	if s != _sign and _wait.is_empty():
+		_sign = s
+		size = Vector2i(760, 600)
+		_clear()
+		if act: act.rig.queue_free()
+		act = null
+		animal = Pet.make(k)
+		add_child(animal)
+		_far = 0.0
+		if not q.is_empty():
+			_build(q, {}, true, false)
+			act.ride(true, {"pose": "mount"})
+			act.arm(true, true)
+			act.stance.w = 1.0
+	_pose = pose
+	return get_texture()
+func _clear() -> void:
 	for m in mount:
 		if is_instance_valid(m): m.queue_free()
 	mount = []
+	if animal: animal.queue_free()
+	animal = null
+func _show_beast(dt: float) -> void:
+	var sky := _pose == "sky"
+	animal.fly = move_toward(animal.fly, 1.0 if sky else 0.0, dt * 2.5)
+	animal.tick(dt, Vector2(0, 0.0 if _pose == "stand" else (11.0 if not sky else 13.0)), PI - turn - (0.75 if animal.kind != "snake" else 0.12))
+	var q: Array = ROOM[animal.name_]
+	var far: float = q[0] * (1.0 if not sky or animal.kind in ["quad", "horse", "snake"] and not animal.q.has("wings") else 1.25)
+	_far = far if _far == 0.0 else lerpf(_far, far, 1.0 - exp(-dt * 4.0))
+	var mid := 0.15 if animal.kind == "snake" else 0.0 # long: it looks more this way
+	cam.look_at_from_position(Vector3(mid, q[1] + 0.9, _far), Vector3(mid, q[1] + (0.12 if act else 0.0), 0))
+	if act:
+		act.air = Vector3(0.0 if _pose == "stand" else 0.8, 0, 0)
+		act.tick(dt, Vector2.ZERO, 0.0)
+		var s: Transform3D = animal.transform * animal.seat()
+		act.rig.transform = Transform3D(s.basis.orthonormalized() * Basis.from_scale(act.rig.get_meta("size", Vector3.ONE)), s.origin)
+		act.stance.trot = sin(animal.phase * TAU + 0.9) * float(_pose == "run")
+
+var mount: Array = []
+func _build(q: Dictionary, god: Dictionary, armed: bool, alone := true) -> void:
+	if alone:
+		_clear()
+		size = Vector2i(440, 620)
 	if act: act.rig.queue_free()
 	var look: Dictionary = q.me.duplicate()
 	look.shield = q.get("shield", "")
 	var r := People.make(q.who, q.cls, q.arm, q.coat, look, god)
 	add_child(r)
+	r.set_meta("size", r.scale)
 	act = Actor.new(r, q.cls)
 	act.arm(armed, true)
 
@@ -120,7 +168,14 @@ func tick(dt: float) -> void:
 		return
 	var on := _seen < 3
 	render_target_update_mode = SubViewport.UPDATE_ALWAYS if on else SubViewport.UPDATE_DISABLED
-	if on and act:
+	if on and animal:
+		_show_beast(dt)
+	elif not on and animal:
+		_clear()
+		if act: act.rig.queue_free()
+		act = null
+		_sign = ""
+	elif on and act:
 		_place(near, act.rig.scale.y)
 		if near: cam.position += Vector3(-0.07, 0, 0.30)
 		act.lock = maxf(act.lock, 0.0)
