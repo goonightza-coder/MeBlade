@@ -204,7 +204,7 @@ func build() -> void:
 	var noise: Texture2D = load("res://assets/world/fx_noise.png")
 	_stone_material(noise)
 	mat.set_shader_parameter("caustic", 1.0)
-	mat.set_shader_parameter("bright", 1.75)
+	mat.set_shader_parameter("bright", 2.3)
 	_earth(noise)
 	land.set_shader_parameter("one", Vector3(0.20, 0.27, 0.26))
 	land.set_shader_parameter("two", Vector3(0.40, 0.43, 0.36))
@@ -252,8 +252,55 @@ func build() -> void:
 	for i in roots_at.size():
 		_seal(i, _shell(), 1.5, 0.85)
 	_curtain(noise)
-	_shafts([[on(0, 104), 62.0, 12.0], [on(-4, 66), 62.0, 12.0], [on(0, 18), 62.0, 18.0], [on(78, 14), 60.0, 12.0], [on(-78, -34), 60.0, 12.0], [on(54, 60), 60.0, 12.0], [on(8, -30), 62.0, 16.0], [on(-12, -70), 62.0, 14.0], [on(16, -84), 62.0, 12.0], [on(-40, 20), 60.0, 10.0]], Color(0.05, 0.20, 0.24))
+	_wonders(noise)
+	_shafts([[on(0, 104), 62.0, 12.0], [on(-4, 66), 62.0, 12.0], [on(0, 18), 62.0, 18.0], [on(78, 14), 60.0, 12.0], [on(-78, -34), 60.0, 12.0], [on(54, 60), 60.0, 12.0], [on(8, -30), 62.0, 16.0], [on(-12, -70), 62.0, 14.0], [on(16, -84), 62.0, 12.0], [on(-40, 20), 60.0, 10.0]], Color(0.10, 0.34, 0.38))
 	_air(80, Color(0.60, 0.92, 1.0, 0.8), 0.16, Vector3(0.0, 0.9, 0.0), 0.5, 7.0)
+
+func turf(x: float, z: float) -> float:
+	return clampf(0.95 - _path(x, z) * 2.4, 0.0, 1.0) * (0.35 + 0.65 * smoothstep(-0.2, 0.5, sin(x * 0.07) + cos(z * 0.09 + x * 0.03))) if Vector2(x - lord.x, z - lord.z).length() > ring + 0.5 and Vector2(x - PALACE.x, z - PALACE.y).length() > 26.0 else 0.0
+
+## Sea grass with small lights, the moving surface far above, and a whale that crosses it.
+func _wonders(noise: Texture2D) -> void:
+	_meadow({"root": Vector3(0.10, 0.20, 0.17), "tip": Vector3(0.18, 0.66, 0.46), "dry": Vector3(0.62, 0.42, 0.72), "bloom_a": Vector3(0.55, 1.0, 0.95), "bloom_b": Vector3(1.0, 0.55, 0.80), "flowers": 0.12, "tall": 1.3, "shine": 0.8})
+	var sm := ShaderMaterial.new()
+	sm.shader = load("res://shaders/world/surface.gdshader")
+	sm.set_shader_parameter("noise", noise)
+	var s := MeshInstance3D.new()
+	var pm := PlaneMesh.new()
+	pm.size = Vector2(700, 700)
+	s.mesh = pm
+	s.material_override = sm
+	s.position.y = 82.0
+	s.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(s)
+	var st := _start()
+	var prof := [[-11.5, 0.05, 0.05, 0.0], [-10.6, 1.7, 1.2, -0.1], [-7.5, 2.6, 2.1, 0.0], [-3.0, 2.9, 2.5, 0.1], [2.0, 2.3, 2.1, 0.2], [6.5, 1.2, 1.3, 0.4], [10.0, 0.42, 0.55, 0.7]]
+	var at := func(i: int, j: int) -> Vector3:
+		var a := TAU * j / 12
+		return Vector3(sin(a) * prof[i][1], cos(a) * prof[i][2] + prof[i][3], prof[i][0])
+	for i in 6:
+		for j in 12:
+			var lowside := cos(TAU * (j + 0.5) / 12) < -0.25
+			var c := Color(0.62, 0.78, 0.84, 0.10) if lowside else Color(0.07, 0.20, 0.32, 0.10)
+			for v in [at.call(i, j), at.call(i + 1, j), at.call(i + 1, j + 1), at.call(i, j), at.call(i + 1, j + 1), at.call(i, j + 1)]:
+				st.set_color(c)
+				st.set_uv(Vector2.ZERO)
+				st.set_normal(Vector3(v.x, v.y, 0).normalized())
+				st.add_vertex(v)
+	for q in [-1.0, 1.0]:
+		for t in [[Vector3(0.1 * q, 0.7, 9.6), Vector3(4.6 * q, 0.9, 13.4), Vector3(0.2 * q, 0.8, 11.6)], [Vector3(2.4 * q, -0.9, -5.5), Vector3(7.4 * q, -2.0, -1.6), Vector3(2.3 * q, -1.0, -3.0)]]:
+			for v in [t[0], t[1], t[2], t[2], t[1], t[0]]:
+				st.set_color(Color(0.07, 0.20, 0.32, 0.10))
+				st.set_uv(Vector2.ZERO)
+				st.set_normal(Vector3.UP)
+				st.add_vertex(v)
+	var wm := ShaderMaterial.new()
+	wm.shader = load("res://shaders/world/swim.gdshader")
+	wm.set_shader_parameter("speed", 0.55)
+	var w := _many(_end(st), [[Transform3D(Basis.from_scale(Vector3.ONE * 1.8), Vector3(6, 50, -10)), Color(0.35, 30.0, 1.2, 0.0)], [Transform3D(Basis.from_scale(Vector3.ONE * 0.9), Vector3(2, 45, -6)), Color(0.40, 57.0, 1.6, 0.0)]], wm, Color.WHITE)
+	w.custom_aabb = AABB(Vector3(-90, 30, -90), Vector3(180, 40, 180))
+	w.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(w)
 
 static func _tri(st: SurfaceTool, l: Array, c: Array, uv: Array) -> void:
 	var n: Vector3 = (l[2] - l[0]).cross(l[1] - l[0]).normalized()

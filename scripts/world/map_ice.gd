@@ -10,7 +10,7 @@ var pillars: Array = []
 var spikes: Array = []
 var bergs: Array = []
 var men: Array = []
-var hang: Array = []
+var pines: Array = []
 
 func _wild(x: float, z: float) -> float:
 	var r := Vector2(x, z).length()
@@ -122,6 +122,10 @@ func _scenery() -> void:
 		spikes.append([Transform3D(Basis(Vector3.UP, rng.randf() * TAU) * Basis(Vector3.RIGHT, rng.randf_range(-0.3, 0.3)) * Basis.from_scale(Vector3.ONE * s), p - Vector3(0, 0.1, 0)), Color(0.32, 0.66, 1.0, rng.randf_range(0.25, 0.75)) if rng.randf() < 0.85 else Color(0.62, 0.40, 1.0, 0.8)])
 		if s > 1.2:
 			solids.post(p, 0.35 * s, 1.5 * s)
+	for p in _scatter(150, 24, 124, 2.0, 1.8):
+		var s := rng.randf_range(0.9, 2.1)
+		pines.append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(s, s * rng.randf_range(0.95, 1.25), s)), p - Vector3(0, 0.15, 0)))
+		solids.post(p, 0.5 * s, 4.0 * s)
 	for i in 54: # the army that froze
 		var x := rng.randf_range(-19, 19)
 		var z := rng.randf_range(-8, 34)
@@ -130,6 +134,50 @@ func _scenery() -> void:
 		var p := on(x, z)
 		men.append([Transform3D(Basis(Vector3.UP, PI + rng.randf_range(-0.6, 0.6)).scaled(Vector3.ONE * rng.randf_range(1.05, 1.3)), p), Color(0.20, 0.34, 0.55, 0.30)])
 		solids.post(p, 0.4, 2.0)
+
+## Pines under snow, islands of ice with frozen falls, and a palace of crystal on the horizon.
+func _wonders(cm: ShaderMaterial) -> void:
+	var st := _start()
+	var c := CylinderMesh.new()
+	c.radial_segments = 7
+	c.rings = 0
+	c.top_radius = 0.0
+	c.bottom_radius = 0.5
+	c.height = 1.0
+	_cube(st, Vector3(0, 0.6, 0), Vector3(0.28, 1.4, 0.28), Color(0.16, 0.11, 0.12, 0.0))
+	for i in 4:
+		var w := 3.0 - i * 0.62
+		var y := 1.1 + i * 1.05
+		_prim(st, c, Transform3D(Basis(Vector3.UP, i * 0.5) * Basis.from_scale(Vector3(w, 1.9, w)), Vector3(0, y + 0.95, 0)), Color(0.06, 0.17, 0.22, 0.0))
+		_prim(st, c, Transform3D(Basis(Vector3.UP, i * 0.5 + 0.2) * Basis.from_scale(Vector3(w * 0.80, 1.55, w * 0.80)), Vector3(0, y + 1.20, 0)), Color(0.80, 0.86, 0.98, 0.0))
+	var by := {}
+	for x in pines:
+		_put(by, x.origin, x)
+	var me := _end(st)
+	for k in by:
+		_ranged(_many(me, by[k]), 0.0, 210.0, true)
+	var D = load(Decor)
+	var l := []
+	var water := []
+	for i in 9:
+		var a := TAU * i / 9 + rng.randf_range(-0.15, 0.15)
+		var r := rng.randf_range(170, 290)
+		var s := rng.randf_range(14, 30)
+		var p := Vector3(sin(a) * r, rng.randf_range(48, 120), cos(a) * r)
+		l.append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(s, s, s)), p))
+		if i % 2 == 0:
+			water.append([p - Vector3(sin(a), 0, cos(a)) * s * 0.97, s * 0.36, s * 2.6, a + PI])
+	_scenery_of(D.isle(9, Color(0.70, 0.78, 0.95), Color(0.90, 0.93, 1.0), Color(0.16, 0.26, 0.48), Color(0.40, 0.56, 0.82), Color(0.60, 0.72, 0.92, 0), Color(0.92, 0.95, 1.0, 0), 4), l)
+	_cascades(water, Vector3(0.62, 0.82, 1.0))
+	l = []
+	for i in 15: # the palace: a crown of crystals behind the last hills
+		var x := (i - 7) * 11.0
+		var s := 26.0 * exp(-pow((i - 7) / 4.2, 2.0)) + 9.0 + 4.0 * sin(i * 2.7)
+		l.append([Transform3D(Basis(Vector3.UP, i * 1.3).scaled(Vector3(s * 1.1, s * 2.3, s * 1.1)), Vector3(x, 18.0 - absf(i - 7) * 1.5, -205.0 - 7.0 * cos(i * 2.0))), Color(0.40, 0.66, 1.0, 0.55) if i % 3 else Color(0.70, 0.52, 1.0, 0.6)])
+	var n := _many(_crystal_mesh(5), l, cm)
+	n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(n)
+	_ranged(_many(QuadMesh.new(), [Transform3D(Basis.from_scale(Vector3(230, 150, 1)), Vector3(0, 50, -212))], halo, Color(0.45, 0.62, 1.0, 0.30)), 0.0, 900.0, false)
 
 # ---------------------------------------------------------------- building it
 func build() -> void:
@@ -167,6 +215,7 @@ func build() -> void:
 		_ranged(_many(QuadMesh.new(), g[k], halo, Color(0.25, 0.60, 1.0, 0.22)), 0.0, 130.0, false)
 	_lake(noise)
 	_lights(noise)
+	_wonders(cm)
 	for i in roots_at.size():
 		_seal(i, _frost_heart(cm), 2.4, 0.75)
 	_curtain(noise)

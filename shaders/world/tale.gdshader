@@ -86,7 +86,7 @@ void fragment() {
 		c *= 1.0 + s * 1.3 * caustic;
 	}
 	if (cc.a < 0.9) {
-		c *= brush(texture(noise, m * 0.071 + cc.gb).r);
+		c *= mix(1.0, brush(texture(noise, m * 0.071 + cc.gb).r), (cc.a > 0.1 && cc.a < 0.48) ? 0.35 : 1.0);
 		if (UV.x >= 0.0 && UV.x <= 1.0) {
 			c = ink(c, min(e.x, e.y), texture(noise, m * 0.31).r);
 		}

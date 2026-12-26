@@ -12,8 +12,8 @@ const BOSS := Vector3(0, 0, -16)
 ## the round squares of the city: x, z, radius
 const SQ := [Vector3(40, 38, 24), Vector3(-66, 6, 11), Vector3(30, -62, 12), Vector3(-34, 66, 12)]
 const ROOTS := [Vector3(40, 0, 38), Vector3(-66, 0, 6), Vector3(-34, 0, 66)]
-const PLASTER := [Color(0.80, 0.70, 0.60), Color(0.74, 0.60, 0.50), Color(0.82, 0.76, 0.72), Color(0.76, 0.60, 0.62)]
-const TILES := [Color(0.52, 0.11, 0.09), Color(0.13, 0.20, 0.36), Color(0.46, 0.17, 0.10), Color(0.50, 0.10, 0.14)]
+const PLASTER := [Color(0.66, 0.58, 0.45), Color(0.62, 0.50, 0.38), Color(0.66, 0.64, 0.60), Color(0.48, 0.58, 0.62), Color(0.68, 0.52, 0.46)]
+const TILES := [Color(0.62, 0.17, 0.10), Color(0.14, 0.30, 0.48), Color(0.66, 0.30, 0.12), Color(0.12, 0.38, 0.38), Color(0.58, 0.13, 0.16)]
 
 var roses: Array = []
 var vines: Array = [] # [points, thickness]
@@ -26,6 +26,7 @@ var petals := GPUParticles3D.new()
 var clouds: MultiMeshInstance3D
 var heart: Array = []
 var finds: Array = []
+var shrubs: Array = []
 var stones: Array = []
 
 func plan(s: Solids) -> void:
@@ -88,6 +89,13 @@ func _house(p: Vector3, a: float, w: float, h: float, d: float) -> void:
 		_quad(m, xf * Vector3(-x * q, y, z * q), xf * Vector3(0, top - 0.1, z * q), xf * Vector3(0, top - 0.1, z * q), xf * Vector3(x * q, y, z * q), pc, BARE)
 	_box(m, xf.translated_local(Vector3(w * 0.26, y, -d * 0.2)), Vector3(0.9, g * 0.95 + 0.8, 0.9), pale * 0.6, [STONE, STONE, STONE, STONE], STONE)
 	solids.add(p + Vector3(0, y * 0.5, 0), Vector3(w + 0.7, y, d + 0.7), a, g - 0.1)
+	for q in [-1.0, 1.0]: # flowers under the windows, shrubs beside the door
+		var o := xf.translated_local(Vector3(w * 0.25 * q, low + h * 0.09, z + 0.18))
+		_box(m, o, Vector3(1.5, 0.26, 0.34), Color(0.26, 0.14, 0.09), [WOOD, -1.0, WOOD, WOOD], WOOD)
+		for k in 5:
+			var t := Transform3D(Basis.from_euler(Vector3(0.5 * k, 1.3 * k, 0.4)), Vector3((k - 2) * 0.28, 0.32 + 0.05 * (k % 2), 0.03))
+			_box(m, o * t, Vector3(0.24, 0.20, 0.24), [Color(0.95, 0.22, 0.34), Color(1.0, 0.72, 0.28), Color(0.95, 0.60, 0.85), Color(0.98, 0.92, 0.88)][(k + int(w * 10.0)) % 4], [BARE, BARE, BARE, BARE], BARE)
+		shrubs.append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * rng.randf_range(0.8, 1.5)), xf * Vector3((w * 0.5 - 0.4) * q, 0, d * 0.5 + 0.75)))
 
 func _clear(p: Vector3, r: float) -> bool:
 	for q in SQ:
@@ -265,7 +273,8 @@ func build() -> void:
 		_stem(v[0], v[1])
 	vines.clear()
 	await get_tree().process_frame
-	_grow(Color(0.17, 0.10, 0.13, 0), Color(0.36, 0.14, 0.20, 0), Color(0.58, 0.24, 0.30, 0))
+	_grow(Color(0.20, 0.13, 0.12, 0), Color(0.62, 0.22, 0.36, 0), Color(1.0, 0.66, 0.74, 0))
+	_meadow({"root": Vector3(0.085, 0.165, 0.040), "tip": Vector3(0.36, 0.56, 0.13), "dry": Vector3(0.70, 0.66, 0.26), "bloom_a": Vector3(1.0, 0.95, 0.90), "bloom_b": Vector3(1.0, 0.42, 0.62), "flowers": 0.22})
 	_light_lamps(_torch_mesh(), Vector3(0, 4.35, 0), 4.0, Color(1.0, 0.60, 0.34, 0.42))
 	var by := {}
 	for x in roses:
@@ -278,6 +287,7 @@ func build() -> void:
 	_veil(noise)
 	_hang_doors(Color(0.42, 0.34, 0.38, 0.0))
 	_sky_things()
+	_wonders()
 
 func _earth(noise: Texture2D) -> void:
 	var gm := ShaderMaterial.new()
@@ -415,6 +425,62 @@ func _sky_things() -> void:
 	petals.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(petals)
 
+## Shrubs in bloom, flags over the streets, islands with waterfalls round the city, and a bow of colours.
+func _wonders() -> void:
+	var D = load(Decor)
+	var by := [{}, {}]
+	for i in shrubs.size():
+		_put(by[i % 2], shrubs[i].origin, shrubs[i])
+	for i in 2:
+		var me: Mesh = D.bush(Color(0.07, 0.17, 0.05, 0), Color(0.26, 0.42, 0.11, 0), [Color(0.95, 0.30, 0.45, 0.0), Color(0.98, 0.90, 0.80, 0.0)][i])
+		for k in by[i]:
+			_ranged(_many(me, by[i][k]), 0.0, 90.0, false)
+	var l := [[], []]
+	var water := []
+	for i in 15:
+		var a := TAU * i / 15 + rng.randf_range(-0.12, 0.12)
+		var r := rng.randf_range(165, 330)
+		var s := rng.randf_range(13, 34)
+		var p := Vector3(sin(a) * r, rng.randf_range(6, 118), cos(a) * r)
+		l[i % 2].append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(s, s * 0.95, s)), p))
+		if i % 2 == 0:
+			var to := Vector3(-sin(a), 0, -cos(a))
+			water.append([p + to * s * 0.97, s * 0.34, s * 3.2, a + PI])
+	for i in 2:
+		_scenery_of(D.isle(5 + i, Color(0.16, 0.34, 0.09), Color(0.40, 0.58, 0.18), Color(0.34, 0.27, 0.34), Color(0.56, 0.46, 0.50), [Color(0.62, 0.22, 0.36, 0), Color(0.10, 0.26, 0.08, 0)][i], [Color(1.0, 0.66, 0.74, 0), Color(0.42, 0.60, 0.20, 0)][i], 6), l[i])
+	_cascades(water)
+	var bow := MeshInstance3D.new()
+	bow.mesh = D.bow(250.0, 34.0)
+	var bm := ShaderMaterial.new()
+	bm.shader = load("res://shaders/world/rainbow.gdshader")
+	bow.material_override = bm
+	bow.position = Vector3(-90, -20, -300)
+	bow.rotation.y = 0.3
+	bow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(bow)
+	var st := _start() # flags on strings across the four streets
+	for q in 4:
+		for i in 5:
+			var r := 30.0 + i * 13.5
+			var b := Basis(Vector3.UP, q * PI / 2)
+			if q == 2 and r < 90.0:
+				continue
+			for k in 13:
+				var u := (k + 0.5) / 13.0
+				var p := Vector3(lerpf(-6.4, 6.4, u), 6.6 - 1.3 * sin(u * PI), r)
+				var c: Color = [Color(0.95, 0.30, 0.36), Color(0.98, 0.78, 0.30), Color(0.30, 0.66, 0.86), Color(0.96, 0.92, 0.88), Color(0.86, 0.46, 0.80)][k % 5]
+				for v in [Vector3(-0.30, 0, 0), Vector3(0.30, 0, 0), Vector3(0, -0.72, 0.1), Vector3(0.30, 0, 0), Vector3(-0.30, 0, 0), Vector3(0, -0.72, 0.1)]:
+					st.set_color(Color(c.r, c.g, c.b, 0.0))
+					st.set_uv(Vector2.ZERO)
+					st.set_normal(b * Vector3(0, 0.5, 0.8))
+					st.add_vertex(b * (p + v))
+			_prim(st, BoxMesh.new(), Transform3D(b * Basis.from_scale(Vector3(13.2, 0.03, 0.03)), b * Vector3(0, 6.1, r)), Color(0.2, 0.14, 0.12, 0.0))
+	var fm := MeshInstance3D.new()
+	fm.mesh = _end(st)
+	fm.material_override = prop
+	fm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(fm)
+
 # ---------------------------------------------------------------- living in it
 func tick(dt: float) -> void:
 	_t += dt
@@ -435,6 +501,16 @@ func tick(dt: float) -> void:
 		veil.set_shader_parameter("k", veil_k)
 		if veil_k <= 0.0 and veil_mesh:
 			veil_mesh.visible = false
+
+## The same edges as the painted ground: no grass on streets, squares and water.
+func turf(x: float, z: float) -> float:
+	var r := Vector2(x, z).length()
+	if r > 105.0 or r < 25.0:
+		return 0.0
+	var e := minf(minf(absf(x), absf(z)) - 4.4, minf(absf(r - 52.0) - 3.4, minf(absf(r - 79.0) - 3.8, absf(r - 101.0) - 3.9)))
+	for q in SQ:
+		e = minf(e, Vector2(x - q.x, z - q.y).length() - q.z - 0.3)
+	return clampf(e * 0.8, 0.0, 1.0)
 
 func focus(p: Vector3, _v: Vector3) -> void:
 	petals.global_position = p + Vector3(0, 7, 0)

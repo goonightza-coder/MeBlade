@@ -30,14 +30,27 @@ void fragment() {
 		for (int i = 0; i < 4; i++) {
 			road = max(road, 1.0 - smoothstep(squares[i].z - 1.0, squares[i].z, distance(wp.xz, squares[i].xy) + j));
 		}
-		vec3 pave = texture(stone, wp.xz * 0.19).rgb * vec3(0.92, 0.78, 0.80);
-		vec3 grass = mix(vec3(0.085, 0.16, 0.075), vec3(0.24, 0.27, 0.12), n) * (0.55 + 0.9 * f);
-		grass = mix(grass, vec3(0.62, 0.22, 0.36), step(0.80, f) * step(0.52, m) * 0.7); // fallen petals
+		vec2 cb = wp.xz / vec2(0.62, 0.46); // rows of small round cobbles
+		cb.x += 0.5 * mod(floor(cb.y), 2.0);
+		vec2 ci = floor(cb), cf = abs(fract(cb) - 0.5);
+		float hs = fract(sin(dot(ci, vec2(12.9898, 78.233))) * 43758.5453);
+		float cw = fwidth(cb.y);
+		float gap = smoothstep(0.34, 0.46, max(cf.x, cf.y) + 0.35 * cf.x * cf.y) * (1.0 - smoothstep(0.18, 0.7, cw));
+		vec3 pave = mix(vec3(0.33, 0.29, 0.30), vec3(0.52, 0.45, 0.41), mix(hs, 0.5, smoothstep(0.2, 0.8, cw))) * (0.82 + 0.36 * m);
+		pave = mix(pave, vec3(0.20, 0.24, 0.13), gap * 0.75); // moss between the stones
+		float ringd = min(abs(r - 23.0), abs(r - 14.5)); // rings of dark slate in the great square
+		pave = mix(pave, vec3(0.30, 0.31, 0.44) * (0.85 + 0.3 * hs), (1.0 - smoothstep(0.42, 0.5, ringd)) * step(r, 24.0));
+		vec3 grass = mix(vec3(0.085, 0.165, 0.040), vec3(0.185, 0.285, 0.070), smoothstep(0.35, 0.65, n * 0.6 + m * 0.4)) * (0.82 + 0.4 * f);
+		grass = mix(grass, vec3(0.90, 0.58, 0.66), step(0.80, f) * step(0.50, m) * 0.55); // fallen petals
+		grass = mix(grass, vec3(0.34, 0.27, 0.16), smoothstep(0.28, 0.75, road) * 0.8); // a worn edge
 		float d = abs(r - 79.0);
 		float water = (1.0 - smoothstep(3.0, 3.2, d)) * smoothstep(5.0, 5.1, cross_d);
 		float edge = smoothstep(2.6, 2.9, d) * water;
 		vec3 c = mix(grass, pave, road);
-		c = mix(c, mix(vec3(0.03, 0.08, 0.17), vec3(0.24, 0.24, 0.42), texture(noise, wp.xz * 0.06 + TIME * 0.01).r), water);
+		float wa = texture(noise, wp.xz * 0.05 + TIME * 0.012).r, wb = texture(noise, wp.xz * 0.085 - TIME * 0.010).r;
+		vec3 sea = mix(vec3(0.03, 0.20, 0.34), vec3(0.16, 0.50, 0.58), smoothstep(1.2, 2.7, d));
+		c = mix(c, sea, water);
+		EMISSION = vec3(0.75, 0.80, 0.85) * (1.0 - smoothstep(0.0, 0.022, abs(wa - wb))) * 0.42 * water * (1.0 - edge);
 		c = mix(c, pave * 0.75, edge);
 		ALBEDO = c;
 		ROUGHNESS = mix(0.93, 0.10, water * (1.0 - edge));

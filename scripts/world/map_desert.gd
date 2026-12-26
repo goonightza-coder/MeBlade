@@ -9,6 +9,7 @@ var dunes := FastNoiseLite.new()
 var palms: Array = []
 var rocks: Array = []
 var banners: Array = []
+var hoops: Array = []
 
 func _wild(x: float, z: float) -> float:
 	var r := Vector2(x, z).length()
@@ -40,6 +41,8 @@ func plan(s: Solids) -> void:
 	_fence()
 	_plan_seals(1.9, 9.0)
 	_oasis()
+	_colossus(on(34, 26) - Vector3(0, 0.6, 0), 0.0)
+	_colossus(on(-34, 26) - Vector3(0, 0.6, 0), 0.0)
 	foes = [on(0, 84), on(0, 50), on(0, 10), on(56, 42), on(68, -6), on(-48, 58), on(-64, -14), on(34, 0), on(-34, 0), _spot(54, -54, 1.6)]
 	stones = [[_spot(10, 104, 1.6), 2.6, "ปากทางทะเลทราย"], [_spot(-46, 48, 1.6), 0.4, "โอเอซิส"], [Vector3(-2.4, 34, -95.6), 0.0, "ยอดพีระมิด"]]
 	finds = [[Vector3(0, 34, -103.4), 0.0, 2], [_spot(-72, 70), 1.0, 0], [_spot(82, -20), -0.8, 0], [_spot(-78, -30), 0.8, 0], [_spot(74, 62), -2.2, 1], [_spot(98, 44), 0.5, 0], [_spot(44, -68), -0.5, 1], [_spot(-104, 20), 0.5, 0]]
@@ -186,6 +189,87 @@ func _ruins() -> void:
 		_slab(p + Basis(Vector3.UP, q[2]) * Vector3(-4.0, 0, 3.4), Vector3(1.2, 6.4, 6), Color(0.95, 0.92, 0.9), CARVED, q[2])
 		_pillar(on(q[0] + 6, q[1] + 6), 0.7, 6, true)
 
+func _colossus(p: Vector3, yaw: float) -> void:
+	var m := _part(p)
+	var xf := _spin(p, yaw)
+	var c := pale * 0.95
+	var teal := Color(0.08, 0.36, 0.44)
+	var gold := Color(0.86, 0.56, 0.16)
+	_box(m, xf, Vector3(11, 1.6, 13), pale * 0.85, [CARVED, CARVED, CARVED, CARVED], STONE)
+	_box(m, xf.translated_local(Vector3(0, 1.6, -2.4)), Vector3(9.4, 6.4, 7.0), pale * 0.9, [CARVED, CARVED, CARVED, CARVED], STONE)
+	_plain(m, xf.translated_local(Vector3(0, 8.0, -5.2)), Vector3(9.4, 7.0, 1.4), pale * 0.9, CARVED)
+	for q in [-1.0, 1.0]:
+		_plain(m, xf.translated_local(Vector3(1.9 * q, 1.6, 3.2)), Vector3(2.2, 7.4, 2.4), c)
+		_plain(m, xf.translated_local(Vector3(1.9 * q, 1.6, 4.9)), Vector3(2.0, 0.9, 2.2), c)
+		_plain(m, xf.translated_local(Vector3(1.9 * q, 7.4, 0.6)), Vector3(2.4, 2.0, 6.6), c)
+		_plain(m, xf.translated_local(Vector3(4.0 * q, 9.6, -0.6)), Vector3(1.5, 1.4, 5.6), c)
+		_plain(m, xf.translated_local(Vector3(4.0 * q, 9.8, -3.0)), Vector3(1.7, 6.6, 1.9), c)
+		_plain(m, xf.translated_local(Vector3(4.0 * q, 13.0, -3.0)), Vector3(1.9, 0.8, 2.1), gold, WOOD)
+	_plain(m, xf.translated_local(Vector3(0, 8.4, -2.8)), Vector3(5.6, 8.0, 3.0), c)
+	_plain(m, xf.translated_local(Vector3(0, 8.4, 0.2)), Vector3(4.4, 1.0, 3.4), teal, WOOD)
+	_plain(m, xf.translated_local(Vector3(0, 14.6, -1.2)), Vector3(5.0, 1.2, 0.5), gold, WOOD)
+	_plain(m, xf.translated_local(Vector3(0, 16.4, -2.6)), Vector3(3.0, 3.6, 3.0), c)
+	_plain(m, xf.translated_local(Vector3(0, 15.4, -3.1)), Vector3(5.2, 4.8, 2.4), teal, WOOD)
+	_plain(m, xf.translated_local(Vector3(0, 19.4, -2.7)), Vector3(4.4, 1.5, 3.6), teal, WOOD)
+	_plain(m, xf.translated_local(Vector3(0, 19.5, -0.85)), Vector3(4.5, 0.55, 0.2), gold, WOOD)
+	_plain(m, xf.translated_local(Vector3(0, 14.2, -0.9)), Vector3(0.8, 2.2, 0.8), gold, WOOD)
+	for q in [-1.0, 1.0]:
+		_box(m, xf.translated_local(Vector3(0.72 * q, 18.1, -1.08)), Vector3(0.75, 0.24, 0.1), Color(0.35, 0.95, 1.0), [LIGHT, -1.0, -1.0, -1.0], -1.0)
+	solids.add(p + Vector3(0, 5, 0), Vector3(10.4, 10, 13), yaw)
+	solids.add(p + Basis(Vector3.UP, yaw) * Vector3(0, 15, -2.8), Vector3(9.6, 11, 4), yaw)
+
+func turf(x: float, z: float) -> float:
+	var d := Vector2(x + 58.0, z - 64.0).length()
+	return clampf(minf((d - 12.0) * 0.5, (27.0 - d) * 0.22), 0.0, 1.0) * (1.0 - clampf(_path(x, z) * 2.0, 0.0, 1.0))
+
+## Rings of gold turn over the pyramid, stones hang round it, tents stand by the water, kites circle.
+func _wonders() -> void:
+	var D = load(Decor)
+	_meadow({"root": Vector3(0.30, 0.28, 0.10), "tip": Vector3(0.38, 0.54, 0.14), "dry": Vector3(0.80, 0.70, 0.34), "bloom_a": Vector3(1.0, 0.95, 0.85), "bloom_b": Vector3(1.0, 0.48, 0.30), "flowers": 0.16, "tall": 1.15})
+	var top_ := Vector3(TOMB.x, 52.0, TOMB.y)
+	for i in 3:
+		var st := _start()
+		var r := 9.0 + i * 5.0
+		for k in 40:
+			var a := TAU * k / 40
+			var glow := k % 5 == 0
+			_prim(st, BoxMesh.new(), Transform3D(Basis(Vector3.UP, a) * Basis.from_scale(Vector3(TAU * r / 40.0 * (1.02 if not glow else 0.7), 0.55, 1.1 + 0.3 * i)), Vector3(sin(a) * r, 0, cos(a) * r)), Color(1.0, 0.80, 0.36, 1.0) if glow else Color(0.80, 0.50, 0.14, 0.12))
+		var m := MeshInstance3D.new()
+		m.mesh = _end(st)
+		m.material_override = prop
+		m.position = top_
+		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(m)
+		hoops.append(m)
+	_ranged(_many(QuadMesh.new(), [Transform3D(Basis.from_scale(Vector3.ONE * 58.0), top_)], halo, Color(1.0, 0.72, 0.30, 0.45)), 0.0, 900.0, false)
+	var l := []
+	for i in 16:
+		var a := TAU * i / 16
+		var r := 30.0 + 9.0 * sin(i * 2.3)
+		l.append(Transform3D(Basis.from_euler(Vector3(i, i * 1.7, i * 0.6)).scaled(Vector3.ONE * rng.randf_range(1.0, 2.8)), Vector3(TOMB.x + sin(a) * r, 26.0 + 14.0 * sin(i * 1.7) + 8.0, TOMB.y + cos(a) * r)))
+	_scenery_of(_boulder(Color(0.62, 0.42, 0.26, 0.0)), l)
+	var st := _start() # striped tents
+	for q in [[-76.0, 66.0, 0.6], [-70.0, 82.0, 2.2], [-46.0, 82.0, 3.8], [-39.0, 70.0, 4.6]]:
+		var p := _spot(q[0], q[1], 2.4)
+		for k in 8:
+			var a: float = TAU * k / 8 + q[2]
+			var b: float = TAU * (k + 1) / 8 + q[2]
+			var u := Vector3(sin(a), 0, cos(a))
+			var v := Vector3(sin(b), 0, cos(b))
+			var c: Color = [Color(0.72, 0.13, 0.10, 0), Color(0.92, 0.82, 0.62, 0)][k % 2] if int(q[2]) % 2 == 0 else [Color(0.08, 0.36, 0.46, 0), Color(0.92, 0.82, 0.62, 0)][k % 2]
+			D._tri(st, p + u * 2.5 + Vector3(0, 2.1, 0), p + Vector3(0, 4.3, 0), p + v * 2.5 + Vector3(0, 2.1, 0), Vector3(0, 1, 0) + u, c)
+			if k != 0:
+				D._tri(st, p + u * 2.2 - Vector3(0, 0.3, 0), p + u * 2.4 + Vector3(0, 2.1, 0), p + v * 2.4 + Vector3(0, 2.1, 0), u + v, c * 0.8)
+				D._tri(st, p + u * 2.2 - Vector3(0, 0.3, 0), p + v * 2.4 + Vector3(0, 2.1, 0), p + v * 2.2 - Vector3(0, 0.3, 0), u + v, c * 0.8)
+		_cube(st, p + Vector3(0, 4.5, 0), Vector3(0.12, 0.9, 0.12), Color(0.86, 0.56, 0.16, 0.1))
+		solids.post(p, 2.3, 3.2)
+	var t := MeshInstance3D.new()
+	t.mesh = _end(st)
+	t.material_override = prop
+	t.visibility_range_end = 240.0
+	add_child(t)
+	_flock(Color(0.20, 0.13, 0.10, 0), 9, Vector3(0, 58, -40), 46.0, 2.2)
+
 func _oasis() -> void:
 	for i in 24:
 		var a := TAU * i / 24 + rng.randf_range(-0.1, 0.1)
@@ -211,11 +295,17 @@ func _oasis() -> void:
 		rocks.append([Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(s, s * rng.randf_range(0.6, 1.1), s)), p - Vector3(0, 0.25 * s, 0)), Color.WHITE])
 		solids.post(p - Vector3(0, 1, 0), 0.95 * s, 1.0 + 0.8 * s)
 
+func tick(dt: float) -> void:
+	super.tick(dt)
+	for i in hoops.size():
+		hoops[i].basis = Basis(Vector3(1, 0, 0), 0.35 * sin(_t * 0.13 + i * 2.0)) * Basis(Vector3.UP, _t * [0.20, -0.14, 0.09][i])
+
 # ---------------------------------------------------------------- building it
 func build() -> void:
 	_materials()
 	var noise: Texture2D = load("res://assets/world/fx_noise.png")
 	_stone_material(noise)
+	mat.set_shader_parameter("bright", 1.4)
 	_earth(noise)
 	land.set_shader_parameter("one", Vector3(0.60, 0.37, 0.19))
 	land.set_shader_parameter("two", Vector3(0.78, 0.52, 0.29))
@@ -247,6 +337,7 @@ func build() -> void:
 		_seal(i, _obelisk(), 10.6, 0.7)
 	_curtain(noise)
 	_far()
+	_wonders()
 	_air(60, Color(1.0, 0.78, 0.50, 0.35), 0.20, Vector3(2.6, 0.1, 1.0), 2.4, 4.0)
 
 static func _palm() -> Mesh:

@@ -27,6 +27,11 @@ var roofs: Array = [] # [middle, size] of flat roofs
 var finds: Array = []
 var stones: Array = []
 var alarmed := 0.0
+var gm := ShaderMaterial.new()
+var ships: Array = []
+var rings: Array = []
+var shrubs: Array = []
+var pools: Array = []
 var night := 0.85
 var hard := {} # chunk -> [vertices, normals, colours, uv, uv2, index]
 var cars := {} # cell -> [transform, paint]
@@ -37,7 +42,7 @@ var facade := ShaderMaterial.new()
 func plan(s: Solids) -> void:
 	solids = s
 	rng.seed = 23
-	var pal := [Color(0.34, 0.35, 0.38), Color(0.20, 0.25, 0.32), Color(0.40, 0.36, 0.32), Color(0.13, 0.16, 0.22), Color(0.27, 0.30, 0.34), Color(0.12, 0.20, 0.28)]
+	var pal := [Color(0.40, 0.40, 0.42), Color(0.18, 0.27, 0.38), Color(0.46, 0.34, 0.25), Color(0.12, 0.17, 0.27), Color(0.42, 0.24, 0.18), Color(0.10, 0.27, 0.32), Color(0.50, 0.44, 0.36)]
 	for i in range(-N, N + 1):
 		for j in range(-N, N + 1):
 			var c := Vector3(i * P, 0, j * P)
@@ -111,8 +116,13 @@ func _block(c: Vector3, i: int, j: int, pal: Array) -> void:
 func _avenue(c: Vector3) -> void:
 	for q in 8:
 		_tree(c + Vector3((1.0 if q % 2 == 0 else -1.0) * rng.randf_range(10.5, 13.0), 0, -13.5 + q * 3.8), rng.randf_range(0.75, 1.1))
-	box(c + Vector3(0, 0.25, 0), Vector3(9.4, 0.5, 27), GREY, PLAIN)
-	box(c + Vector3(0, 0.5, 0), Vector3(8.4, 0.06, 26), Color(0.03, 0.10, 0.16), PLAIN, false)
+	for q in [-1.0, 1.0]:
+		box(c + Vector3(4.45 * q, 0.25, 0), Vector3(0.5, 0.5, 27), GREY, PLAIN)
+		box(c + Vector3(0, 0.25, 13.25 * q), Vector3(9.4, 0.5, 0.5), GREY, PLAIN)
+		for i in 9:
+			shrubs.append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * rng.randf_range(0.8, 1.3)), c + Vector3(6.4 * q, 0, -12.0 + i * 3.0)))
+	solids.add(c + Vector3(0, 0.22, 0), Vector3(8.6, 0.44, 26.6))
+	pools.append(c + Vector3(0, 0.42, 0))
 
 ## The hunters' tower: tasks, team, forge and training are all inside.
 func _tower() -> void:
@@ -142,7 +152,9 @@ func _square() -> void:
 		if absf(p.x) < 9.0:
 			continue
 		box(p + Vector3(0, 0.45, 0), Vector3(3.2, 0.9, 3.2), GREY, PLAIN)
-		_tree(p + Vector3(0, 0.6, 0), 0.85, false)
+		_tree(p + Vector3(0, 0.6, 0), 0.95, false)
+		for k in 4:
+			shrubs.append(Transform3D(Basis(Vector3.UP, k * 1.7).scaled(Vector3.ONE * 0.75), p + Vector3(1.0 * (1 if k % 2 else -1), 0.85, 1.0 * (1 if k > 1 else -1))))
 
 func _railway() -> void:
 	var z := P * 1.5
@@ -245,7 +257,6 @@ func build() -> void:
 	var pm := PlaneMesh.new()
 	pm.size = Vector2(1500, 1500)
 	g.mesh = pm
-	var gm := ShaderMaterial.new()
 	gm.shader = load("res://shaders/world/street.gdshader")
 	gm.set_shader_parameter("stone", load("res://assets/world/stone_a.png"))
 	gm.set_shader_parameter("noise", noise)
@@ -258,8 +269,9 @@ func build() -> void:
 	hard.clear()
 	_far_city()
 	_emblem()
+	_wonders()
 	await get_tree().process_frame
-	_grow(Color(0.20, 0.14, 0.10, 0), Color(0.07, 0.15, 0.06, 0), Color(0.14, 0.25, 0.08, 0))
+	_grow(Color(0.20, 0.14, 0.10, 0), Color(0.07, 0.17, 0.05, 0), Color(0.26, 0.42, 0.11, 0))
 	await get_tree().process_frame
 	_light_lamps(_lamp_mesh(), Vector3(1.9, 7.3, 0), 5.0, Color(1.0, 0.72, 0.42, 0.42))
 	await get_tree().process_frame
@@ -342,6 +354,11 @@ func tick(dt: float) -> void:
 	_t += dt
 	crowd.tick(dt)
 	wreck.tick(dt)
+	for q in ships:
+		var a: float = q[3] + _t * q[4]
+		q[0].transform = Transform3D(Basis(Vector3.UP, a - PI / 2), Vector3(sin(a) * q[1], q[2] + sin(_t * 0.2 + q[3]) * 2.0, cos(a) * q[1]))
+	for i in rings.size():
+		rings[i].rotation.y = _t * (0.25 if i == 0 else -0.4)
 	if train:
 		train.position = Vector3(fposmod(_t * 17.0, 900.0) - 450.0, 12.7, P * 1.5)
 
@@ -362,8 +379,82 @@ func daylight(n: float) -> void:
 	night = n
 	var k := lerpf(n, 1.0, alarmed)
 	facade.set_shader_parameter("night", k)
+	gm.set_shader_parameter("glow", lerpf(0.25, 1.5, k))
 	prop.set_shader_parameter("shine", lerpf(0.12, 1.0, smoothstep(0.1, 0.7, k)))
 	halo.set_shader_parameter("shine", smoothstep(0.15, 0.8, k))
+
+func turf(x: float, z: float) -> float:
+	var b := Vector2i(roundi(x / P), roundi(z / P))
+	var g := Vector2(absf(x - b.x * P), absf(z - b.y * P))
+	if maxf(g.x, g.y) > 13.3:
+		return 0.0
+	if b.x == 0 and b.y > 0:
+		return 0.0 if g.x < 5.9 else 0.75
+	return 0.75 if b in [Vector2i(-2, 1), Vector2i(2, -1), Vector2i(-1, 3), Vector2i(4, 2)] and minf(g.x, g.y) > 1.8 else 0.0
+
+## Green, water, ships of the air, turning rings over the tower and a landmark on the horizon.
+func _wonders() -> void:
+	var D = load(Decor)
+	_meadow({"root": Vector3(0.060, 0.125, 0.030), "tip": Vector3(0.28, 0.44, 0.11), "dry": Vector3(0.50, 0.52, 0.18), "bloom_a": Vector3(1.0, 0.95, 0.90), "bloom_b": Vector3(1.0, 0.78, 0.25), "flowers": 0.10, "tall": 0.7})
+	var by := {}
+	for x in shrubs:
+		_put(by, x.origin, x)
+	for k in by:
+		_ranged(_many(D.bush(Color(0.05, 0.14, 0.04, 0), Color(0.22, 0.38, 0.10, 0), Color(0.95, 0.42, 0.55, 0.0)), by[k]), 0.0, 85.0, false)
+	for p in pools:
+		_water(p, Vector2(8.5, 26.1), Vector3(0.02, 0.15, 0.24), Vector3(0.16, 0.30, 0.44), 0.45)
+	var green := [] # gardens on the roofs
+	for q in roofs:
+		if q[0].length() < 230.0 and rng.randf() < 0.45:
+			var e: Vector2 = q[1] * 0.5 - Vector2.ONE * 2.0
+			for k in 3:
+				green.append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * rng.randf_range(1.6, 2.8)), q[0] + Vector3(e.x * (1 if k % 2 else -1), 0, e.y * (1 if k > 1 else -1))))
+	_scenery_of(D.bush(Color(0.05, 0.14, 0.04, 0), Color(0.22, 0.38, 0.10, 0)), green, 260.0)
+	var ship: Mesh = D.airship(Color(0.62, 0.66, 0.74), Color(0.12, 0.20, 0.34), Color(0.35, 0.80, 1.0))
+	for i in 3:
+		var n := _scenery_of(ship, [Transform3D(Basis.from_scale(Vector3.ONE * (2.2 + 0.5 * i)), Vector3.ZERO)])
+		ships.append([n, 95.0 + i * 48.0, 96.0 + i * 26.0, i * 2.2, 0.020 - i * 0.004])
+	for i in 2: # rings of light that turn round the spire
+		var st := _start()
+		var r := 15.0 - i * 4.5
+		for k in 30:
+			var a := TAU * k / 30
+			if k % 10 == 9:
+				continue
+			_prim(st, BoxMesh.new(), Transform3D(Basis(Vector3.UP, a) * Basis.from_scale(Vector3(TAU * r / 30.0 * 0.96, 0.7 - 0.2 * i, 0.25)), Vector3(sin(a) * r, 0, cos(a) * r)), Color(0.30, 0.74, 1.0, 1.0))
+		var m := MeshInstance3D.new()
+		m.mesh = _end(st)
+		m.material_override = prop
+		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		m.position = Vector3(0, 131.0 + i * 6.0, -P - 6)
+		add_child(m)
+		rings.append(m)
+	var st := _start() # the old broadcasting tower, far behind the houses
+	for k in 4:
+		var a := k * PI / 2 + PI / 4
+		for j in 9:
+			var w0 := 26.0 * pow(1.0 - j / 9.0, 1.7) + 1.4
+			var w1 := 26.0 * pow(1.0 - (j + 1) / 9.0, 1.7) + 1.4
+			var y0 := j * 26.0
+			var y1 := (j + 1) * 26.0
+			var u := Vector3(sin(a), 0, cos(a))
+			var v := Vector3(sin(a + PI / 2), 0, cos(a + PI / 2))
+			var c := Color(0.80, 0.20, 0.12, 0.0) if j % 2 == 0 else Color(0.80, 0.80, 0.82, 0.0)
+			for e in [[u * w0 + Vector3(0, y0, 0), u * w1 + Vector3(0, y1, 0), 1.5], [u * w0 + Vector3(0, y0, 0), v * w1 + Vector3(0, y1, 0), 0.6], [v * w0 + Vector3(0, y0, 0), u * w1 + Vector3(0, y1, 0), 0.6], [u * w1 + Vector3(0, y1, 0), v * w1 + Vector3(0, y1, 0), 0.7]]:
+				var d: Vector3 = e[1] - e[0]
+				var y := d.normalized()
+				var x := y.cross(Vector3(0.1, 0.2, 0.97)).normalized()
+				_prim(st, BoxMesh.new(), Transform3D(Basis(x * e[2], d, x.cross(y) * e[2]), (e[0] + e[1]) * 0.5), c)
+	_cube(st, Vector3(0, 142, 0), Vector3(15, 7, 15), Color(0.80, 0.82, 0.86, 0.0))
+	_cube(st, Vector3(0, 142, 0), Vector3(15.3, 1.6, 15.3), Color(1.0, 0.72, 0.40, 1.0))
+	_cube(st, Vector3(0, 254, 0), Vector3(1.2, 46, 1.2), Color(0.80, 0.20, 0.12, 0.0))
+	_cube(st, Vector3(0, 278, 0), Vector3(2.2, 2.2, 2.2), Color(1.0, 0.20, 0.12, 1.0))
+	var t := MeshInstance3D.new()
+	t.mesh = _end(st)
+	t.material_override = prop
+	t.position = Vector3(-250, 0, -300)
+	t.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(t)
 
 func focus(p: Vector3, _v: Vector3) -> void:
 	crowd.here = p

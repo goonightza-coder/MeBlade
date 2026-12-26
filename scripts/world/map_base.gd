@@ -9,6 +9,10 @@ var trees := {} # square -> transforms
 var lamps := {}
 var prop := ShaderMaterial.new()
 var halo := ShaderMaterial.new()
+const Decor = "res://scripts/world/decor.gd"
+const Grass = preload("res://scripts/world/grass.gd")
+var grass: Grass # a carpet that follows the hero, where a map wants one
+var rich: Array = [] # [tree with leaves, plain tree] of one square
 var ranged: Array = [] # things that show from afar only on good phones
 var _t := 0.0
 var called := "" # the name it was loaded by; one script may build several places
@@ -23,9 +27,17 @@ func _materials() -> void:
 func _grow(bark: Color, c1: Color, c2: Color) -> void:
 	var t_near := _tree_mesh(3, 6, 3, bark, c1, c2)
 	var t_far := _tree_mesh(1, 5, 2, bark, c1.lerp(c2, 0.4), c2)
+	var t_close := _leafy_tree(bark, c1, c2)
+	var fine := {} # smaller squares, so the rich trees stay close by
 	for c in trees:
-		_ranged(_many(t_near, trees[c]), 0.0, 105.0, true)
-		_ranged(_many(t_far, trees[c]), 105.0, 330.0, false)
+		for x in trees[c]:
+			var k := Vector2i(floori(x.origin.x / 46.0), floori(x.origin.z / 46.0))
+			if not fine.has(k):
+				fine[k] = []
+			fine[k].append(x)
+	for c in fine:
+		rich.append([_ranged(_many(t_close, fine[c]), 0.0, 66.0, true), _ranged(_many(t_near, fine[c]), 66.0, 105.0, true)])
+		_ranged(_many(t_far, fine[c]), 105.0, 330.0, false)
 
 func _light_lamps(lamp: Mesh, at: Vector3, size: float, c: Color) -> void:
 	var quad := QuadMesh.new()
@@ -65,15 +77,16 @@ func _many(me: Mesh, l: Array, mat: Material = null, tint := Color.WHITE) -> Mul
 	mi.material_override = mat if mat else prop
 	return mi
 
-func _ranged(n: GeometryInstance3D, from: float, to: float, shade: bool) -> void:
+func _ranged(n: GeometryInstance3D, from: float, to: float, shade: bool) -> GeometryInstance3D:
 	n.visibility_range_begin = from
 	n.visibility_range_end = to
 	if not shade:
 		n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	n.set_meta("to", to)
 	add_child(n)
-	if from == 0.0 and to != 105.0:
+	if from == 0.0 and to != 105.0 and to != 66.0:
 		ranged.append(n)
+	return n
 
 static func _prim(st: SurfaceTool, me: PrimitiveMesh, xf: Transform3D, c: Color, paint := 0.0) -> void:
 	var a := me.get_mesh_arrays()
@@ -116,6 +129,49 @@ static func _tree_mesh(blobs: int, seg: int, rings: int, bark: Color, c1: Color,
 		_prim(st, b, Transform3D(Basis(Vector3.UP, a).scaled(z), u), c1.lerp(c2, 0.5 * q))
 	return _end(st)
 
+## A crown of loose leaves: many small ragged patches round a dark core. Light falls on it as on one soft ball.
+static func _leaves(st: SurfaceTool, at: Vector3, r: Vector3, n: int, c1: Color, c2: Color, size := 0.62) -> void:
+	var core := SphereMesh.new()
+	core.radial_segments = 7
+	core.rings = 3
+	_prim(st, core, Transform3D(Basis.from_scale(r * 1.62), at), Color(c1.r * 0.55, c1.g * 0.55, c1.b * 0.55, c1.a))
+	for i in n:
+		var y := 1.0 - 2.0 * (i + 0.5) / n
+		var a := i * 2.39996
+		var u := Vector3(cos(a) * sqrt(1.0 - y * y), y, sin(a) * sqrt(1.0 - y * y))
+		var p := at + u * r * (0.86 + 0.20 * fposmod(sin(i * 12.9) * 43758.5, 1.0))
+		var t := u.cross(Vector3(0.3, 0.9, 0.2)).normalized().rotated(u, i * 1.7)
+		var b := u.cross(t)
+		var tilt := u * 0.45 * sin(i * 3.1)
+		var c := c1.lerp(c2, clampf(0.5 + 0.55 * y + 0.22 * sin(i * 5.7), 0.0, 1.0))
+		for q in 4: # a leaf with four uneven points
+			var e0 := q * PI / 2
+			var w := size * r.x * (0.52 + 0.16 * sin(i * 2.0 + q * 2.6))
+			for v in [p, p + (t * cos(e0 + 1.1) + b * sin(e0 + 1.1) + tilt * cos(e0 + 1.1)) * w * 0.86, p + (t * cos(e0) + b * sin(e0) + tilt * cos(e0)) * w * 1.06]:
+				st.set_color(c)
+				st.set_uv(Vector2.ZERO)
+				st.set_normal((u + Vector3(0, 0.25, 0)).normalized())
+				st.add_vertex(v)
+
+static func _leafy_tree(bark: Color, c1: Color, c2: Color) -> Mesh:
+	var st := _start()
+	var t := CylinderMesh.new()
+	t.radial_segments = 6
+	t.rings = 0
+	t.cap_top = false
+	t.cap_bottom = false
+	t.top_radius = 0.5
+	t.bottom_radius = 0.8
+	t.height = 1.0
+	for q in [[Vector3(0, -0.1, 0), Vector3(0.10, 2.4, 0.05), 0.42], [Vector3(0.10, 2.3, 0.05), Vector3(-0.75, 4.1, 0.35), 0.25], [Vector3(0.10, 2.3, 0.05), Vector3(0.95, 4.0, -0.35), 0.22]]:
+		var d: Vector3 = q[1] - q[0]
+		var y := d.normalized()
+		var x := y.cross(Vector3(0, 0, 1)).normalized()
+		_prim(st, t, Transform3D(Basis(x * q[2], d, x.cross(y) * q[2]), (q[0] + q[1]) * 0.5), bark)
+	for q in [[Vector3(0.0, 5.3, 0.0), Vector3(1.55, 1.25, 1.5), 52], [Vector3(-1.15, 4.35, 0.55), Vector3(1.25, 0.95, 1.2), 34], [Vector3(1.2, 4.3, -0.5), Vector3(1.3, 0.98, 1.2), 34]]:
+		_leaves(st, q[0], q[1], q[2], c1, c2, 0.46)
+	return _end(st)
+
 static func _lamp_mesh() -> Mesh:
 	var st := _start()
 	_cube(st, Vector3(0, 3.6, 0), Vector3(0.2, 7.2, 0.2), Color(0.10, 0.11, 0.13, 0.0))
@@ -145,6 +201,11 @@ func tick(dt: float) -> void:
 	_t += dt
 
 func set_quality(level: int) -> void:
+	if grass:
+		grass.set_level(level)
+	for q in rich: # weak phones see the plain trees only
+		q[0].visible = level > 0
+		q[1].visibility_range_begin = 66.0 if level > 0 else 0.0
 	for n in ranged:
 		n.visibility_range_end = n.get_meta("to") * [0.65, 0.85, 1.0][level]
 
@@ -224,6 +285,71 @@ func _hang_doors(frame := Color(0.10, 0.11, 0.14, 0.0)) -> void:
 
 func camps(_floor := 0) -> Array:
 	return []
+
+## How well grass grows here, 0..1.
+func turf(_x: float, _z: float) -> float:
+	return 0.0
+
+## Things that only stand there and are seen from afar. l = [transform, tint] or transforms.
+func _scenery_of(me: Mesh, l: Array, far := 900.0, shade := false) -> MultiMeshInstance3D:
+	var n := _many(me, l)
+	n.visibility_range_end = far
+	if not shade:
+		n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(n)
+	return n
+
+## Birds that circle round a place.
+func _flock(c: Color, n: int, mid: Vector3, r: float, size: float) -> void:
+	var m := ShaderMaterial.new()
+	m.shader = load("res://shaders/world/swim.gdshader")
+	m.set_shader_parameter("speed", 5.0)
+	var l := []
+	for i in n:
+		l.append([Transform3D(Basis.from_scale(Vector3.ONE * size), mid + Vector3(0, i % 3 * 3.0, 0)), Color(i * 0.071 + 0.3 * (i % 2), (r + (i % 4) * 5.0) / size, 2.0 / size, 0.0)])
+	var b := _many(load(Decor).bird(c), l, m, Color.WHITE)
+	b.custom_aabb = AABB(mid - Vector3(r + 30, 20, r + 30), Vector3(r * 2 + 60, 50, r * 2 + 60))
+	b.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(b)
+
+## Long falls of water: [top, width, length, yaw]
+func _cascades(l: Array, hue := Vector3(0.80, 0.92, 1.0)) -> void:
+	var m := ShaderMaterial.new()
+	m.shader = load("res://shaders/world/cascade.gdshader")
+	m.set_shader_parameter("noise", load("res://assets/world/fx_noise.png"))
+	m.set_shader_parameter("hue", hue)
+	for q in l:
+		var c := MeshInstance3D.new()
+		var qm := QuadMesh.new()
+		qm.size = Vector2(q[1], q[2])
+		c.mesh = qm
+		c.material_override = m
+		c.position = q[0] - Vector3(0, q[2] * 0.5, 0)
+		c.rotation.y = q[3]
+		c.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(c)
+
+func _water(p: Vector3, s: Vector2, deep: Vector3, sky: Vector3, glint := 0.5) -> MeshInstance3D:
+	var w := ShaderMaterial.new()
+	w.shader = load("res://shaders/world/water.gdshader")
+	w.set_shader_parameter("noise", load("res://assets/world/fx_noise.png"))
+	w.set_shader_parameter("deep", deep)
+	w.set_shader_parameter("sky", sky)
+	w.set_shader_parameter("glint", glint)
+	var m := MeshInstance3D.new()
+	var pm := PlaneMesh.new()
+	pm.size = s
+	m.mesh = pm
+	m.material_override = w
+	m.position = p
+	m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(m)
+	return m
+
+func _meadow(look: Dictionary) -> void:
+	grass = Grass.new()
+	add_child(grass)
+	grass.start(self, load("res://assets/world/fx_noise.png"), look)
 
 ## Lava and other ground that burns.
 func hurts(_p: Vector3) -> bool:

@@ -4,6 +4,7 @@ extends "res://scripts/world/map_land.gd"
 const GATE := Vector3(0, 0, 112)
 const SUN := Vector3(-0.40, 1.0, 0.30)
 const HEART := Vector2(0, -66)
+const POND := Vector2(56, -4)
 const CLIMB := Vector2(-31, 44) # the tree one can walk up
 var giants: Array = [] # [place, radius, height, turn]
 var limbs: Array = [] # [points, thickness]
@@ -35,7 +36,7 @@ func plan(s: Solids) -> void:
 	paths = [[Vector2(0, 116), Vector2(4, 84), 3.6], [Vector2(4, 84), Vector2(-12, 58), 3.4], [Vector2(-12, 58), Vector2(0, 26), 3.4], [Vector2(0, 26), Vector2(0, -22), 3.6],
 		[Vector2(4, 84), Vector2(46, 70), 2.6], [Vector2(46, 70), Vector2(66, 34), 2.6], [Vector2(0, 26), Vector2(66, 34), 2.6], [Vector2(0, 26), Vector2(-40, 14), 2.6], [Vector2(-40, 14), Vector2(-74, -6), 2.6],
 		[Vector2(66, 34), Vector2(74, -20), 2.4], [Vector2(74, -20), Vector2(56, -70), 2.4], [Vector2(-74, -6), Vector2(-62, -62), 2.4], [Vector2(-12, 58), Vector2(-31, 52), 2.4]]
-	level_ground = [[0, 108, 13, 0.6], [66, 34, 11, 1.6], [-74, -6, 11, 2.2], [56, -72, 11, 2.6], [0, 24, 10, 0.8], [0, -34, 20, 1.4], [-62, -64, 8, 3.0], [46, 72, 7, 1.0], [HEART.x, HEART.y, 16, 2.4], [CLIMB.x, CLIMB.y, 9, 1.4]]
+	level_ground = [[0, 108, 13, 0.6], [66, 34, 11, 1.6], [-74, -6, 11, 2.2], [56, -72, 11, 2.6], [0, 24, 10, 0.8], [0, -34, 20, 1.4], [-62, -64, 8, 3.0], [46, 72, 7, 1.0], [HEART.x, HEART.y, 16, 2.4], [POND.x, POND.y, 6.0, -1.5], [CLIMB.x, CLIMB.y, 9, 1.4]]
 	_raise()
 	lord = on(0, -34)
 	roots_at = [on(66, 34), on(-74, -6), on(56, -72)]
@@ -162,7 +163,7 @@ func build() -> void:
 	_earth(noise)
 	land.set_shader_parameter("one", Vector3(0.040, 0.066, 0.030))
 	land.set_shader_parameter("two", Vector3(0.095, 0.135, 0.050))
-	land.set_shader_parameter("path", Vector3(0.24, 0.175, 0.105))
+	land.set_shader_parameter("path", Vector3(0.165, 0.130, 0.088))
 	await get_tree().process_frame
 	for i in giants.size():
 		_trunk(giants[i])
@@ -191,11 +192,12 @@ func build() -> void:
 	await get_tree().process_frame
 	_hang_doors(Color(0.17, 0.21, 0.17, 0.0))
 	_undergrowth()
+	_wonders()
 	for i in roots_at.size():
 		_seal(i, _spirit(), 3.6, 0.55)
 	_curtain(noise)
-	_shafts([[on(4, 82), 60.0, 9.0], [on(0, 24), 62.0, 13.0], [on(64, 36), 60.0, 9.0], [on(-72, -4), 60.0, 9.0], [on(6, -30), 64.0, 15.0], [on(-8, -40), 64.0, 9.0], [on(56, -70), 60.0, 9.0], [on(-34, 52), 60.0, 7.0], [on(26, 70), 60.0, 8.0]], Color(0.16, 0.21, 0.09))
-	_air(70, Color(0.75, 1.0, 0.40), 0.30, Vector3(0.05, 0.03, 0.02), 0.7, 7.0)
+	_shafts([[on(4, 82), 60.0, 9.0], [on(0, 24), 62.0, 13.0], [on(64, 36), 60.0, 9.0], [on(-72, -4), 60.0, 9.0], [on(6, -30), 64.0, 15.0], [on(-8, -40), 64.0, 9.0], [on(56, -70), 60.0, 9.0], [on(-34, 52), 60.0, 7.0], [on(26, 70), 60.0, 8.0]], Color(0.26, 0.27, 0.10))
+	_air(110, Color(0.95, 1.0, 0.45), 0.30, Vector3(0.05, 0.03, 0.02), 0.7, 7.0)
 
 func _trunk(g: Array) -> void:
 	var st := SurfaceTool.new()
@@ -354,6 +356,70 @@ func _undergrowth() -> void:
 		var d: float = g[1] * rng.randf_range(1.4, 2.8)
 		l.append([Transform3D(Basis(Vector3.UP, a).scaled(Vector3(1.0, rng.randf_range(0.7, 1.3), 1.0)), g[0] + Vector3(sin(a) * d, g[2] * 0.66, cos(a) * d)), Color.WHITE])
 	_sow(_hanging(), l, leaf, 150.0)
+
+func turf(x: float, z: float) -> float:
+	if Vector2(x, z).length() > 130.0 or height(x, z) < 0.05 and Vector2(x - POND.x, z - POND.y).length() < 14.0:
+		return 0.0
+	return clampf(1.25 - _path(x, z) * 2.6, 0.0, 1.0) if Vector2(x - lord.x, z - lord.z).length() > ring + 0.5 else 0.0
+
+## A pond with lilies under a waterfall of light, lantern fruit in the boughs, glowing meadows.
+func _wonders() -> void:
+	_meadow({"root": Vector3(0.040, 0.066, 0.030), "tip": Vector3(0.20, 0.42, 0.09), "dry": Vector3(0.52, 0.58, 0.18), "bloom_a": Vector3(0.45, 0.85, 1.0), "bloom_b": Vector3(1.0, 0.85, 0.45), "flowers": 0.13, "tall": 1.25, "shine": 0.9})
+	var y := -0.25
+	_water(Vector3(POND.x, y, POND.y), Vector2(28, 28), Vector3(0.01, 0.16, 0.17), Vector3(0.16, 0.42, 0.36), 0.5)
+	var st := _start()
+	for i in 16: # lily pads and their flowers
+		var a := i * 2.4
+		var d := 1.6 + 1.25 * sqrt(i) * 1.6
+		var p := Vector3(sin(a) * d, 0.03, cos(a) * d)
+		var r := 0.42 + 0.22 * sin(i * 3.0)
+		for k in 7:
+			var e := TAU * k / 8 + a
+			var f := TAU * (k + 1) / 8 + a
+			for v in [p, p + Vector3(sin(f) * r, 0, cos(f) * r), p + Vector3(sin(e) * r, 0, cos(e) * r)]:
+				st.set_color(Color(0.10, 0.30, 0.10, 0.0))
+				st.set_uv(Vector2.ZERO)
+				st.set_normal(Vector3.UP)
+				st.add_vertex(v)
+		if i % 3 == 0:
+			for k in 7:
+				var e := TAU * k / 7
+				var u := Vector3(sin(e), 0, cos(e))
+				var w := Vector3(cos(e), 0, -sin(e)) * 0.10
+				for v in [p + u * 0.05 - w, p + u * 0.34 + Vector3(0, 0.26, 0), p + u * 0.05 + w, p + u * 0.05 + w, p + u * 0.34 + Vector3(0, 0.26, 0), p + u * 0.05 - w]:
+					st.set_color(Color(1.0, 0.62, 0.82, 0.35))
+					st.set_uv(Vector2.ZERO)
+					st.set_normal(Vector3.UP)
+					st.add_vertex(v)
+	var lily := MeshInstance3D.new()
+	lily.mesh = _end(st)
+	lily.material_override = prop
+	lily.position = Vector3(POND.x, y, POND.y)
+	lily.visibility_range_end = 90.0
+	add_child(lily)
+	var l := []
+	var g := {}
+	for i in 64: # fruit like lanterns, hung on threads from the crowns
+		var q: Array = giants[rng.randi() % giants.size()]
+		if Vector2(q[0].x, q[0].z).length() > 118.0:
+			continue
+		var a := rng.randf() * TAU
+		var d: float = q[1] * rng.randf_range(1.5, 3.2)
+		var p: Vector3 = q[0] + Vector3(sin(a) * d, rng.randf_range(11.0, 27.0), cos(a) * d)
+		var s := rng.randf_range(0.8, 1.7)
+		l.append(Transform3D(Basis.from_scale(Vector3.ONE * s), p))
+		_put(g, p, Transform3D(Basis.from_scale(Vector3.ONE * s * 5.0), p + Vector3(0, -0.4 * s, 0)))
+	st = _start()
+	var ball := SphereMesh.new()
+	ball.radial_segments = 8
+	ball.rings = 4
+	_prim(st, ball, Transform3D(Basis.from_scale(Vector3(0.75, 1.0, 0.75)), Vector3(0, -0.45, 0)), Color(1.0, 0.74, 0.30, 1.0))
+	_cube(st, Vector3(0, 0.10, 0), Vector3(0.36, 0.12, 0.36), Color(0.12, 0.24, 0.06, 0.0))
+	_cube(st, Vector3(0, 11.0, 0), Vector3(0.035, 22.0, 0.035), Color(0.10, 0.20, 0.05, 0.0))
+	_scenery_of(_end(st), l, 260.0)
+	for k in g:
+		_ranged(_many(QuadMesh.new(), g[k], halo, Color(1.0, 0.72, 0.28, 0.34)), 0.0, 150.0, false)
+	_cascades([[Vector3(HEART.x + 13.4, 46.0, HEART.y + 5.0), 5.0, 46.0, 1.2], [Vector3(HEART.x - 13.0, 52.0, HEART.y + 6.5), 4.0, 52.0, -1.1]], Vector3(0.55, 0.95, 0.80)) # sap of light runs down the heart tree
 
 static func _hanging() -> Mesh:
 	var st := _start()
