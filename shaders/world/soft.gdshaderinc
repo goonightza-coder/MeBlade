@@ -12,11 +12,13 @@ vec3 ink(vec3 c, float d, float n) {
 	return c * mix(1.0, 0.72 + 0.28 * smoothstep(0.0, 0.02 + w, d), near);
 }
 
-// Shadows of clouds that wander over the whole land, 0.5 .. 1. Three waves, no picture is read.
+uniform float overcast = 0.55; // what is left of the light under a cloud
+
+// Shadows of clouds that wander over the whole land, overcast .. 1. Three waves, no picture is read.
 float clouds(vec3 w) {
 	vec2 q = w.xz * 0.043 + vec2(TIME, TIME * 0.6) * 0.022;
 	float s = sin(q.x + 1.7 * sin(q.y * 0.8 + 1.0)) + sin(q.y * 1.3 - 1.2 * sin(q.x * 0.9)) + 0.45 * sin(q.x * 2.9 + q.y * 2.3);
-	return mix(0.55, 1.0, smoothstep(-0.95, 0.05, s));
+	return mix(overcast, 1.0, smoothstep(-0.95, 0.05, s));
 }
 
 uniform vec3 dusk = vec3(1.0, 0.76, 0.70); // the colour where light turns into shade

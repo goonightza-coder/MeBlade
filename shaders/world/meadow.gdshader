@@ -15,7 +15,7 @@ uniform float trail = 0.0; // 1 = the way is trodden snow, not cobbles
 uniform vec3 oasis = vec3(0.0); // x, z, radius: green in the middle of the sand
 uniform vec3 lush = vec3(0.21, 0.33, 0.07);
 uniform float caustic = 0.0; // light through water
-uniform float snow = 0.0;
+uniform float snow = 0.0; // 1 = snow: ripples and drifts of the wind, a glitter in the sun
 varying vec3 p;
 varying vec4 cc;
 
@@ -24,6 +24,12 @@ float h1(vec2 q) { return fract(sin(dot(q, vec2(12.9898, 78.233))) * 43758.5453)
 void vertex() {
 	p = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	cc = COLOR;
+}
+
+// How high the wind has heaped the snow: long drifts across the wind, small ripples on them.
+float heaped(vec2 q, float bend, float lod) {
+	vec2 w = vec2(q.x * 0.80 + q.y * 0.60, q.y * 0.80 - q.x * 0.60);
+	return textureLod(noise, vec2(w.x * 0.075 + bend * 0.25, w.y * 0.030), max(lod - 2.5, 0.0)).r * 0.44 + textureLod(noise, vec2(w.x * 0.42 + bend * 0.9, w.y * 0.15), lod).r * 0.17;
 }
 
 void fragment() {
@@ -58,6 +64,18 @@ void fragment() {
 		vec3 r = rock * mix(0.66, 1.22, smoothstep(0.36, 0.62, band)) * (0.88 + 0.24 * f);
 		r = mix(r, two * 0.9, smoothstep(0.58, 0.66, textureLod(noise, vec2(p.x + p.z, p.y * 0.5) * 0.05, lod).r) * 0.55);
 		c = mix(c, r, steep);
+	}
+	if (snow > 0.0) { // the ground itself stays smooth; its slope is bent here, and the hollows are a little deeper in colour
+		float l = log2(max(length(fwidth(p)) * 0.42 * float(textureSize(noise, 0).x), 1.0));
+		float h = heaped(p.xz, n, l), e = 0.22;
+		vec2 s = vec2(h - heaped(p.xz + vec2(e, 0.0), n, l), h - heaped(p.xz + vec2(0.0, e), n, l)) / e;
+		float k = snow * (1.0 - steep) * (1.0 - 0.45 * on);
+		NORMAL = normalize(NORMAL + (VIEW_MATRIX * vec4(s.x, 0.0, s.y, 0.0)).xyz * 1.15 * k);
+		c *= mix(vec3(1.0), mix(vec3(0.80, 0.87, 0.95), vec3(1.10, 1.07, 1.04), smoothstep(0.20, 0.40, h)) * (0.90 + 0.20 * textureLod(noise, p.xz * 1.7, l + 2.0).r), k);
+		c *= 1.0 + clamp(dot(s, vec2(-0.75, -0.55)) * 0.55, -0.20, 0.20) * k; // seen in the shade too, where no sun shows the slope
+		vec2 a = p.xz * 9.0;
+		float star = step(0.985, h1(floor(a))) * smoothstep(0.32, 0.10, length(fract(a) - 0.5)) * clamp(1.3 - fwidth(a.x) * 1.6, 0.0, 1.0);
+		c += star * step(0.45, fract(h1(floor(a) + 5.0) + dot(VIEW, vec3(2.1, 3.3, 1.7)))) * 0.75 * k;
 	}
 	c = mix(c, sand * (0.92 + 0.16 * f), smoothstep(shore + 0.7, shore - 0.4, p.y + (m - 0.5) * 1.2) * (1.0 - steep));
 	c = mix(c, vec3(0.05, 0.20, 0.22), smoothstep(-0.5, -4.0, p.y));
