@@ -9,13 +9,13 @@
 
 ฟันต่อเนื่องเป็นคอมโบ หลบให้ทันพอดีแล้วเวลาจะช้าลง ตีบอสจนเสียหลักแล้วรุมให้สุดแรง สวมของเทพแล้วกลายร่างพร้อมปีกและสกิลเฉพาะ
 
-• 4 สายให้เลือกเล่น: แทงค์ โจมตีเร็ว นักเวท ดาบใหญ่
-• สกิล 47 แบบ จัดช่องเองได้ และสกิลเทพอีก 18 แบบ
+• ไม่มีคลาส: พกอาวุธ 2 ชิ้นจาก 4 แบบ สลับกลางคอมโบได้
+• สะสมหนังสือสกิล 55 เล่ม จัดช่องเองได้ และสกิลเทพอีก 18 แบบ
 • ของเทพ 12 ชิ้น แต่ละชิ้นให้ร่างต่างกัน
 • ดันเจี้ยน 8 แห่ง บอส 12 ตัว
 • ขี่ดาบบินเหนือเมือง
 • สร้างตัวละครเอง ปรับหน้า สีผม สีตา และรูปร่าง
-• พาเพื่อนร่วมทีมไปได้ 3 คน สลับเล่นได้ทันที
+• ผู้รับใช้ 9 ตัว ช่วยสู้และขี่ได้ทั้งบนพื้นและบนฟ้า
 • เล่นออฟไลน์ ไม่มีโฆษณา ไม่ต้องสมัครสมาชิก
 
 ---
@@ -27,13 +27,13 @@ A gate opens in the middle of the city and monsters pour out. You are the hunter
 
 Chain your cuts, dodge at the last moment to slow time, break a lord's stance and strike with everything you have. Wear a relic of the gods to change shape, with wings and skills of its own.
 
-• 4 classes: tank, swift, mage, greatsword
-• 47 skills to arrange as you like, plus 18 divine skills
+• No classes: carry 2 of 4 kinds of weapons and switch in the middle of a combo
+• Collect 55 skill books and arrange them as you like, plus 18 divine skills
 • 12 relics, each with its own form
 • 8 dungeons, 12 lords
 • Fly over the city on your sword
 • Create your own character
-• Bring 3 companions and switch to any of them in the field
+• 9 beasts that fight at your side and carry you over land and sky
 • Offline, no ads, no account
 
 The game's text is in Thai.
