@@ -826,11 +826,13 @@ func ride() -> void:
 	g.set_process(true)
 
 func fly() -> void:
-	g.prof.wear(g.prof.add(g.prof.thing("weapon", 1, 1, g.prof.cls))); g.changed() # plain things do not carry
 	await go(arg.get("sky", "metro"))
 	g.become("aria", "swift")
 	g.story.t = 999.0
 	await frames(5)
+	await tap("fly")
+	check("plain things do not carry one", not g.me.riding)
+	g.prof.wear(g.prof.add(g.prof.thing("weapon", 1, 1, g.prof.cls))); g.changed() # plain things do not carry
 	await snap("sky0")
 	var y0: float = g.me.position.y
 	await tap("fly")
