@@ -27,6 +27,12 @@ func press_more(k: String) -> bool:
 	if k.begins_with("sel_"):
 		sel = int(k.substr(4))
 		if page == "gear": pick = pf.worn_in("weapon", "", sel).get("id", 0)
+	elif k == "flypick": fly_open = not fly_open
+	elif k == "flyback": fly_open = false
+	elif k.begins_with("fly_"):
+		pf.crew[sel].fly = k.substr(4)
+		main.keep()
+		say_here("บินด้วย %s แล้ว" % Pf.title(pf.flyer(sel).item), GOOD)
 	elif k == "asgod": as_god = not as_god
 	elif k == "near": booth_near = not booth_near
 	elif k.begins_with("shelf_"):
@@ -130,13 +136,14 @@ func press_more(k: String) -> bool:
 		main.keep()
 	elif k.begins_with("put_"):
 		if not pf.knows(look_at): say_here("ต้องเรียนก่อน", BAD)
+		elif Sk.SKILL[look_at].what != "pas" and int(k.substr(4)) < pf.arts(sel).size(): say_here("ช่องนี้เป็นสกิลจากอาวุธ เปลี่ยนอาวุธเพื่อเปลี่ยนสกิล", Color(1.0, 0.8, 0.4))
 		else:
 			pf.put_skill(look_at, int(k.substr(4)), sel)
 			main.changed()
 			say_here("ใส่ %s แล้ว" % Sk.SKILL[look_at].name, GOOD)
 	elif k.begins_with("slot_"):
 		var a := k.split("_")
-		var id: String = (pf.kit(sel) if a[1] == "k" else pf.crew[sel].pas)[int(a[2])]
+		var id: String = (pf.hand(sel) if a[1] == "k" else pf.crew[sel].pas)[int(a[2])]
 		if id != "": _show_skill(id)
 	# settings
 	elif k == "left" or k == "swipe":
@@ -359,7 +366,7 @@ func _show_skill(id: String) -> void:
 func _skill() -> void:
 	var pf = main.prof
 	var a := head("")
-	if look_at == "": _show_skill(pf.kit(sel)[0])
+	if look_at == "": _show_skill(pf.hand(sel)[0])
 	var p: Dictionary = pf.crew[sel]
 	var L := Rect2(a.position, Vector2(232, a.size.y - 4))
 	pane(L)
@@ -367,8 +374,9 @@ func _skill() -> void:
 	txt(L.position + Vector2(14, 84), "ช่องสกิล", 20, LIGHT, 0, ft)
 	var cc: Color = Sk.CLASS[p.cls].col
 	for i in 4:
-		var id: String = pf.kit(sel)[i]
-		_cell("slot_k_%d" % i, Rect2(L.position + Vector2(12 + (i % 2) * 106, 96 + (i / 2) * 112), Vector2(100, 104)), id, cc, id == look_at, str(i + 1))
+		var id: String = pf.hand(sel)[i]
+		var held: bool = i < pf.arts(sel).size() # the weapon brings it
+		_cell("slot_k_%d" % i, Rect2(L.position + Vector2(12 + (i % 2) * 106, 96 + (i / 2) * 112), Vector2(100, 104)), id, Color(1.0, 0.80, 0.42) if held else cc, id == look_at, "อาวุธ" if held else str(i + 1))
 	txt(L.position + Vector2(14, 350), "สกิลติดตัว", 20, LIGHT, 0, ft)
 	for i in 3:
 		_cell("slot_p_%d" % i, Rect2(L.position + Vector2(10 + i * 72, 362), Vector2(68, 84)), p.pas[i], Color(0.55, 0.95, 0.75), p.pas[i] == look_at and look_at != "", str(i + 1), 0.72)
@@ -407,19 +415,31 @@ func _skill() -> void:
 	var id := look_at
 	var s: Dictionary = Sk.SKILL[id]
 	var holy: bool = id.begins_with("g_")
+	var own: bool = id.begins_with("w_") # only a weapon can bring it
 	var pas: bool = s.what == "pas"
 	if holy: col = Sk.GOD[god.of][1] if not god.is_empty() else LIGHT
 	var V := Rect2(R.position + Vector2(12, 12), Vector2(332, 187))
 	draw_rect(V, Color(0, 0, 0, 0.6))
 	_clip(id, V, col)
 	txt(R.position + Vector2(14, 236), s.name, 28, PALE, 0, ft)
-	if not holy: txt(Vector2(R.end.x - 14, R.position.y + 236), "Lv.%d" % pf.skill_lv(id), 25, Color(1.0, 0.82, 0.40), 2, ft)
+	if own: col = Color(1.0, 0.80, 0.42)
+	if not holy: txt(Vector2(R.end.x - 14, R.position.y + 236), "Lv.%d" % (pf.skill_lv(id) if not own else pf.art_lv(sel)), 25, Color(1.0, 0.82, 0.40), 2, ft)
 	var z := 19
 	while z > 13 and fb.get_string_size(s.txt, HORIZONTAL_ALIGNMENT_LEFT, -1, z).x > 330: z -= 1
 	txt(R.position + Vector2(14, 266), s.txt, z, Color(PALE, 0.85))
 	if not pas: txt(R.position + Vector2(14, 292), "คูลดาวน์ %d วิ" % int(s.cd) + ("   แรง %d%%" % roundi(s.dmg * 100.0 * s.get("hits", 1) * s.get("count", 1)) if s.has("dmg") else ""), 17, Color(PALE, 0.55))
 	if holy:
 		txt(R.position + Vector2(14, 330), "ใช้ได้ตอนอยู่ในร่างเทพ 20 วินาที", 18, col.lerp(PALE, 0.4))
+		return
+	if own:
+		txt(R.position + Vector2(14, 330), "ท่าเฉพาะอาวุธ เล่มอื่นไม่มี", 19, col, 0, ft)
+		txt(R.position + Vector2(14, 356), "ตีบวกอาวุธทุก 3 ขั้น สกิลแรงขึ้น", 17, Color(PALE, 0.7))
+		var from := ""
+		for q in Pf.Sets.SET:
+			if Pf.Sets.SET[q].six.has(id): from = q
+		if from != "":
+			txt(R.position + Vector2(14, 396), "ครบเซ็ต %s" % Pf.Sets.SET[from].name, 19, Color(Pf.Sets.SET[from].col[4]).lerp(PALE, 0.3), 0, ft)
+			para(Rect2(R.position + Vector2(14, 402), Vector2(R.size.x - 28, 90)), Pf.Sets.SET[from].txt, 17, Color(PALE, 0.85))
 		return
 	var y := R.position.y + 318
 	if not pf.knows(id):
@@ -429,10 +449,10 @@ func _skill() -> void:
 	box("t_" + id, Rect2(R.position.x + 12, y + 14, R.size.x - 24, 50), "ฝึก  %s ทอง" % money(pf.skill_cost(id)) if pf.skill_lv(id) < 10 else "เต็มขั้นแล้ว", pf.skill_lv(id) < 10, 22, pf.skill_lv(id) >= 10 or pf.gold < pf.skill_cost(id))
 	txt(Vector2(R.position.x + 14, y + 98), "ใส่ช่องไหน", 19, LIGHT, 0, ft)
 	var n := 3 if pas else 4
-	var have: Array = p.pas if pas else pf.kit(sel)
+	var have: Array = p.pas if pas else pf.hand(sel)
 	var bw := (R.size.x - 24 - (n - 1) * 8) / n
 	for i in n:
-		box("put_%d" % i, Rect2(R.position.x + 12 + i * (bw + 8), y + 110, bw, 56), "ช่อง %d" % (i + 1), have[i] == id, 19)
+		box("put_%d" % i, Rect2(R.position.x + 12 + i * (bw + 8), y + 110, bw, 56), "ช่อง %d" % (i + 1) if pas or i >= pf.arts(sel).size() else "อาวุธ", have[i] == id, 19, not pas and i < pf.arts(sel).size())
 
 func _cell(k: String, r: Rect2, id: String, col: Color, on: bool, tag := "", k_ := 1.0) -> void:
 	keys[k] = r
@@ -502,7 +522,7 @@ func _options() -> void:
 # ---------------------------------------------------------------- the page of the master
 const TOGGLES := [["god", "อมตะ"], ["one", "ตีทีเดียวตาย"], ["cd", "สกิลไม่มีคูลดาวน์"], ["meter", "เกจเต็มตลอด"]]
 const STEPS := {"foe_hp": ["เลือดศัตรู", [0.25, 0.5, 1.0, 2.0, 4.0]], "foe_dmg": ["ความแรงศัตรู", [0.0, 0.5, 1.0, 2.0]]}
-const WISHES := [["gold", "ทอง +1,000,000"], ["stone", "หิน +500"], ["drink", "ยา +20"], ["lv1", "เลเวล +1"], ["lv10", "เลเวล +10"], ["book", "เรียนครบทุกสกิล"], ["maxs", "สกิลทุกตัวเลเวล 10"], ["relic", "ของเทพครบ 12 ชิ้น"], ["coat", "ชุดและโล่เทพ"], ["open", "ปลดล็อกทุกด่าน"], ["chest", "หีบทุกใบกลับมา"], ["calm", "ล้างของธรรมดา"]]
+const WISHES := [["gold", "ทอง +1,000,000"], ["stone", "หิน +500"], ["drink", "ยา +20"], ["lv1", "เลเวล +1"], ["lv10", "เลเวล +10"], ["book", "เรียนครบทุกสกิล"], ["maxs", "สกิลทุกตัวเลเวล 10"], ["relic", "ของเทพครบ 12 ชิ้น"], ["coat", "ชุดเซ็ตครบทุกชุดของสายนี้"], ["open", "ปลดล็อกทุกด่าน"], ["chest", "หีบทุกใบกลับมา"], ["calm", "ล้างของธรรมดา"]]
 func _master() -> void:
 	var a := head("หน้าแอดมิน")
 	var c: Dictionary = main.prof.cheat
@@ -560,8 +580,9 @@ func _wish(k: String) -> void:
 			"relic":
 				for n in Sk.RELIC: pf.add(Pf.holy(n, pf.lv))
 			"coat":
-				pf.add(pf.thing("armor", 4, pf.lv))
-				pf.add(pf.thing("shield", 4, pf.lv))
+				for q in Pf.Sets.SET:
+					if pf.crew[sel].cls in Pf.Sets.SET[q].of:
+						for x in Pf.Sets.slots(q, pf.crew[sel].cls): pf.add(Pf.piece(q, x, pf.lv, pf.crew[sel].cls))
 			"open":
 				for d in Sk.PATH:
 					if d != "throne" and not pf.cleared.has(d): pf.cleared[d] = 1

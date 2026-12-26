@@ -88,7 +88,13 @@ func icon(id: String, c: Vector2, r: float, col: Color) -> void:
 			draw_line(c + Vector2(-0.26, 0.26) * r, c + Vector2(-0.52, 0.52) * r, col, r * 0.13, true)
 
 ## The picture of a skill or a key.
+static var _signs := {} # the painted pictures of the weapon skills
 func ic(id: String, c: Vector2, r: float, col: Color) -> void:
+	if id.begins_with("w_"):
+		if not _signs.has(id): _signs[id] = load("res://assets/icons/sk_%s.png" % id) if ResourceLoader.exists("res://assets/icons/sk_%s.png" % id) else null
+		if _signs[id]:
+			draw_texture_rect(_signs[id], Rect2(c - Vector2.ONE * r * 1.25, Vector2.ONE * r * 2.5), false, Color(1, 1, 1, col.a))
+			return
 	if G_ICON.has(id):
 		for i in 12:
 			var u := Vector2.from_angle(i * PI / 6)

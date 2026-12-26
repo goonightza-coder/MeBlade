@@ -65,9 +65,12 @@ func look_of(i: int) -> Dictionary:
 	var a: Dictionary = prof.worn_in("weapon", "", i)
 	var arm: String = Profile.GRADE[a.get("g", 0)]
 	if a.get("pic", "") in ["spear_z", "gungnir"]: arm = a.pic
+	elif a.get("pic", "").begins_with("w_"): arm = a.pic.substr(2)
 	var s: Dictionary = prof.worn_in("shield", "", i)
-	return {"who": p.who, "cls": p.cls, "arm": arm, "coat": Profile.GRADE[prof.worn_in("armor", "", i).get("g", 0)], "shield": Profile.GRADE[s.get("g", 0)] if p.cls == "tank" else "",
-		"me": {"hc": p.hc, "iris": p.iris, "skin": p.skin, "tall": p.tall, "wide": p.wide, "m": p.m}}
+	var c: Dictionary = prof.worn_in("armor", "", i)
+	var board: String = s.pic.substr(2) if s.get("pic", "").begins_with("w_") else Profile.GRADE[s.get("g", 0)]
+	return {"who": p.who, "cls": p.cls, "arm": arm, "coat": Profile.GRADE[c.get("g", 0)] if Profile.Sets.of(c) == "" else Profile.Sets.of(c), "shield": board if p.cls == "tank" else "",
+		"me": {"whole": prof.whole(i), "hc": p.hc, "iris": p.iris, "skin": p.skin, "tall": p.tall, "wide": p.wide, "m": p.m}}
 
 ## Everybody who is on the field gets the numbers and the looks he has in the profile.
 func muster(fresh := false) -> void:
@@ -259,8 +262,10 @@ func press(key: String) -> void:
 		"fly":
 			if me.riding:
 				me.landing = not me.landing
+			elif prof.flyer().is_empty():
+				hud.say("ยังไม่มีของที่บินได้ สวมอาวุธหรือโล่เกรดหายากขึ้นไป หรือของเทพที่มีปีก")
 			elif battle.me.alive() and not me.mount(place.world):
-				hud.say("ที่นี่เพดานต่ำ ขี่ดาบไม่ได้")
+				hud.say("ที่นี่เพดานต่ำ บินไม่ได้")
 		"hold": battle.hold(true)
 		"super":
 			if not battle.finisher(): hud.say("เกจไม้ตายยังไม่เต็ม" if battle.me.super_m < 100.0 else "ยังใช้ไม่ได้")

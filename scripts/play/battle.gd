@@ -54,6 +54,15 @@ class Hero:
 	var god_t := 0.0
 	var god_m := 0.0 # filled up to 100
 	var super_m := 0.0
+	var cdmg := 0.0 # what a lucky blow does on top
+	var boss := 0.0
+	var leech := 0.0
+	var gauge := 1.0 # how fast the gauges fill
+	var brk := 1.0
+	var perk := {} # powers that work by themselves, see sets.gd
+	var whole := "" # the set that is worn whole
+	var six := {} # what it makes of the skills
+	var wait := {} # seconds until a power may work again
 	var trick := Vector3.INF # where the shadow stands that fools the foes
 	func alive() -> bool: return down <= 0.0
 	func has(b: String) -> bool: return buff.get(b, 0.0) > 0.0
@@ -167,6 +176,14 @@ func arm(q: Dictionary, h: Hero = me) -> void:
 	h.skill = q.skill
 	h.kit = q.get("kit", h.k.pick)
 	h.god = q.get("god", {})
+	h.cdmg = q.get("cdmg", 0.0) / 100.0
+	h.boss = q.get("boss", 0.0) / 100.0
+	h.leech = q.get("leech", 0.0) / 100.0
+	h.gauge = 1.0 + q.get("gauge", 0.0) / 100.0
+	h.brk = 1.0 + q.get("brk", 0.0) / 100.0
+	h.perk = q.get("perk", {})
+	h.whole = q.get("whole", "")
+	h.six = q.get("six", {})
 	if h.god.is_empty() and h.god_t > 0.0: _mortal(h)
 	h.hp = h.hp_max * clampf(part, 0.05, 1.0)
 
@@ -339,6 +356,7 @@ func dodge(h: Hero = me) -> bool:
 	h.dodged = 0.45
 	h.busy = 0.0
 	h.cool = minf(h.cool, 0.12)
+	if h.perk.has("gale"): h.buff.might = maxf(h.buff.get("might", 0.0), 3.0)
 	happened.emit("dodge", {"by": h, "dir": d, "back": back})
 	return true
 
@@ -458,6 +476,12 @@ func skill(id: String, h: Hero = me, at_: Foe = null) -> bool:
 	if not ready_skill(id, h):
 		return false
 	var s: Dictionary = S.SKILL[id]
+	var full: bool = h.six.has(id) # the whole set makes more of it
+	if full:
+		s = s.duplicate()
+		for x in h.six[id]:
+			if x != "more": s[x] = h.six[id][x]
+		s.self = S.SKILL[id].get("self", {}).merged(h.six[id].get("self", {}), true)
 	var b = h.body
 	var f := at_ if at_ else target(12.0, h)
 	if s.get("strong", false): # looks for the strongest
@@ -467,6 +491,10 @@ func skill(id: String, h: Hero = me, at_: Foe = null) -> bool:
 	if f == null and s.what in ["at", "chain", "hook", "step"] and not id in ["split", "firewall"]:
 		return false
 	h.cd[id] = s.cd * (1.0 - h.swift) if not rule.get("cd", false) else 0.4
+	if h.perk.has("echo") and s.what != "buff" and h.wait.get("echo", 0.0) <= 0.0 and rng.randf() < 0.15:
+		h.wait.echo = s.get("wait", 0.2) + 2.5
+		h.cd[id] = 0.8
+		happened.emit("perk", {"by": h, "id": "echo", "at": b.position})
 	h.calm = 0.0
 	h.hold = false
 	if f:
@@ -478,7 +506,21 @@ func skill(id: String, h: Hero = me, at_: Foe = null) -> bool:
 	var hits: int = s.get("hits", 1)
 	var every: float = s.get("every", 0.2)
 	var more: float = 1.0 + 0.08 * (h.skill.get(id, 1) - 1)
-	happened.emit("skill", {"by": h, "id": id, "at": at if s.what != "buff" else b.position, "secs": s.get("secs", 0.0)})
+	happened.emit("skill", {"by": h, "id": id, "at": at if s.what != "buff" else b.position, "secs": s.get("secs", 0.0), "full": full})
+	if s.has("heal"):
+		for q in here():
+			q.hp = minf(q.hp_max, q.hp + q.hp_max * s.heal * more)
+			happened.emit("healed", {"by": q})
+	if s.has("then") or full: # what follows the first blow
+		var first: float = 0.0 if s.what == "buff" else (s.secs if s.what == "rush" else wait)
+		var turn: float = b.yaw
+		var L: Array = s.get("then", []) + (h.six[id].get("more", []) if full else [])
+		for i in L.size():
+			var g: Dictionary = L[i][1]
+			if g.get("boom", false) and s.has("boom"):
+				g = g.duplicate()
+				g.dmg *= s.boom
+			later.append([first + L[i][0] * (1.0 if not g.get("boom", false) or not full else 1.5), func(): _stage(h, id, g, 10 + i, f, turn)])
 	if s.has("cost"):
 		h.hp = maxf(1.0, h.hp - h.hp_max * s.cost)
 	var near: Array = [h]
@@ -574,12 +616,7 @@ func skill(id: String, h: Hero = me, at_: Foe = null) -> bool:
 					_strike(h, g, s.dmg * _taught(h, id), s, h.body.position)])
 		"summon":
 			h.busy = wait
-			later.append([wait, func():
-				for i in s.n:
-					var a: float = h.body.yaw + PI + (i - (s.n - 1) * 0.5) * 0.9
-					_n += 1
-					bones.append({"n": _n, "pos": ground(world.push(h.body.position + Vector3(sin(a), 0, cos(a)) * 1.9, 0.35)), "yaw": h.body.yaw, "t": s.t + 0.15 * i, "by": h, "hit": 0.9 + 0.2 * i, "dmg": s.dmg * _taught(h, id), "bite": 0.0, "vel": Vector3.ZERO})
-				happened.emit("area", {"by": h, "id": id, "at": h.body.position, "r": 2.6, "i": 0, "n": 1})])
+			later.append([wait, func(): _raise(h, id, s)])
 		"shot":
 			h.busy = wait
 			h.slow_t = wait + 0.2
@@ -591,9 +628,45 @@ func skill(id: String, h: Hero = me, at_: Foe = null) -> bool:
 					_shot(h, id, from, d.rotated(Vector3.UP, (i - (n - 1) * 0.5) * (0.16 if not s.has("home") else 0.5)), s.speed, s.dmg * _taught(h, id), f, s.get("burst", 0.0), s.has("pierce"))])
 	return true
 
+## A later part of a skill with several. i counts from 10, so that the show can tell them apart.
+func _stage(h: Hero, id: String, s: Dictionary, i: int, f: Foe, yaw: float) -> void:
+	if not h.alive(): return
+	var o: Vector3 = h.body.position
+	var g := f if f and f.alive() and flat(f.pos, o) < 14.0 else target(12.0, h)
+	if s.get("strong", false):
+		for q in foes:
+			if q.alive() and not q.locked and not q.still and flat(q.pos, o) < 13.0 and (g == null or q.hp > g.hp): g = q
+	var spot: Vector3 = ground(g.pos if g else o + fwd(yaw) * 3.0)
+	match s.what:
+		"around": _area(h, id, o, s, i)
+		"ahead": _area(h, id, ground(o + fwd(yaw) * s.far), s, i)
+		"at":
+			for k in s.get("hits", 1):
+				later.append([k * s.get("every", 0.2), func(): _area(h, id, spot, s, i)])
+		"line": _line(h, id, s, yaw if not g else yaw_to(g.pos - o), i)
+		"chain": _jump(h, g, id, s, i)
+		"shot":
+			var n: int = s.count
+			happened.emit("area", {"by": h, "id": id, "at": o, "r": 1.0, "i": i, "n": 1, "what": "shot"})
+			for k in n:
+				later.append([k * 0.05, func():
+					var a: float = TAU * k / n + yaw
+					var d := Vector3(sin(a), 0.35, cos(a)).normalized()
+					var all: Array = foes.filter(func(q): return q.alive() and not q.locked and flat(q.pos, h.body.position) < 13.0)
+					_shot(h, id, h.body.position + Vector3(0, 1.4, 0) + d * 0.6, d, s.speed, s.dmg * _taught(h, id), all[k % all.size()] if not all.is_empty() else null, 0.0)])
+		"summon":
+			_raise(h, id, s, i)
+
+func _raise(h: Hero, id: String, s: Dictionary, i := 0) -> void:
+	for q in s.n:
+		var a: float = h.body.yaw + PI + (q - (s.n - 1) * 0.5) * 0.9
+		_n += 1
+		bones.append({"n": _n, "pos": ground(world.push(h.body.position + Vector3(sin(a), 0, cos(a)) * 1.9, 0.35)), "yaw": h.body.yaw, "t": s.t + 0.15 * q, "by": h, "hit": 0.9 + 0.2 * q, "dmg": s.dmg * _taught(h, id), "bite": 0.0, "vel": Vector3.ZERO, "born": s.t})
+	happened.emit("area", {"by": h, "id": id, "at": h.body.position, "r": 2.6, "i": i, "n": 1, "what": "summon"})
+
 func _shot(h: Hero, id: String, from: Vector3, dir: Vector3, speed: float, dmg: float, to: Foe, burst: float, pierce := false) -> void:
 	_n += 1
-	shots.append({"n": _n, "id": id, "pos": from, "dir": dir, "speed": speed, "dmg": dmg, "t": 0.0, "burst": burst, "seek": to, "by": h, "pierce": pierce, "had": [], "left": 3 if id == "disk" else 0})
+	shots.append({"n": _n, "id": id, "pos": from, "dir": dir, "speed": speed, "dmg": dmg, "t": 0.0, "burst": burst, "seek": to, "by": h, "pierce": pierce, "had": [], "left": 3 if id == "disk" else 0, "home": id.begins_with("w_")})
 
 func _swing(h: Hero, reach: float, wide: float, mult: float, s: Dictionary) -> void:
 	if not h.alive():
@@ -632,11 +705,11 @@ func _area(h: Hero, id: String, at: Vector3, s: Dictionary, i: int) -> void:
 		_strike(h, f, s.dmg * _taught(h, id), s, at)
 
 ## Everyone in a lane in front of the hero.
-func _line(h: Hero, id: String, s: Dictionary) -> void:
+func _line(h: Hero, id: String, s: Dictionary, yaw := INF, i := 0) -> void:
 	if not h.alive(): return
 	var o: Vector3 = h.body.position
-	var d := fwd(h.body.yaw)
-	happened.emit("area", {"by": h, "id": id, "at": o + d * s.len * 0.5, "r": s.wide, "from": o, "to": o + d * s.len, "i": 0, "n": 1})
+	var d := fwd((yaw if yaw != INF else h.body.yaw) + s.get("turn", 0.0))
+	happened.emit("area", {"by": h, "id": id, "at": o + d * s.len * 0.5, "r": s.wide, "from": o, "to": o + d * s.len, "i": i, "n": 1, "what": "line"})
 	for f in foes:
 		if not f.alive() or f.locked or absf(f.pos.y - o.y) > 3.0: continue
 		var v := Vector3(f.pos.x - o.x, 0, f.pos.z - o.z)
@@ -644,13 +717,13 @@ func _line(h: Hero, id: String, s: Dictionary) -> void:
 		if x > -0.3 and x < s.len + f.k.rad and absf(v.x * d.z - v.z * d.x) < s.wide + f.k.rad:
 			_strike(h, f, s.dmg * _taught(h, id), s, o)
 
-func _jump(h: Hero, f: Foe, id: String, s: Dictionary) -> void:
+func _jump(h: Hero, f: Foe, id: String, s: Dictionary, stage := 0) -> void:
 	var seen := []
 	var from: Vector3 = h.body.position
 	for i in s.n:
 		if f == null: return
 		seen.append(f)
-		happened.emit("area", {"by": h, "id": id, "at": f.pos, "r": 1.2, "from": from, "i": i, "n": s.n})
+		happened.emit("area", {"by": h, "id": id, "at": f.pos, "r": 1.2, "from": from, "i": i + stage, "n": s.n, "what": "chain"})
 		from = f.pos
 		var g := f
 		f = null
@@ -662,8 +735,12 @@ func _jump(h: Hero, f: Foe, id: String, s: Dictionary) -> void:
 func _strike(h: Hero, f: Foe, mult: float, s: Dictionary, from: Vector3) -> void:
 	if not f.alive(): return
 	var crit := rng.randf() < h.crit
-	var d: float = h.atk * mult * rng.randf_range(0.92, 1.08) * (1.8 if crit else 1.0)
+	var d: float = h.atk * mult * rng.randf_range(0.92, 1.08) * (1.8 + h.cdmg if crit else 1.0)
 	if h.ai: d *= MATE
+	if f.boss: d *= 1.0 + h.boss + (0.15 if h.perk.has("hunter") else 0.0)
+	if not h.perk.is_empty():
+		if h.perk.has("reaper") and f.hp < f.hp_max * 0.3: d *= 1.25
+		if h.perk.has("opener") and f.hp >= f.hp_max: d *= 1.4
 	if h.has("rage"): d *= 1.4
 	if h.has("might"): d *= 1.25
 	if h.has("fury"): d *= 1.8
@@ -681,6 +758,8 @@ func _strike(h: Hero, f: Foe, mult: float, s: Dictionary, from: Vector3) -> void
 	h.calm = 0.0
 	if s.has("drain") or h.has("drain"):
 		h.hp = minf(h.hp_max, h.hp + minf(d * (s.get("drain", 0.0) + (0.12 if h.has("drain") else 0.0)), h.hp_max * 0.12))
+	elif h.leech > 0.0 and not s.has("tick"):
+		h.hp = minf(h.hp_max, h.hp + minf(d * h.leech, h.hp_max * 0.03))
 	if s.has("mark"): f.mark = s.mark
 	if s.has("slow"): f.late = s.slow
 	if s.has("burn") or h.has("poison"):
@@ -693,7 +772,7 @@ func _strike(h: Hero, f: Foe, mult: float, s: Dictionary, from: Vector3) -> void
 			combo_dmg += d
 			stop = maxf(stop, s.get("stop", 0.02) + (0.03 if crit else 0.0))
 		if not s.has("quiet"):
-			var fill := (100.0 if rule.get("meter", false) else 1.0) * (1.0 if not h.ai else 0.7)
+			var fill := (100.0 if rule.get("meter", false) else 1.0) * (1.0 if not h.ai else 0.7) * h.gauge
 			h.super_m = minf(100.0, h.super_m + (0.7 + 0.45 * minf(mult, 6.0)) * fill)
 			if h.god_t <= 0.0 and not h.god.is_empty():
 				h.god_m = minf(100.0, h.god_m + (0.5 + 0.32 * minf(mult, 6.0)) * fill)
@@ -704,6 +783,7 @@ func _strike(h: Hero, f: Foe, mult: float, s: Dictionary, from: Vector3) -> void
 		if f.tgt_t <= 0.0 and h != f.tgt and rng.randf() < 0.3: # turns to whoever hurts it
 			f.tgt = h
 	var dead := f.hp <= 0.0
+	if not h.perk.is_empty() and not s.has("tick") and not s.has("proc"): _powers(h, f, crit, dead)
 	happened.emit("hit", {"by": h, "foe": f, "dmg": d, "crit": crit, "dead": dead, "tick": s.has("tick")})
 	if dead:
 		f.hp = 0.0
@@ -732,7 +812,7 @@ func _strike(h: Hero, f: Foe, mult: float, s: Dictionary, from: Vector3) -> void
 			happened.emit("rage", {"foe": f})
 			return
 		if f.st != BROKEN and f.st != ROAR:
-			f.poise -= (minf(mult, 9.0) * (1.0 + s.get("stun", 0.0)) + s.get("poise", 0.0)) * (1.0 if not h.ai else MATE)
+			f.poise -= (minf(mult, 9.0) * (1.0 + s.get("stun", 0.0)) + s.get("poise", 0.0)) * (1.0 if not h.ai else MATE) * h.brk
 			if f.poise <= 0.0:
 				f.st = BROKEN
 				f.t = 0.0
@@ -749,6 +829,24 @@ func _strike(h: Hero, f: Foe, mult: float, s: Dictionary, from: Vector3) -> void
 	if f.st != WIND or f.stun > 0.0 or f.air > 0.0 or f.t < f.mv.get("wind", 0.8) * 0.5: # late in its wind-up it cannot be shaken any more
 		f.st = HURT
 		f.t = 0.0
+
+## The powers of what one wears, at every blow that lands.
+func _powers(h: Hero, f: Foe, crit: bool, dead: bool) -> void:
+	if crit and h.perk.has("ember") and not f.still:
+		f.burn = maxf(f.burn, 3.0)
+		f.burn_by = h
+	if h.perk.has("frost") and not f.still and rng.randf() < 0.12: f.late = maxf(f.late, 3.0)
+	if h.perk.has("feast") and dead: h.hp = minf(h.hp_max, h.hp + h.hp_max * 0.05)
+	if h.perk.has("chainer") and h == me and combo > 0 and combo % 10 == 0:
+		for id in h.kit: h.cd[id] = maxf(0.0, h.cd.get(id, 0.0) - 1.0)
+	if h.perk.has("thunder") and h.wait.get("thunder", 0.0) <= 0.0 and rng.randf() < 0.09:
+		h.wait.thunder = 1.2
+		var at := f.pos
+		later.append([0.08, func():
+			happened.emit("area", {"by": h, "id": "bolt", "at": at, "r": 2.2, "i": 0, "n": 1, "free": true})
+			for g in foes:
+				if g.alive() and not g.locked and flat(g.pos, at) - g.k.rad < 2.2:
+					_strike(h, g, 1.3, {"storm": true, "proc": true, "stun": 0.3, "stop": 0.04}, at)])
 
 # ---------------------------------------------------------------- time
 func tick(dt: float) -> void:
@@ -808,6 +906,8 @@ func _live(h: Hero, dt: float) -> void:
 		h.cd[id] = maxf(h.cd[id] - dt, 0.0)
 	for b in h.buff:
 		h.buff[b] = maxf(h.buff[b] - dt, 0.0)
+	for x in h.wait:
+		h.wait[x] = maxf(h.wait[x] - dt, 0.0)
 	if not h.has("clone"): h.trick = Vector3.INF
 	var most: int = maxi(h.dashes, 3 if h.has("wings") else 0)
 	if h.dash_n < most:
@@ -853,7 +953,7 @@ func _dead_men(dt: float) -> void:
 		for g in foes:
 			if g.alive() and not g.locked and flat(g.pos, m.pos) < 16.0 and absf(g.pos.y - m.pos.y) < 3.0 and (f == null or flat(g.pos, m.pos) < flat(f.pos, m.pos)):
 				f = g
-		if f == null or m.t > S.SKILL.g_dead.t - 0.6:
+		if f == null or m.t > m.born - 0.6:
 			continue
 		var v := Vector3(f.pos.x - m.pos.x, 0, f.pos.z - m.pos.z)
 		m.yaw = rotate_toward(m.yaw, yaw_to(v), dt * 9.0)
@@ -876,8 +976,8 @@ func _fly(dt: float) -> void:
 		var g: Foe = w.seek
 		if g and g.alive() and w.t < 0.9 and not w.pierce:
 			var to: Vector3 = (g.pos + Vector3(0, 1.0, 0) - w.pos).normalized()
-			if to.dot(w.dir) > 0.2 or w.left > 0:
-				w.dir = w.dir.slerp(to, 1.0 - exp(-dt * (7.0 if w.left == 0 else 14.0))).normalized()
+			if to.dot(w.dir) > 0.2 or w.left > 0 or (w.home and w.t > 0.12):
+				w.dir = w.dir.slerp(to, 1.0 - exp(-dt * (7.0 if w.left == 0 and not w.home else 14.0))).normalized()
 		var was: Vector3 = w.pos
 		var now: Vector3 = was + w.dir * w.speed * dt
 		var end: bool = w.t > 1.6
@@ -1305,6 +1405,7 @@ func _hurt(h: Hero, f: Foe, dmg: float, way := Vector3.ZERO) -> bool:
 		return true
 	var d: float = dmg * rng.randf_range(0.9, 1.1) * (1.0 - h.def)
 	if h.has("stone"): d *= 0.5
+	if h.perk.has("giant") and h.hp > h.hp_max * 0.7: d *= 0.8
 	if h.god_t > 0.0: d *= 0.65
 	if h.ai: d *= 0.6
 	if h.hold and h.cls == "great": d *= 0.7
@@ -1312,11 +1413,17 @@ func _hurt(h: Hero, f: Foe, dmg: float, way := Vector3.ZERO) -> bool:
 	h.hp -= d
 	h.calm = 0.0
 	if h == me: combo_t = minf(combo_t, 0.01) if combo > 0 else 0.0
-	if h.has("thorn") and f and f.alive():
+	if h.perk.has("ward") and h.hp < h.hp_max * 0.35 and h.wait.get("ward", 0.0) <= 0.0:
+		h.wait.ward = 30.0
+		h.buff.aegis = 3.0
+		h.hp = maxf(h.hp, h.hp_max * 0.05)
+		happened.emit("perk", {"by": h, "id": "ward", "at": o})
+	if (h.has("thorn") or h.perk.has("spikes")) and f and f.alive():
 		happened.emit("thorn", {"by": h, "foe": f})
-		_strike(h, f, 1.5, {"quiet": true}, o)
-	if h.hp <= 0.0 and h.has("scarab"):
-		h.buff.scarab = 0.0
+		_strike(h, f, 1.5 if h.has("thorn") else 0.8, {"quiet": true, "proc": true}, o)
+	if h.hp <= 0.0 and (h.has("scarab") or (h.perk.has("phoenix") and h.wait.get("phoenix", 0.0) <= 0.0)):
+		if h.has("scarab"): h.buff.scarab = 0.0
+		else: h.wait.phoenix = 120.0
 		h.hp = h.hp_max * 0.5
 		h.safe = 1.4
 		happened.emit("rose", {"by": h})

@@ -10,7 +10,7 @@ const STEPS := [
 	["hold", "", "", "hold"],
 	["dodge", "ลากจอยแล้วกดหลบ", "หลบทันพอดีตอนโดนฟัน เวลาจะช้าลง", "dodge"],
 	["super", "กดไม้ตาย", "ตีไปเรื่อยๆ เกจจะเต็ม แล้วกดปุ่มนี้", "super"],
-	["fly", "กดขี่ดาบ แล้วลองบินดู", "กดอีกครั้งเพื่อลงพื้น", "fly"],
+	["fly", "กดปุ่มบิน แล้วลองบินดู", "ของเกรดหายากขึ้นไปพาบินได้ กดอีกครั้งเพื่อลงพื้น", "fly"],
 	["end", "พร้อมแล้ว", "เดินตามเครื่องหมายสีทองไปหาภารกิจ", ""]]
 var main: Node
 var i := -1 # which one, -1 when there is none
@@ -44,6 +44,15 @@ func _enter() -> void:
 	elif STEPS[i][0] == "super":
 		main.battle.me.super_m = 100.0
 		_partner()
+	elif STEPS[i][0] == "fly" and main.prof.flyer().is_empty():
+		var pf = main.prof
+		if pf.taught.has("start"): # seen before: nothing worn can fly, so there is nothing to try
+			next()
+			return
+		var w: Dictionary = pf.add(pf.thing("weapon", 1, pf.lv, pf.cls)) # the first one that can
+		pf.wear(w)
+		main.changed()
+		main.hud.drop(w)
 
 func _partner() -> void:
 	if main.battle.foes.any(func(f): return f.alive()):
