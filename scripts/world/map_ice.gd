@@ -372,9 +372,11 @@ func build() -> void:
 	var noise := _begin(Vector3(0.62, 0.90, 0.98), Vector3(0.05, 0.20, 0.44))
 	fm.set_shader_parameter("snow", 0.85)
 	fm.set_shader_parameter("mossy", Vector3(SNOW.r, SNOW.g, SNOW.b))
-	for q in [["one", Vector3(0.21, 0.34, 0.50)], ["two", Vector3(0.42, 0.54, 0.66)], ["path", Vector3(0.155, 0.285, 0.43)], ["rock", Vector3(0.040, 0.13, 0.225)], ["sand", Vector3(0.50, 0.61, 0.72)], ["bloom_a", Vector3(0.52, 0.66, 0.78)], ["bloom_b", Vector3(0.46, 0.60, 0.74)]]:
+	for q in [["one", Vector3(0.32, 0.43, 0.55)], ["two", Vector3(0.46, 0.56, 0.66)], ["path", Vector3(0.24, 0.36, 0.49)], ["rock", Vector3(0.040, 0.13, 0.225)], ["sand", Vector3(0.50, 0.61, 0.72)], ["bloom_a", Vector3(0.52, 0.66, 0.78)], ["bloom_b", Vector3(0.46, 0.60, 0.74)]]:
 		land.set_shader_parameter(q[0], q[1])
 	land.set_shader_parameter("trail", 1.0)
+	land.set_shader_parameter("snow", 1.0)
+	land.set_shader_parameter("overcast", 0.82) # white ground: a dark cloud would lie on it like a lake
 	await get_tree().process_frame
 	var leaf := _leaf_material(Vector3(0.70, 0.86, 1.0), 0.08)
 	await _raise_walls(leaf)

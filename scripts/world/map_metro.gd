@@ -1,6 +1,6 @@
 extends "res://scripts/world/map_base.gd"
 ## The home city: white towers with gardens on every floor, a canal under blossom trees, falls that drop from the hunters'
-## crown, gardens that float over the roofs and the sea all round.
+## crown and the sea all round.
 ## Everything is planned first (so walls work at once) and then built a few pieces per frame.
 const Form = preload("res://scripts/world/form.gd")
 const P := 46.0 # one block and one road
@@ -37,7 +37,6 @@ var gm := ShaderMaterial.new()
 var fm := ShaderMaterial.new()
 var sea := ShaderMaterial.new()
 var spin: Array = [] # [node, axis, speed]
-var hover: Array = [] # [node, middle, phase]
 var pools: Array = []
 var falls: Array = []
 var blossom := {} # square -> transforms
@@ -497,7 +496,7 @@ func build() -> void:
 		w.material_override = sea
 		w.position = p
 		add_child(w)
-	_sky_gardens()
+	_star_and_rings()
 	_cascades(falls)
 	_light_lamps(_lamp_mesh(), Vector3(1.9, 7.3, 0), 5.0, Color(1.0, 0.72, 0.42, 0.42))
 	await get_tree().process_frame
@@ -534,35 +533,9 @@ func _horizon(noise: Texture2D) -> void:
 	_show(Form.mesh(m, fm), false)
 	_ridges(fm)
 
-## Bowls of white stone that hang over the roofs, each with a wood, a dome and a fall of water.
-func _sky_gardens() -> void:
-	var leaf := _leaf_material(Vector3(1.0, 0.60, 0.70))
-	var l := [[Vector3(-108, 118, -128), 20.0], [Vector3(124, 142, -92), 25.0], [Vector3(-168, 150, 62), 17.0], [Vector3(150, 112, 118), 15.0], [Vector3(-30, 176, -210), 28.0]]
-	for i in l.size():
-		var r: float = l[i][1]
-		var m := Form.lists()
-		var g := Form.lists()
-		Form.loft(m, Transform3D.IDENTITY, [[-r * 1.05, 0.05, 0.05], [-r * 0.98, r * 0.10, r * 0.10], [-r * 0.62, r * 0.17, r * 0.17], [-r * 0.40, r * 0.50, r * 0.50], [-r * 0.18, r * 0.90, r * 0.90], [0.0, r, r], [r * 0.05, r, r]], 32, WHITE, Form.PLAIN)
-		Form.loft(m, Transform3D.IDENTITY, [[-r * 0.07, r * 0.985, r * 0.985], [-r * 0.02, r * 1.015, r * 1.015]], 32, GOLDEN, Form.GOLD, false)
-		Form.loft(m, Transform3D.IDENTITY, [[-r * 0.66, r * 0.19, r * 0.19], [-r * 0.63, r * 0.19, r * 0.19]], 20, AQUA, Form.LIGHT, false)
-		Form.loft(m, Transform3D.IDENTITY, [[r * 0.05, r * 0.93, r * 0.93], [r * 0.09, r * 0.75, r * 0.75], [r * 0.12, r * 0.3, r * 0.3]], 24, Color(0.24, 0.40, 0.10), Form.PLAIN)
-		var d := Transform3D(Basis.IDENTITY, Vector3(-r * 0.12, r * 0.10, -r * 0.10))
-		Form.loft(m, d, [[0.0, r * 0.25, r * 0.25], [r * 0.24, r * 0.25, r * 0.25]], 20, WHITE, Form.COTTAGE)
-		Form.loft(m, d, [[r * 0.23, r * 0.29, r * 0.29], [r * 0.27, r * 0.29, r * 0.29], [r * 0.40, r * 0.24, r * 0.24], [r * 0.50, r * 0.13, r * 0.13], [r * 0.56, r * 0.03, r * 0.03], [r * 0.76, r * 0.01, r * 0.01]], 20, Color(0.20, 0.46, 0.56), Form.TILE, false)
-		for k in 8:
-			var a := TAU * k / 8 + 0.4 + i
-			var q := r * (0.62 + 0.16 * (k % 2))
-			Form.puff(g, Vector3(sin(a) * q, r * 0.24, cos(a) * q), Vector3(r * 0.17, r * 0.13, r * 0.17), 13, r * 0.22, k % 2, Color(0.42, 0.14, 0.22) if k % 2 else Color(0.05, 0.15, 0.045), Color(0.95, 0.55, 0.64) if k % 2 else Color(0.34, 0.52, 0.12), 0.2)
-			Form.puff(g, Vector3(sin(a + 0.3) * r * 0.97, -r * 0.07, cos(a + 0.3) * r * 0.97), Vector3(r * 0.10, r * 0.04, r * 0.10), 4, r * 0.20, 3, Color(0.05, 0.15, 0.045), Color(0.30, 0.48, 0.12), 0.3)
-		var o := Node3D.new()
-		o.position = l[i][0]
-		add_child(o)
-		_show(Form.mesh(m, fm), false, o)
-		_show(Form.mesh(g, leaf), false, o)
-		hover.append([o, l[i][0], i * 1.7])
-		var a := atan2(-l[i][0].x, -l[i][0].z)
-		falls.append([l[i][0] + Vector3(sin(a), 0, cos(a)) * r * 1.0 + Vector3(0, r * 0.03, 0), r * 0.42, r * 3.4, a])
-	var m := Form.lists() # the star over the hunters' crown, and the rings that turn round it
+## The star over the hunters' crown, and the golden rings that turn round it.
+func _star_and_rings() -> void:
+	var m := Form.lists()
 	Form.loft(m, Transform3D.IDENTITY, [[-12.0, 0.02, 0.02], [0.0, 4.0, 4.0], [15.0, 0.02, 0.02]], 6, Color(0.35, 0.80, 1.0), Form.LIGHT, false)
 	var s := _show(Form.mesh(m, fm), false)
 	s.position = Vector3(0, 150, -P - 6)
@@ -613,8 +586,6 @@ func tick(dt: float) -> void:
 	wreck.tick(dt)
 	for q in spin:
 		q[0].basis = q[1] * Basis(Vector3.UP, _t * q[2])
-	for q in hover:
-		q[0].position = q[1] + Vector3(0, sin(_t * 0.25 + q[2]) * 0.8, 0)
 	if train:
 		train.position = Vector3(fposmod(_t * 17.0, 900.0) - 450.0, 12.7, P * 1.5)
 

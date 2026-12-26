@@ -21,7 +21,7 @@ const NAMES := {"metro": "เมืองหลัก", "tale": "เมือง
 	"guild": "ศูนย์ฮันเตอร์", "forge": "ร้านตีบวก", "dojo": "โรงฝึกดาบ", "vault": "ห้องสมบัติลับ"}
 const DUNGEONS := ["station", "tale", "forest", "ice", "desert", "sea", "castle"] # where the gate of the city can lead, from easy to hard
 ## light of the day and of an open gate: sun, its strength, shade colour, its strength, haze, its thickness
-const LIGHT := {"metro": [[Color(1.0, 0.66, 0.4), 1.95, Color(0.52, 0.49, 0.8), 0.66, Color(1.0, 0.6, 0.42), 0.0014], [Color(0.75, 0.60, 0.85), 0.8, Color(0.40, 0.32, 0.50), 0.8, Color(0.20, 0.06, 0.07), 0.0017]],
+const LIGHT := {"metro": [[Color(1.0, 0.68, 0.42), 1.72, Color(0.56, 0.51, 0.80), 0.76, Color(1.0, 0.6, 0.42), 0.0014], [Color(0.75, 0.60, 0.85), 0.8, Color(0.40, 0.32, 0.50), 0.8, Color(0.20, 0.06, 0.07), 0.0017]],
 	"tale": [[Color(1.0, 0.84, 0.6), 1.95, Color(0.6, 0.6, 0.92), 0.58, Color(0.9, 0.76, 0.92), 0.0011], []],
 	"castle": [[Color(1.0, 0.74, 0.6), 1.25, Color(0.44, 0.42, 0.8), 0.92, Color(0.5, 0.11, 0.14), 0.0016], [Color(1.0, 0.74, 0.6), 1.25, Color(0.44, 0.42, 0.8), 0.92, Color(0.5, 0.11, 0.14), 0.0016]],
 	"throne": [[Color(1.0, 0.25, 0.16), 0.0, Color(0.55, 0.30, 0.46), 0.9, Color(0.26, 0.04, 0.06), 0.012], [Color(1.0, 0.25, 0.16), 0.0, Color(0.55, 0.30, 0.46), 0.9, Color(0.26, 0.04, 0.06), 0.012]],
@@ -29,7 +29,7 @@ const LIGHT := {"metro": [[Color(1.0, 0.66, 0.4), 1.95, Color(0.52, 0.49, 0.8), 
 	"desert": [[Color(1.0, 0.76, 0.46), 2.0, Color(0.54, 0.5, 0.84), 0.56, Color(1.0, 0.7, 0.46), 0.0017], []],
 	"sea": [[Color(0.92, 1.0, 0.92), 1.6, Color(0.46, 0.68, 0.88), 0.80, Color(0.03, 0.36, 0.6), 0.006], []],
 	"station": [[Color(0.6, 0.72, 1.0), 0.0, Color(0.21, 0.3, 0.52), 0.8, Color(0.03, 0.055, 0.13), 0.01], []],
-	"ice": [[Color(1.0, 0.84, 0.74), 1.75, Color(0.44, 0.60, 0.86), 0.92, Color(0.44, 0.6, 0.88), 0.0024], []],
+	"ice": [[Color(1.0, 0.86, 0.76), 1.70, Color(0.70, 0.75, 0.86), 1.18, Color(0.44, 0.6, 0.88), 0.0024], []],
 	"guild": [[Color(0.80, 0.90, 1.0), 0.5, Color(0.62, 0.70, 0.86), 0.62, Color(0.05, 0.07, 0.10), 0.0], []],
 	"forge": [[Color(1.0, 0.75, 0.5), 0.35, Color(0.62, 0.52, 0.48), 0.52, Color(0.10, 0.05, 0.03), 0.004], []],
 	"dojo": [[Color(1.0, 0.86, 0.66), 0.9, Color(0.72, 0.66, 0.60), 0.66, Color(0.10, 0.08, 0.06), 0.0], []],
@@ -46,14 +46,14 @@ const SKY := {"metro": [Vector3(1.25, 0.62, 0.3), Vector3(0.72, 0.4, 0.56), Vect
 	"sea": [Vector3(0.022, 0.24, 0.46), Vector3(0.025, 0.29, 0.56), Vector3(0.10, 0.56, 0.80), Vector3(0.04, 0.34, 0.62), Vector3(0.025, 0.28, 0.54), Vector3.ZERO]}
 ## The day of the home city: hour, light, sky, lit windows, stars, moon.
 const DAY := [
-	[0.0, [Color(0.46, 0.66, 1.0), 0.95, Color(0.32, 0.42, 0.70), 0.92, Color(0.060, 0.090, 0.21), 0.0030], [Vector3(0.10, 0.17, 0.36), Vector3(0.030, 0.065, 0.20), Vector3(0.008, 0.016, 0.075), Vector3(0.12, 0.17, 0.34), Vector3(0.035, 0.055, 0.15), Vector3.ZERO], 1.0, 1.0, 1.0],
-	[4.8, [Color(0.46, 0.66, 1.0), 0.95, Color(0.32, 0.42, 0.70), 0.92, Color(0.060, 0.090, 0.21), 0.0030], [Vector3(0.12, 0.10, 0.22), Vector3(0.030, 0.045, 0.13), Vector3(0.006, 0.012, 0.040), Vector3(0.10, 0.10, 0.19), Vector3(0.018, 0.022, 0.055), Vector3.ZERO], 1.0, 1.0, 0.7],
+	[0.0, [Color(0.46, 0.64, 1.0), 0.78, Color(0.34, 0.44, 0.74), 1.0, Color(0.060, 0.090, 0.21), 0.0030], [Vector3(0.10, 0.17, 0.36), Vector3(0.030, 0.065, 0.20), Vector3(0.008, 0.016, 0.075), Vector3(0.12, 0.17, 0.34), Vector3(0.035, 0.055, 0.15), Vector3.ZERO], 1.0, 1.0, 1.0],
+	[4.8, [Color(0.46, 0.64, 1.0), 0.78, Color(0.34, 0.44, 0.74), 1.0, Color(0.060, 0.090, 0.21), 0.0030], [Vector3(0.12, 0.10, 0.22), Vector3(0.030, 0.045, 0.13), Vector3(0.006, 0.012, 0.040), Vector3(0.10, 0.10, 0.19), Vector3(0.018, 0.022, 0.055), Vector3.ZERO], 1.0, 1.0, 0.7],
 	[6.3, [Color(1.0, 0.70, 0.56), 1.6, Color(0.42, 0.46, 0.80), 0.60, Color(0.80, 0.54, 0.56), 0.0030], [Vector3(0.95, 0.52, 0.38), Vector3(0.38, 0.36, 0.56), Vector3(0.06, 0.13, 0.34), Vector3(0.95, 0.58, 0.50), Vector3(0.22, 0.20, 0.32), Vector3(0.9, 0.5, 0.3)], 0.55, 0.0, 0.0],
 	[8.5, [Color(1.0, 0.93, 0.78), 1.45, Color(0.46, 0.62, 0.94), 0.50, Color(0.46, 0.70, 0.96), 0.0010], [Vector3(0.56, 0.78, 0.94), Vector3(0.19, 0.47, 0.88), Vector3(0.045, 0.20, 0.64), Vector3(0.98, 0.97, 0.96), Vector3(0.58, 0.70, 0.88), Vector3(0.45, 0.40, 0.30)], 0.10, 0.0, 0.0],
 	[15.5, [Color(1.0, 0.86, 0.64), 1.75, Color(0.50, 0.57, 0.88), 0.48, Color(0.72, 0.72, 0.86), 0.0018], [Vector3(0.66, 0.73, 0.82), Vector3(0.25, 0.45, 0.76), Vector3(0.065, 0.19, 0.52), Vector3(0.96, 0.94, 0.94), Vector3(0.55, 0.60, 0.70), Vector3(0.6, 0.45, 0.28)], 0.10, 0.0, 0.0],
 	[17.8, [], [], 0.85, 0.0, 0.0], # the evening of LIGHT and SKY
 	[18.6, [], [], 0.90, 0.15, 0.0],
-	[20.0, [Color(0.46, 0.66, 1.0), 0.95, Color(0.32, 0.42, 0.70), 0.92, Color(0.060, 0.090, 0.21), 0.0030], [Vector3(0.16, 0.18, 0.38), Vector3(0.040, 0.070, 0.21), Vector3(0.009, 0.017, 0.080), Vector3(0.15, 0.17, 0.34), Vector3(0.040, 0.055, 0.15), Vector3.ZERO], 1.0, 0.9, 0.9],
+	[20.0, [Color(0.46, 0.64, 1.0), 0.78, Color(0.34, 0.44, 0.74), 1.0, Color(0.060, 0.090, 0.21), 0.0030], [Vector3(0.16, 0.18, 0.38), Vector3(0.040, 0.070, 0.21), Vector3(0.009, 0.017, 0.080), Vector3(0.15, 0.17, 0.34), Vector3(0.040, 0.055, 0.15), Vector3.ZERO], 1.0, 0.9, 0.9],
 	[24.0, [], [], 1.0, 1.0, 1.0]]
 ## Where the sun stands, so that light falls from the side and a little against the camera: long shadows, bright rims.
 const SUNS := {"metro": Vector3(-0.8, 0.6, -0.34), "tale": Vector3(-0.62, 0.66, -0.52), "forest": Vector3(-0.62, 0.8, -0.42), "desert": Vector3(-0.88, 0.38, -0.36), "ice": Vector3(-0.7, 0.48, -0.5), "sea": Vector3(-0.34, 1.0, -0.3), "castle": Vector3(-0.72, 0.55, -0.5)}
@@ -296,7 +296,11 @@ func _paint_day() -> void:
 		var a := (hour if hour < 12.0 else hour - 24.0) * 0.13
 		moon = Vector4(0.35 + a, 0.55 - absf(a) * 0.3, -1.0, 0.045 * m)
 		var high := 0.75 + 0.5 * maxf(0.0, cos((hour - 12.0) / 12.0 * PI))
-		sun.look_at_from_position(Vector3(-0.86, high * 0.72, -0.30), Vector3.ZERO)
+		# From late in the day until dawn the light comes down the long street in the south: no house stands
+		# in its way, so nine tenths of the square lie in it. In the west the roofs would shade most of it.
+		var late := smoothstep(15.0, 17.6, hour) + 1.0 - smoothstep(5.0, 8.0, hour)
+		var way := deg_to_rad(lerpf(251.0, 338.0, late))
+		sun.look_at_from_position(Vector3(sin(way) * 0.91, lerpf(high * 0.72, 0.68, late), cos(way) * 0.91), Vector3.ZERO)
 	else:
 		sun.look_at_from_position(SUNS[map_name] if SUNS.has(map_name) else map.SUN if "SUN" in map else Vector3(-0.85, 0.75, 0.42), Vector3.ZERO)
 	_light = l
