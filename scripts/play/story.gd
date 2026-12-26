@@ -192,6 +192,12 @@ func _fallen(f) -> void:
 		return
 	# a lord
 	var loot := [roll(f.lv, [0, 45, 45, 10, 0]), roll(f.lv, [0, 30, 48, 20, 2])]
+	var own: Array = P.Sets.SET.keys().filter(func(q): return P.Sets.SET[q].from == here and P.Sets.SET[q].g < 4) # the lord keeps the set of its place
+	if not own.is_empty() and rng.randf() < 0.55:
+		var q: String = own[rng.randi() % own.size()]
+		var c: String = P.Sets.SET[q].of[0]
+		var L: Array = P.Sets.slots(q, c)
+		loot.append(P.piece(q, L[rng.randi() % L.size()], f.lv, c, rng))
 	if f.kind == "b_demon":
 		loot = [roll(f.lv, [0, 0, 30, 50, 20]), roll(f.lv, [0, 0, 30, 50, 20]), roll(f.lv, [0, 0, 0, 0, 100])]
 	pf.tell("clear", here)
@@ -238,7 +244,18 @@ func roll(lv: int, odds: Array) -> Dictionary:
 	var pf: P = main.prof
 	var c: String = pf.crew[rng.randi() % pf.crew.size()].cls if rng.randf() < 0.65 else S.ORDER[rng.randi() % 4]
 	if slot == "shield" and not pf.crew.any(func(p): return p.cls == "tank"): slot = "brace"
-	return main.prof.thing(slot, g, maxi(1, lv + rng.randi_range(-1, 1)), c, rng)
+	var L: int = maxi(1, lv + rng.randi_range(-1, 1))
+	if g >= 2 and rng.randf() < 0.5: # half of the good things belong to a set, most often to the one of this place
+		var all: Array = P.Sets.at(g)
+		var near: Array = all.filter(func(q): return P.Sets.SET[q].from == here)
+		var from: Array = near if not near.is_empty() and rng.randf() < 0.6 else all
+		var want: Array = from.filter(func(q): return pf.crew.any(func(p): return p.cls in P.Sets.SET[q].of))
+		if not want.is_empty() and rng.randf() < 0.75: from = want
+		var q: String = from[rng.randi() % from.size()]
+		if slot == "shield" and not P.Sets.PIECE[q].has("shield"): slot = "armor"
+		var of: Array = P.Sets.SET[q].of
+		return P.piece(q, slot, L, c if c in of else of[rng.randi() % of.size()], rng)
+	return main.prof.thing(slot, g, L, c, rng)
 
 # ---------------------------------------------------------------- what to do next
 ## [text, place or INF]

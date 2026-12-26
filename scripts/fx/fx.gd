@@ -2,6 +2,8 @@ extends Node3D
 ## Skill effects, brought over from MeBlade: every skill is put together from a few drawn pieces (arcs, waves, cracks, signs, columns, clouds, rocks, crystals).
 const Figs = preload("res://scripts/body/people.gd")
 const More = preload("res://scripts/fx/more.gd")
+const Arms = preload("res://scripts/fx/arms.gd")
+var arms := Arms.new()
 var more := More.new()
 const GOLD := [Color(1.0, 0.74, 0.26), Color(0.92, 0.36, 0.03)]
 const BLUE := [Color(0.42, 0.72, 1.0), Color(0.04, 0.16, 0.95)]
@@ -42,6 +44,7 @@ static func of(kind: String) -> Array:
 
 func _ready() -> void:
 	more.fx = self
+	arms.fx = self
 	lamp.omni_range = 10.0
 	lamp.light_energy = 0.0
 	lamp.visible = false
@@ -453,6 +456,8 @@ func tick(dt: float) -> void:
 
 ## What flies: a ball of fire or light, blades, a disc, a wave of the sword.
 func shot(id: String, k: float, col := ICE) -> Node3D:
+	var own := arms.shot(id)
+	if own: return own
 	if id == "g_ghost":
 		var o := Node3D.new()
 		add_child(o)
@@ -524,6 +529,9 @@ func shot(id: String, k: float, col := ICE) -> Node3D:
 
 ## Leaves something behind on the way.
 func trace(id: String, at: Vector3, was: Vector3) -> void:
+	if Arms.FLY.has(id):
+		if was.distance_to(at) < 3.0: streak(at, was, 0.30, Arms.OF[id], 0.35)
+		return
 	var c: Array = {"fire": FIRE, "wave": FIRE, "sunwave": GOLD, "disk": GOLD, "knives": VIOLET, "nova": BLUE}.get(id, ICE)
 	var w: float = {"fire": 1.0, "wave": 0.5, "sunwave": 0.5, "disk": 1.0, "knives": 0.65, "nova": 0.8, "shard": 0.14}.get(id, 0.28)
 	var hi := Vector3(0, 1.15 if id in ["wave", "sunwave"] else 0.0, 0)
@@ -638,6 +646,7 @@ func clash(at: Vector3, c: Array, s: float) -> void:
 ## What lasts as long as the spell does.
 func keep(h, r: Node3D) -> void:
 	more.auras(h, r)
+	arms.aura(h, r)
 	var up := Vector3(0, 1.05, 0)
 	var k := str(h.id)
 	var want := {"aegis": h.has("aegis"), "rage": h.has("rage"), "poison": h.has("poison")}
@@ -660,7 +669,7 @@ static func ahead(r: Node3D, d: float, y := 0.0) -> Vector3:
 
 ## When the key is pressed.
 func cast(id: String, r: Node3D, yaw: float, at: Vector3) -> void:
-	if more.cast(id, r, yaw, at):
+	if arms.cast(id, r, yaw, at) or more.cast(id, r, yaw, at):
 		return
 	var o := r.global_position
 	var up := Vector3(0, 1.1, 0)
@@ -809,7 +818,7 @@ func cast(id: String, r: Node3D, yaw: float, at: Vector3) -> void:
 
 ## When it strikes.
 func hit(id: String, r: Node3D, yaw: float, at: Vector3, rad: float, d := {}) -> void:
-	if more.hit(id, r, yaw, at, rad, d):
+	if arms.hit(id, r, yaw, at, rad, d) or more.hit(id, r, yaw, at, rad, d):
 		return
 	var o := r.global_position
 	var up := Vector3(0, 1.1, 0)

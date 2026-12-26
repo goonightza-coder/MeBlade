@@ -2,6 +2,7 @@ extends RefCounted
 ## Everybody's looks: ten people to be, a coat for each class, what they hold, and the figures of the foes.
 const Rig = preload("res://scripts/body/rig.gd")
 const Beast = preload("res://scripts/body/beast.gd")
+const Sets = preload("res://scripts/play/sets.gd")
 const D := "res://assets/people/"
 ## how the hands carry it: place from the chest and the way the handle points, right and left
 const POSE := {"mage": [[Vector3(0.38, 0.06, -0.30), Vector3(0.10, 1, -0.05)], []]}
@@ -41,6 +42,10 @@ static func _ready_info() -> void:
 	var gods: Dictionary = bytes_to_var(FileAccess.get_file_as_bytes("res://assets/gods/gods.bin"))
 	info.body.merge(gods.body, true)
 	info.box.merge(gods.box, true)
+	var sets: Dictionary = bytes_to_var(FileAccess.get_file_as_bytes("res://assets/sets/sets.bin"))
+	info.body.merge(sets.body, true)
+	info.box.merge(sets.box, true)
+	for n in sets.box: info.box[n].append("sets") # where its file lies
 	var f := PackedFloat32Array()
 	for r in info.pal:
 		f.append_array(PackedFloat32Array(r))
@@ -90,6 +95,8 @@ static func _head_mats(who_: String, me := {}) -> Array:
 static func _coat(g: String) -> ImageTexture:
 	if g == "r":
 		return _pal
+	if g.length() > 1:
+		return _coat_of_set(g)
 	if not _coats.has(g):
 		var f := PackedFloat32Array()
 		for i in info.pal.size():
@@ -110,6 +117,35 @@ static func _coat(g: String) -> ImageTexture:
 					var e: float = {"c": 0.0, "l": 0.35, "n": 1.7, "g": 2.2}[g]
 					for k in 3: q[8 + k] = c[k]
 					q[11] = e
+			f.append_array(PackedFloat32Array(q))
+		_coats[g] = ImageTexture.create_from_image(Image.create_from_data(4, info.pal.size(), false, Image.FORMAT_RGBAF, f.to_byte_array()))
+	return _coats[g]
+
+## The coat in the colours of a set: cloth, second cloth, metal, light.
+static func _coat_of_set(g: String) -> ImageTexture:
+	if not _coats.has(g):
+		var c: Array = Sets.SET[g].col.map(func(x): return Color(x))
+		var f := PackedFloat32Array()
+		for i in info.pal.size():
+			var q: Array = info.pal[i].duplicate()
+			var to := []
+			if i in [1, 2, 0, 8]: to = [c[0], 1.0 if i in [1, 2] else 0.72, 0.0]
+			elif i in [3, 9, 13, 15]: to = [c[1], 1.0 if i != 15 else 0.7, 0.0]
+			elif i in [4, 10, 18, 6]: to = [c[2], 1.0, 1.0]
+			elif i in [5, 11, 17]: to = [c[1], 0.55, 0.0]
+			elif i in [7, 12, 19]: to = [c[3], 1.0, 1.0]
+			elif i == 14: to = [c[4], 1.0, 0.0]
+			if not to.is_empty():
+				var l: Vector3 = lin(to[0]) * float(to[1])
+				for k in 3:
+					q[k] = l[k]
+					q[12 + k] = l[k] * 0.2
+					q[4 + k] = minf(1.0, l[k] * 1.5 + 0.12)
+				q[3] = to[2]
+				if i in [4, 10, 18, 6]: q[7] = 0.8
+				if i == 14:
+					for k in 3: q[8 + k] = l[k]
+					q[11] = 2.2
 			f.append_array(PackedFloat32Array(q))
 		_coats[g] = ImageTexture.create_from_image(Image.create_from_data(4, info.pal.size(), false, Image.FORMAT_RGBAF, f.to_byte_array()))
 	return _coats[g]
@@ -248,7 +284,7 @@ static func _frame(body: String) -> Rig:
 static func _hold(r: Rig, mesh: String, bones: Array, mat: Material) -> Array:
 	var o := []
 	for b in bones:
-		var m := _part("res://assets/%s/%s.res" % ["gods" if info.box[mesh].size() > 2 else "arms", mesh], [mat])
+		var m := _part("res://assets/%s/%s.res" % [info.box[mesh][3] if info.box[mesh].size() > 3 else ("gods" if info.box[mesh].size() > 2 else "arms"), mesh], [mat])
 		r.b[b].add_child(m)
 		o.append(m)
 	return o
@@ -280,13 +316,26 @@ static func make(who: String, cls: String, tier := "l", coat := "r", me := {}, g
 	var e := _part(D + "e_%s.res" % w[1], [hm[2], hm[3]], false)
 	e.mesh = _shaped("e_" + w[1], w[1], me.get("m", {}))
 	_wear(r, e, info.body["e_" + w[1]].bind)
+	var extra: Array = [] # materials that came with single pieces
 	var arms := _hold(r, held, ["weapon", "hd_l"] if cls == "swift" else ["weapon"], arm2)
 	r.blade_len = info.box[held][1].y
 	if cls == "tank":
-		arms += _hold(r, "w_shield_" + (me.get("shield", "") if me.get("shield", "") != "" else (tier if tier.length() == 1 else "g")), ["shield"], arm)
+		var board: String = me.get("shield", "") if me.get("shield", "") != "" else (tier if tier.length() == 1 else "g")
+		board = "w_" + board if board.length() > 1 else "w_shield_" + board
+		var arm3: ShaderMaterial = _mat("body", {"pal": _pal_of(board, info.box[board][2])}, 0.0014) if info.box[board].size() > 2 else arm
+		if arm3 != arm: extra.append(arm3)
+		arms += _hold(r, board, ["shield"], arm3)
 	r.set_meta("arms", arms)
 	var more := []
-	var mats: Array = [own, arm, arm2] + hm
+	var mats: Array = [own, arm, arm2] + extra + hm
+	if not suit and coat.length() > 1: # armour of a set goes over the coat, and what floats behind when the set is whole
+		for n in ["x_suit_" + coat] + (["x_whole_" + coat] if me.get("whole", "") == coat else []):
+			var m := _mat("body", {"pal": _pal_of(n, info.body[n].pal)}, 0.0013)
+			var x := _part("res://assets/sets/%s.res" % n, [m])
+			_wear(r, x, info.body["o_m_tank"].bind)
+			x.custom_aabb = AABB(Vector3(-1.8, -0.4, -1.8), Vector3(3.6, 3.4, 3.6))
+			more.append(x)
+			mats.append(m)
 	for k in ["crown", "back", "arms", "souls"]:
 		if god.get(k, "") != "":
 			var n: String = "x_%s_%s" % [k, god[k]]

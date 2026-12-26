@@ -34,17 +34,30 @@ func _ready() -> void:
 		if s.what == "pas" or (not want.is_empty() and not id in want): continue
 		var cls := ""
 		var relic := ""
+		var fam := ""
 		for c in Sk.ORDER:
 			if id in Sk.BOOK[c]: cls = c
 		for n in Sk.RELIC:
 			if id in Sk.RELIC[n][2]:
 				relic = n
 				cls = Pf.holy(n, 1).cls
+		var arm := "" # the weapon of a set that has it
+		for q in Pf.Sets.ARTS:
+			if Pf.Sets.own(id) and id in Pf.Sets.ARTS[q]: arm = q
+		if arm != "":
+			for q in Pf.Sets.PIECE:
+				for c in Sk.ORDER:
+					if Pf.Sets.PIECE[q].get(c, [""])[0] == arm:
+						cls = c
+						relic = ""
+						fam = q
 		if cls == "": cls = "swift"
 		g.prof.crew[0].worn = {}
 		g.become({"tank": "kael", "swift": "lyra", "mage": "neera", "great": "leon"}[cls], cls)
 		g.prof.arm_best(0)
 		if relic != "": g.prof.wear(g.prof.add(Pf.holy(relic, 5)))
+		elif fam != "":
+			for x in ["weapon", "armor"]: g.prof.wear(g.prof.add(Pf.piece(fam, x, 5, cls)))
 		else: g.prof.wear(g.prof.add(g.prof.thing("weapon", 2, 5, cls)))
 		g.changed()
 		b.clear()
@@ -66,7 +79,7 @@ func _ready() -> void:
 		else: b.me.kit = [id, id, id, id]
 		await frames(24)
 		var sheet := Image.create(1280, 540, false, Image.FORMAT_RGB8)
-		var long: float = clampf(s.get("wait", 0.2) + s.get("hits", 1) * s.get("every", 0.0) + 0.85, 1.1, 2.1)
+		var long: float = clampf(s.get("wait", 0.2) + s.get("hits", 1) * s.get("every", 0.0) + 0.85 + (s.then[-1][0] if s.has("then") else 0.0), 1.1, 2.1 if not s.has("then") else 3.4)
 		b.skill(id)
 		for i in 12:
 			RenderingServer.render_loop_enabled = false

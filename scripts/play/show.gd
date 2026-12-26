@@ -20,7 +20,8 @@ var _dressed := {} # hero -> what he wears, so nothing is made twice
 var _glint: MeshInstance3D # light that gathers on the weapon
 var warn_ := {} # shots and falling things of the foes -> Node3D
 var flying := {} # shot -> Node3D
-var sword: Node3D # the one that is ridden
+const Flyer = preload("res://scripts/body/flyer.gd")
+var mount: Array = [] # what one flies with while one flies
 var loud := 0.8
 var step_t := 0.0
 var trail_t := 0.0
@@ -75,17 +76,6 @@ func dress(h, q: Dictionary) -> void:
 		was.rig.queue_free()
 	if h != battle.me:
 		return
-	if sword:
-		sword.queue_free()
-	var t: String = q.arm if q.arm.length() == 1 else "n"
-	sword = MeshInstance3D.new()
-	sword.mesh = load("res://assets/arms/w_%s_%s.res" % ["great" if q.cls == "great" else "sword", t if t != "g" else "n"])
-	sword.set_surface_override_material(0, People._arm)
-	sword.layers = 3
-	var z := 1.95 if q.cls != "great" else 1.35
-	sword.transform = Transform3D(Basis(Vector3.RIGHT, -PI / 2) * Basis.from_scale(Vector3(z * 1.35, z, z)), Vector3(0.05, -0.04, 0.85))
-	sword.visible = false
-	main.me.lean.add_child(sword)
 	if main.me.riding:
 		_ride(true)
 
@@ -97,8 +87,14 @@ func forget(h) -> void: # somebody stays at home
 		_dressed.erase(h.id)
 
 func _ride(on: bool) -> void:
-	hero.ride(on)
-	sword.visible = on
+	for m in mount:
+		if is_instance_valid(m): m.queue_free()
+	mount = []
+	var f: Dictionary = main.prof.flyer()
+	if on and not f.is_empty():
+		mount = Flyer.put(f, hero.rig, main.me.lean)
+		main.me.fly = Flyer.KIND[f.kind]
+	hero.ride(on, Flyer.KIND[f.kind] if not f.is_empty() else {})
 	var o: Vector3 = main.me.global_position
 	if on:
 		fx.sigil(o, 1.8, Fx.BLUE, 0.9, 6.0)
@@ -117,6 +113,7 @@ func tick(dt: float) -> void:
 		hero.arm(armed)
 	var v: Vector3 = me.vel
 	var loc := v.rotated(Vector3.UP, -me.yaw)
+	if me.riding: hero.air = Vector3(Vector2(v.x, v.z).length() / me.fly.speed, me.curve, v.y / 9.0)
 	hero.tick(dt, Vector2(loc.x, -loc.z) if me.on_floor and not me.dashing() else Vector2.ZERO, me.yaw)
 	_mates(dt)
 	_bones(dt)
@@ -286,11 +283,12 @@ func _wake(dt: float) -> void:
 	if not main.me.riding:
 		return
 	trail_t += dt
+	for m in mount: Flyer.beat(m, Time.get_ticks_msec() * 0.001, 1.0 if main.me.climb > 0.0 else 0.55)
 	var v: Vector3 = main.me.vel
 	if trail_t > 0.06 and v.length() > 4.0:
 		trail_t = 0.0
 		var o: Vector3 = main.me.global_position
-		var side: Vector3 = v.normalized().cross(Vector3.UP).normalized() * 0.16
+		var side: Vector3 = v.normalized().cross(Vector3.UP).normalized() * (0.16 if mount.is_empty() or not mount[0].has_meta("bind") else 0.9)
 		for s in [-1.0, 1.0]:
 			fx.streak(o + side * s, o + side * s - v * 0.13, 0.20, Fx.BLUE if s < 0 else Fx.ICE, 0.55)
 
@@ -351,7 +349,7 @@ func _event(what: String, d: Dictionary, h, mine: bool, hero: Actor, r, me, yaw:
 				return
 			hero.cut(d.name, d.hit, 0.32 if not d.last else 0.5, 19.0)
 			var v: Vector2 = S.ATK[d.name].dir
-			fx.later(maxf(d.hit - 0.05, 0.0), func(): fx.cut(r, me.yaw, v, h.cls, d.last))
+			fx.later(maxf(d.hit - 0.05, 0.0), func(): if is_instance_valid(r): fx.cut(r, me.yaw, v, h.cls, d.last))
 			play("swing_big" if d.last or h.cls == "great" else ["swing1", "swing2"][d.i % 2], -3.0, 0.85 if h.cls == "great" else 1.0)
 		"air_cut":
 			hero.cast(0.34, 1.7)
@@ -573,11 +571,17 @@ func _event(what: String, d: Dictionary, h, mine: bool, hero: Actor, r, me, yaw:
 				fx.smoke(hero.rig.global_position + Vector3(0, 0.8, 0), "ball", 10, 1.2, 0.9, Color(0.9, 0.8, 0.5), 0.8)
 				play("light", -6.0, 0.8)
 		"thorn": fx.streak(r.global_position + Vector3(0, 1.1, 0), d.foe.pos + Vector3(0, 1.1, 0), 0.5, Fx.GOLD, 0.35)
+		"perk":
+			var word: Array = {"echo": ["เสียงสะท้อน", Color(0.6, 0.9, 1.0)], "ward": ["โล่ยามวิกฤต", Color(1.0, 0.82, 0.4)]}[d.id]
+			fx.shock(r.global_position, 2.2, Fx.ICE if d.id == "echo" else Fx.GOLD, 0.5)
+			fx.flash(r.global_position + Vector3(0, 1.2, 0), 1.8, Fx.ICE if d.id == "echo" else Fx.GOLD, 0.3)
+			play("light", -4.0, 1.3)
+			if mine: main.hud.pop(word[0], word[1])
 		"rose":
 			fx.beam(r.global_position, 1.0, 6.0, Fx.More.SAND, 1.0)
 			fx.sigil(r.global_position, 2.4, Fx.More.SAND, 1.6, 6.0)
 			play("heal", 2.0)
-			if mine: main.hud.pop("ด้วงคืนชีพ", Color(1.0, 0.75, 0.35))
+			if mine: main.hud.pop("คืนชีพ", Color(1.0, 0.75, 0.35))
 		"healed":
 			fx.sparks(r.global_position, "up", 20, 2.4, Fx.LIFE, 0.9, 0.4)
 		"crumble":
@@ -736,14 +740,20 @@ func _skill(id: String, d: Dictionary) -> void:
 		play(q[1], q[2], q[3])
 
 ## the newer skills: move, sound, how loud, pitch
-const NEW := {"judge": ["down", "charge", -4, 1.3], "rock": ["smash", "swing_big", -4, 0.7], "chain": ["rtl", "wave", -2, 1.2], "taunt": ["call", "roar", 0, 1.15], "thorn": ["call", "light", 0, 0.8], "banner": ["call", "win", -6, 1.3],
+const NEW := {"w_lion1": ["rtl", "roar", 0, 0.9], "w_lion2": ["call", "roar", 0, 1.1], "w_moth1": ["charge", "shadow", 0, 1.5], "w_moth2": ["cast", "poison", 0, 1.3], "w_lotus1": ["big", "ice", 0, 0.8], "w_lotus2": ["cast", "blades", -2, 1.5], "w_magma1": ["smash", "swing_big", 0, 0.55], "w_magma2": ["charge", "rage", 0, 0.8],
+	"w_tort1": ["shield", "light", 0, 0.7], "w_tort2": ["down", "poison", 0, 0.6], "w_bird1": ["rise", "fire", 0, 1.3], "w_bird2": ["cast", "fire", 0, 1.5], "w_drag1": ["big", "roar", 1, 0.6], "w_drag2": ["big", "storm", 0, 0.6], "w_tiger1": ["whirl", "roar", 0, 1.35, 1.0, 0.4], "w_tiger2": ["down", "roar", 0, 1.2],
+	"w_spear": ["call", "charge", 0, 0.7], "w_sea": ["rtl", "wave", 1, 0.5], "w_khop": ["charge", "shadow", 0, 0.8], "w_wand1": ["big", "charge", 0, 1.3], "w_hamm": ["ltr", "charge", 0, 0.9], "w_gung": ["call", "charge", 0, 0.55], "w_reap": ["whirl", "swing_big", 0, 0.6, 1.0, 0.45], "w_fang1": ["charge", "shadow", 0, 0.7],
+	"judge": ["down", "charge", -4, 1.3], "rock": ["smash", "swing_big", -4, 0.7], "chain": ["rtl", "wave", -2, 1.2], "taunt": ["call", "roar", 0, 1.15], "thorn": ["call", "light", 0, 0.8], "banner": ["call", "win", -6, 1.3],
 	"rain": ["rise", "blades", 0, 0.9], "disc": ["whirl", "storm", -3, 1.2, 1.0, 0.45], "step": ["charge", "shadow", 0, 1.35], "smoke": ["down", "burn", -4, 0.7], "drain": ["call", "poison", 0, 0.8], "mark": ["ltr", "blades", -2, 1.4],
 	"hole": ["big", "shadow", 0, 0.6], "tornado": ["cast", "storm", 0, 0.75], "ray": ["cast", "charge", -1, 1.6], "chainbolt": ["cast", "charge", -5, 2.0], "firewall": ["cast", "fire", 0, 0.7], "slow": ["big", "warp", 0, 0.6],
 	"erupt": ["down", "swing_big", 0, 0.7], "spin": ["whirl", "storm", 0, 0.8, 3.0, 1.25], "stab": ["charge", "swing_big", 0, 1.1], "blood": ["call", "rage", 0, 0.85], "execute": ["down", "swing_big", 0, 0.75], "pull": ["whirl", "storm", 0, 0.65, 1.0, 0.5],
 	"g_storm": ["call", "charge", 0, 0.8], "g_spear": ["ltr", "swing_big", 0, 1.0], "g_tide": ["rtl", "wave", 0, 0.6], "g_whirl": ["cast", "wave", 0, 0.5], "g_dash": ["call", "light", 0, 1.4], "g_sand": ["cast", "storm", 0, 0.6], "g_scale": ["down", "light", 0, 0.7], "g_sun": ["big", "meteor", 0, 0.8], "g_scarab": ["call", "heal", 0, 0.8],
 	"g_gung": ["call", "charge", 0, 0.6], "g_rune": ["smash", "charge", 0, 1.2], "g_smash": ["smash", "charge", 0, 0.7], "g_roar": ["call", "roar", 0, 0.7], "g_raven": ["cast", "shadow", 0, 1.6], "g_dead": ["big", "roar", 0, 0.55], "g_reap": ["whirl", "swing_big", 0, 0.7, 1.0, 0.45], "g_fear": ["call", "roar", 1, 1.6], "g_ghost": ["cast", "shadow", 0, 1.3]}
 ## and what is heard and felt when they land: sound, how loud, pitch, how much the picture shakes
-const LAND := {"judge": ["light", 0, 1.0, 0.8], "rock": ["slam", 0, 0.8, 0.6], "chain": ["clang2", 0, 0.7, 0.4], "rain": ["blades", -6, 1.1, 0.25], "disc": ["swing1", -7, 1.4, 0.15], "spin": ["swing_big", -5, 1.2, 0.3], "step": ["swing2", -1, 1.3, 0.4], "smoke": ["bash", -3, 0.6, 0.4], "mark": ["zap", -8, 0.7, 0.2],
+const LAND := {"w_lion1": ["slam", 0, 0.9, 0.9], "w_lion2": ["burn", 0, 0.8, 0.8], "w_moth1": ["swing2", -2, 1.6, 0.35], "w_moth2": ["zap", -14, 0.5, 0.1], "w_lotus1": ["ice", 0, 0.9, 0.6], "w_magma1": ["slam", 2, 0.6, 1.2], "w_magma2": ["slam", 0, 0.9, 1.0],
+	"w_tort1": ["thunder", 1, 0.6, 1.3], "w_tort2": ["bash", -6, 0.7, 0.35], "w_bird1": ["burn", 1, 0.7, 0.9], "w_bird2": ["burn", -7, 1.3, 0.25], "w_drag1": ["thunder", 1, 0.8, 1.1], "w_drag2": ["zap", -5, 0.8, 0.25], "w_tiger1": ["crit", 0, 0.9, 0.8], "w_tiger2": ["thunder", -2, 1.4, 0.8],
+	"w_spear": ["thunder", 1, 0.9, 1.1], "w_sea": ["slam", 0, 0.55, 0.9], "w_khop": ["crit", -1, 0.8, 0.6], "w_wand1": ["burn", 0, 0.9, 0.5], "w_hamm": ["thunder", 0, 0.7, 0.9], "w_gung": ["meteor", -8, 1.5, 0.35], "w_reap": ["slam", -2, 0.8, 0.8], "w_fang1": ["crit", -1, 0.65, 0.6],
+	"judge": ["light", 0, 1.0, 0.8], "rock": ["slam", 0, 0.8, 0.6], "chain": ["clang2", 0, 0.7, 0.4], "rain": ["blades", -6, 1.1, 0.25], "disc": ["swing1", -7, 1.4, 0.15], "spin": ["swing_big", -5, 1.2, 0.3], "step": ["swing2", -1, 1.3, 0.4], "smoke": ["bash", -3, 0.6, 0.4], "mark": ["zap", -8, 0.7, 0.2],
 	"hole": ["zap", -10, 0.5, 0.3], "tornado": ["storm", -9, 0.9, 0.2], "ray": ["thunder", -2, 1.5, 0.8], "chainbolt": ["zap", -2, 1.2, 0.35], "firewall": ["burn", -8, 0.9, 0.12], "slow": ["ice", -2, 0.6, 0.3], "erupt": ["slam", 1, 0.7, 1.0], "stab": ["crit", 0, 0.8, 0.6], "execute": ["slam", 0, 1.1, 0.9], "pull": ["bash", 0, 0.8, 0.7],
 	"g_storm": ["thunder", 2, 1.0, 1.2], "g_spear": ["thunder", 0, 1.3, 1.0], "g_tide": ["slam", 0, 0.55, 0.9], "g_whirl": ["wave", -9, 0.7, 0.2], "g_sand": ["storm", -9, 0.7, 0.2], "g_scale": ["slam", 0, 1.0, 0.9], "g_sun": ["burn", -2, 0.7, 0.5], "g_gung": ["meteor", 2, 1.0, 1.3], "g_rune": ["ice", 1, 0.8, 0.8], "g_smash": ["thunder", 2, 0.8, 1.3], "g_roar": ["zap", -3, 0.9, 0.4], "g_raven": ["hit1", -10, 1.5, 0.1], "g_dead": ["slam", -2, 0.6, 0.6], "g_reap": ["crit", 0, 0.7, 0.8], "g_fear": ["shadow", 0, 0.5, 0.9],
 	"strike": ["zap", -5, 1.3, 0.2], "star": ["ice", -7, 1.6, 0.2], "scales": ["ice", -8, 1.3, 0.1]}
