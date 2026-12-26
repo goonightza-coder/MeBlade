@@ -152,7 +152,7 @@ func _finds(w: World) -> void:
 ## Every shop of the city: one walks in from the square, reaches all it offers, and walks out again. No other map is loaded.
 func _shops(w: World) -> void:
 	w.drill = true
-	check("seven shops are open", w.map.rooms.size() == 7)
+	check("three shops are open", w.map.rooms.size() == 3)
 	for r in w.map.rooms:
 		var d: Vector3 = r.door_at()
 		var out: Vector3 = d + r.transform.basis.z * 2.6

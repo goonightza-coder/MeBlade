@@ -24,8 +24,7 @@ const Crowd = preload("res://scripts/world/crowd.gd")
 const Wreck = preload("res://scripts/world/wreck.gd")
 const Shop = preload("res://scripts/world/shops.gd")
 ## Houses one can walk into: [kind, foot of the door, which way it looks, width and height of the door]
-const OPEN := [["guild", Vector3(0, 1.42, -36.0), 0.0, Vector2(6.0, 6.4)], ["forge", Vector3(-32.0, 0.06, -8.0), PI / 2, Vector2(3.4, 4.3)], ["dojo", Vector3(-32.0, 0.06, 7.0), PI / 2, Vector2(3.4, 4.3)],
-	["cafe", Vector3(32.0, 0.06, -6.0), -PI / 2, Vector2(3.2, 4.0)], ["flowers", Vector3(32.0, 0.06, 8.0), -PI / 2, Vector2(3.2, 4.0)], ["noodles", Vector3(-46.0, 0.06, -32.0), 0.0, Vector2(3.6, 4.0)], ["books", Vector3(46.0, 0.06, -32.0), 0.0, Vector2(3.4, 4.0)]]
+const OPEN := [["guild", Vector3(0, 1.42, -36.0), 0.0, Vector2(6.0, 6.4)], ["forge", Vector3(-32.0, 0.06, -8.0), PI / 2, Vector2(3.4, 4.3)], ["dojo", Vector3(-32.0, 0.06, 7.0), PI / 2, Vector2(3.4, 4.3)]]
 var rooms: Array = []
 var here := Vector3.ZERO
 var crowd := Crowd.new()
@@ -464,6 +463,7 @@ func build() -> void:
 	fm.set_shader_parameter("noise", noise)
 	_materials()
 	for r in rooms: # they are done long before the rest of the city
+		r.skin = fm
 		add_child(r)
 		r.build()
 	var g := MeshInstance3D.new()
@@ -609,6 +609,7 @@ func tick(dt: float) -> void:
 	for r in rooms:
 		if r.door_at().distance_to(here) < 50.0:
 			r.tick(dt)
+			r.stand(here)
 	wreck.tick(dt)
 	for q in spin:
 		q[0].basis = q[1] * Basis(Vector3.UP, _t * q[2])
