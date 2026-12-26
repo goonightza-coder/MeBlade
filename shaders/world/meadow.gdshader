@@ -11,6 +11,7 @@ uniform vec3 sand = vec3(0.56, 0.47, 0.34);
 uniform vec3 bloom_a = vec3(0.95, 0.55, 0.66);
 uniform vec3 bloom_b = vec3(0.92, 0.80, 0.45);
 uniform float shore = 1.0;
+uniform float trail = 0.0; // 1 = the way is trodden snow, not cobbles
 uniform vec3 oasis = vec3(0.0); // x, z, radius: green in the middle of the sand
 uniform vec3 lush = vec3(0.21, 0.33, 0.07);
 uniform float caustic = 0.0; // light through water
@@ -44,6 +45,7 @@ void fragment() {
 	float gap = smoothstep(0.36, 0.48, length(max(g - 0.22, 0.0)) + 0.22);
 	float far = clamp(fwidth(u.y) * 1.8 - 0.2, 0.0, 1.0);
 	vec3 way = path * mix((0.82 + 0.34 * h1(floor(u))) * (1.0 - 0.42 * gap), 0.93, far) * (0.92 + 0.16 * n);
+	way = mix(way, path * (0.90 + 0.22 * f) * (0.86 + 0.20 * m), trail);
 	c = mix(c, way, smoothstep(0.40, 0.56, cc.r + (m - 0.5) * 0.25));
 	// rock
 	float steep = smoothstep(0.80, 0.66, up.y + (m - 0.5) * 0.16);

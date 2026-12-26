@@ -9,9 +9,11 @@ uniform float alarm = 0.0;
 uniform vec3 sky_low = vec3(0.70, 0.84, 0.96);
 uniform vec3 sky_high = vec3(0.12, 0.34, 0.74);
 uniform vec3 sky_cloud = vec3(1.0, 0.98, 0.96);
+uniform vec3 dust = vec3(0.58, 0.41, 0.24);
 uniform vec3 mossy = vec3(0.20, 0.34, 0.08);
 uniform vec3 lapis = vec3(0.05, 0.28, 0.50);
 uniform float caustic = 0.0; // light through water
+uniform float ruin = 0.0; // 1 = nobody lives here: dark windows, cracks, sand in the corners
 uniform float snow = 0.0; // lies on everything that looks up
 varying flat vec4 cc;
 varying vec3 wn;
@@ -58,11 +60,15 @@ void fragment() {
 			float slab = mix(1.0 - smoothstep(0.11, 0.11 + wy, f), 0.12, far);
 			float post = mix(bar(fract(m.x / 1.7), 0.0, 0.055, wx * 0.6), 0.05, clamp(wx * 1.6 - 0.2, 0.0, 1.0));
 			vec3 g = mix(cc.rgb * 0.55, mirror(v, h1(vec2(fl, floor(m.x / 1.7)))), 0.42 + 0.5 * fres);
-			float lit = step(1.0 - 0.36 * night, h1(vec2(floor(m.x / 3.4), fl) + cc.rg * 60.0)) * night;
+			// at night a few whole offices, and single rooms scattered between them, each half drawn its own blind
+			float room = floor(m.x / 1.7), own = h1(vec2(room, fl) + cc.rg * 60.0);
+			float busy = step(0.80, h1(vec2(floor(m.x / 11.9), fl) + cc.rg * 30.0));
+			float lit = step(mix(0.86, 0.35, busy), own) * night;
+			lit = mix(lit * smoothstep(0.90, 0.86, f + 0.45 * h1(vec2(room + 5.0, fl)) * step(0.5, h1(vec2(fl, room)))), 0.22 * night, far * 0.7);
 			g *= 0.88 + 0.12 * h1(vec2(floor(m.x / 1.7), fl));
 			float line = max(slab, post);
 			c = mix(cc.rgb * 0.20, vec3(0.74, 0.76, 0.79), line);
-			e = (g * day * 0.62 + mix(vec3(1.0, 0.62, 0.26), vec3(1.0, 0.86, 0.62), h1(vec2(fl, floor(m.x / 3.4)))) * lit * (0.55 + 0.35 * h1(vec2(floor(m.x / 3.4) + 9.0, fl)))) * (1.0 - line);
+			e = (g * day * 0.62 + mix(vec3(1.0, 0.62, 0.26), vec3(1.0, 0.86, 0.62), h1(vec2(fl, room))) * lit * (0.35 + 0.60 * h1(vec2(room + 9.0, fl)))) * (1.0 - line);
 			ROUGHNESS = 0.25;
 		} else if (k < 0.35) { // white ribbons, deep balconies and green that spills over them
 			float ribbon = mix(1.0 - smoothstep(0.30, 0.30 + wy, f), 0.30, far);
@@ -71,7 +77,7 @@ void fragment() {
 			vec3 inside = mix(mirror(v, 0.3) * 0.55, vec3(0.46, 0.31, 0.19) * 0.7, room * 0.6);
 			inside *= mix(1.0, 0.42, smoothstep(0.45, 1.0, f)); // shade under the next floor
 			inside *= 1.0 - 0.55 * bar(fract(m.x / 2.1), 0.0, 0.05, wx);
-			float lit = step(1.0 - 0.45 * night, h1(vec2(cell, fl) + cc.rg * 40.0)) * night;
+			float lit = step(0.70, h1(vec2(floor(m.x / 2.1), fl) + cc.rg * 40.0)) * night * (0.55 + 0.45 * h1(vec2(fl, floor(m.x / 2.1))));
 			float a = texture(noise, vec2(m.x * 0.055 + fl * 0.37, fl * 0.21)).r;
 			float b = texture(noise, vec2(m.x * 0.35, m.y * 0.35)).r;
 			float plant = smoothstep(0.50, 0.56, a) * bar(f, 0.30 - (a - 0.45) * 1.3 * (0.5 + b), 0.32 + (a - 0.42) * 1.9 * b, wy + 0.02);
@@ -144,9 +150,10 @@ void fragment() {
 		float a = texture(noise, wp.xy * 0.045 + wp.z * 0.03).r, b = texture(noise, wp.zy * 0.11 - wp.x * 0.05).r;
 		float crack = 1.0 - smoothstep(0.0, 0.03, abs(a - b));
 		vec3 r = mirror(v, a);
-		c = cc.rgb * 0.45;
-		e = (cc.rgb * (0.30 + 0.34 * smoothstep(0.35, 0.65, a)) + r * (0.10 + 0.55 * fres) + vec3(0.7, 0.9, 1.0) * crack * 0.16) * mix(1.0, 0.6, night);
-		e = mix(e, vec3(0.82, 0.88, 0.96), smoothstep(0.55, 0.85, n3.y) * snow);
+		c = cc.rgb * 0.55;
+		float core = smoothstep(0.35, 0.65, a);
+		e = (cc.rgb * (0.16 + 0.42 * core) + r * (0.04 + 0.50 * fres) + vec3(0.55, 0.85, 1.0) * crack * 0.22) * mix(1.0, 0.6, night);
+		e = mix(e, vec3(0.62, 0.72, 0.88), smoothstep(0.80, 0.97, n3.y) * snow);
 		ROUGHNESS = 0.15;
 		SPECULAR = 0.7;
 	} else if (k > 0.45 && k < 0.55) { // round tiles
@@ -160,7 +167,7 @@ void fragment() {
 		ROUGHNESS = 0.55;
 	} else if (k > 0.55 && k < 0.65) {
 		c = cc.rgb * (0.55 + 0.5 * n3.y * 0.5) ;
-		e = cc.rgb * mix(sky_low, vec3(1.0, 0.9, 0.7), 0.6) * (0.10 + 0.35 * fres) * (0.35 + 0.65 * day);
+		e = cc.rgb * mix(sky_low, vec3(1.0, 0.9, 0.7), 0.6) * (0.24 + 0.40 * fres) * (0.35 + 0.65 * day);
 		ROUGHNESS = 0.22;
 		SPECULAR = 0.8;
 	} else if (k > 0.65 && k < 0.75) {
@@ -185,11 +192,18 @@ void fragment() {
 		e = mix(cc.rgb, vec3(1.0, 0.86, 0.55), h1(floor(q + 0.5)) * 0.5) * (1.0 - 0.8 * lead * clamp(1.5 - w * 3.0, 0.0, 1.0)) * 0.95;
 		c = vec3(0.02);
 	}
-	if (snow > 0.0 && k < 0.95) {
+	if (snow > 0.0 && k < 0.95 && !(k > 0.15 && k < 0.18)) {
 		float s = smoothstep(0.42, 0.62, n3.y + (texture(noise, wp.xz * 0.09).r - 0.5) * 0.35) * snow;
 		c = mix(c, vec3(0.66, 0.72, 0.82), s);
 		e *= 1.0 - s;
 		ROUGHNESS = mix(ROUGHNESS, 0.9, s);
+	}
+	if (ruin > 0.0 && k < 0.95) {
+		float z = texture(noise, vec2(wp.x + wp.z, wp.y * 1.1) * 0.052).r, y = texture(noise, vec2(wp.x - wp.z, wp.y * 0.8) * 0.083 + 0.4).r;
+		float crack = (1.0 - smoothstep(0.0, 0.016, abs(z - y))) * smoothstep(0.46, 0.58, n) * clamp(1.4 - fwidth(m.y) * 6.0, 0.0, 1.0);
+		c *= mix(0.80, 1.06, smoothstep(0.30, 0.62, z)) * (1.0 - 0.6 * crack);
+		if (k > 0.75 && k < 0.95) { c = mix(c, vec3(0.055, 0.045, 0.060), step(0.05, dot(e, vec3(1.0)))); e = vec3(0.0); }
+		c = mix(c, dust, smoothstep(0.50, 0.85, n3.y + (z - 0.5) * 0.4) * 0.85 * step(k, 0.55));
 	}
 	if (caustic > 0.0) {
 		vec2 z = wp.xz + wp.y * 0.6;

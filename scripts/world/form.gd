@@ -89,6 +89,47 @@ static func disc(m: Array, xf: Transform3D, rim: PackedVector3Array, col: Color,
 	for i in rim.size() - 1:
 		m[5].append_array(PackedInt32Array([at, at + i + 2, at + i + 1]))
 
+## A shell of which only some parts still stand. rings as in loft; keep(i, j) tells whether the piece between ring i and i + 1 is left.
+static func broken(m: Array, xf: Transform3D, rings: Array, seg: int, col: Color, kind: float, thick: float, keep: Callable) -> void:
+	var pts := []
+	var run := [0.0]
+	for r in rings:
+		var n: float = r[3] if r.size() > 3 else 2.0
+		var l := []
+		for j in seg + 1:
+			var a := TAU * j / seg
+			if n > 3.0:
+				a -= 0.13 * sin(a * 4.0)
+			var e := _edge(a, r[1], r[2], n)
+			var i := _edge(a, maxf(0.01, r[1] - thick), maxf(0.01, r[2] - thick), n)
+			l.append([Vector3(e.x, r[0], e.y), Vector3(i.x, r[0] - (thick * 0.5 if r[1] < thick else 0.0), i.y)])
+		pts.append(l)
+	for j in seg:
+		run.append(run[j] + pts[0][j][0].distance_to(pts[0][j + 1][0]))
+	for i in rings.size() - 1:
+		for j in seg:
+			if not keep.call(i, j):
+				continue
+			var q := [pts[i][j], pts[i + 1][j], pts[i + 1][j + 1], pts[i][j + 1]]
+			if i > 0 and i < rings.size() - 1 and (i == rings.size() - 2 or not keep.call(i + 1, j)): # the break runs up and down
+				var g := []
+				for k in 2:
+					var f := 0.72 * fposmod(sin((j + k) % seg * 12.9 + pts[0][0][0].x * 7.0) * 43758.5, 1.0)
+					g.append([(q[1 + k][0] as Vector3).lerp(q[0 if k == 0 else 3][0], f), (q[1 + k][1] as Vector3).lerp(q[0 if k == 0 else 3][1], f)])
+				q[1] = g[0]
+				q[2] = g[1]
+			var at: int = m[0].size()
+			quad(m, xf * q[0][0], xf * q[1][0], xf * q[2][0], xf * q[3][0], col, kind)
+			for k in 4: # the pattern runs on from piece to piece
+				m[4][at + k] = Vector2(run[j if k < 2 else j + 1], rings[i if k == 0 or k == 3 else i + 1][0])
+			quad(m, xf * q[3][1], xf * q[2][1], xf * q[1][1], xf * q[0][1], col * 0.72, PLAIN if kind != TILE else MASON)
+			if i == rings.size() - 2 or not keep.call(i + 1, j):
+				quad(m, xf * q[1][0], xf * q[1][1], xf * q[2][1], xf * q[2][0], col * 1.12, PLAIN)
+			if not keep.call(i, (j + seg - 1) % seg):
+				quad(m, xf * q[0][1], xf * q[1][1], xf * q[1][0], xf * q[0][0], col * 0.95, PLAIN)
+			if not keep.call(i, (j + 1) % seg):
+				quad(m, xf * q[3][0], xf * q[2][0], xf * q[2][1], xf * q[3][1], col * 0.95, PLAIN)
+
 ## Corners as seen from outside: bottom left, top left, top right, bottom right.
 static func quad(m: Array, a: Vector3, b: Vector3, c: Vector3, d: Vector3, col: Color, kind := PLAIN) -> void:
 	var at: int = m[0].size()
@@ -138,7 +179,7 @@ static func sweep(m: Array, pts: Array, size: Array, face: Vector3, col: Color, 
 	for i in n - 1:
 		for j in seg:
 			var k := at + i * (seg + 1) + j
-			m[5].append_array(PackedInt32Array([k, k + 1, k + seg + 1, k + 1, k + seg + 2, k + seg + 1]))
+			m[5].append_array(PackedInt32Array([k, k + seg + 1, k + 1, k + 1, k + seg + 1, k + seg + 2]))
 
 static func mesh(m: Array, mat: Material = null) -> ArrayMesh:
 	var a := []
