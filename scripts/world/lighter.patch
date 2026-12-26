@@ -1,0 +1,81 @@
+diff --git a/scripts/main.gd b/scripts/main.gd
+index f00f28c..91475da 100644
+--- a/scripts/main.gd
++++ b/scripts/main.gd
+@@ -139,6 +139,7 @@ func settings() -> void:
+ 	show_.loud = q.sound
+ 	eye.feel = q.look
+ 	eye.tremble = q.shake
++	Engine.max_fps = int(q.fps)
+ 	touch.left = q.left
+ 
+ func _arrived(at: Transform3D) -> void:
+@@ -176,6 +177,8 @@ func back_on_feet() -> void:
+ 	eye.behind(me)
+ 
+ func _process(real: float) -> void:
++	var shut: bool = hud.page in Hud.SHUT # nobody sees the land behind these pages
++	if get_viewport().disable_3d != shut: get_viewport().disable_3d = shut
+ 	real = minf(real, 0.05)
+ 	var dt := real
+ 	if battle.stop > 0.0: # the weight of a blow
+diff --git a/scripts/play/profile.gd b/scripts/play/profile.gd
+index 8113df8..fc49209 100644
+--- a/scripts/play/profile.gd
++++ b/scripts/play/profile.gd
+@@ -57,7 +57,7 @@ var kills := 0
+ var best_combo := 0
+ var quests: Array = [] # {kind, what, need, have, done}
+ var found := {}
+-var set_ := {"quality": 1, "music": 0.7, "sound": 0.8, "look": 1.0, "shake": 1.0, "left": false, "swipe": true, "mates": 3}
++var set_ := {"quality": 1, "fps": 60, "music": 0.7, "sound": 0.8, "look": 1.0, "shake": 1.0, "left": false, "swipe": true, "mates": 3}
+ var taught := {} # lessons that are over
+ var cheat := {} # what the master has switched on
+ var pets := {"wolf": {"lv": 1, "exp": 0}} # the servants one has a contract with
+diff --git a/scripts/ui/folk.gd b/scripts/ui/folk.gd
+index fe441c9..b8c4e05 100644
+--- a/scripts/ui/folk.gd
++++ b/scripts/ui/folk.gd
+@@ -593,16 +593,18 @@ func _clip(id: String, r: Rect2, col: Color) -> void:
+ func _options() -> void:
+ 	var q: Dictionary = main.prof.set_
+ 	var a := head("")
+-	var L := [["quality", "ความสวยของภาพ"], ["music", "เสียงเพลง"], ["sound", "เสียงเอฟเฟกต์"], ["look", "ความไวกล้อง"], ["shake", "กล้องสั่น"], ["left", "ถนัดซ้าย (สลับข้างปุ่ม)"], ["swipe", "ตวัดนิ้วกลางจอเพื่อฟัน"], ["mates", "เพื่อนช่วยสู้"]]
++	var L := [["quality", "ความสวยของภาพ"], ["fps", "ความลื่น (30 ประหยัดแบต)"], ["music", "เสียงเพลง"], ["sound", "เสียงเอฟเฟกต์"], ["look", "ความไวกล้อง"], ["shake", "กล้องสั่น"], ["left", "ถนัดซ้าย (สลับข้างปุ่ม)"], ["swipe", "ตวัดนิ้วกลางจอเพื่อฟัน"], ["mates", "เพื่อนช่วยสู้"]]
+ 	for i in L.size():
+-		var y := a.position.y + i * 66
++		var y := a.position.y + i * 59 - 3
+ 		var k: String = L[i][0]
+-		pane(Rect2(a.position.x, y, 640, 60))
++		pane(Rect2(a.position.x, y + 2, 640, 56))
+ 		txt(Vector2(a.position.x + 18, y + 38), L[i][1], 22)
+ 		var x := a.position.x + 300
+ 		match k:
+ 			"quality":
+ 				for j in 3: box("set_quality_%d" % j, Rect2(x + j * 112, y + 7, 106, 46), ["เบา", "กลาง", "สวย"][j], int(q.quality) == j, 21)
++			"fps":
++				for j in 2: box("set_fps_%d" % [30, 60][j], Rect2(x + j * 168, y + 7, 162, 46), ["30 เฟรม", "60 เฟรม"][j], int(q.fps) == [30, 60][j], 21)
+ 			"left", "swipe":
+ 				box(k, Rect2(x, y + 7, 330, 46), "เปิดอยู่" if q[k] else "ปิดอยู่", q[k], 21)
+ 			"mates":
+diff --git a/scripts/ui/pages.gd b/scripts/ui/pages.gd
+index 7f814f2..48ddd66 100644
+--- a/scripts/ui/pages.gd
++++ b/scripts/ui/pages.gd
+@@ -34,6 +34,7 @@ var _grab := "" # a slider under the finger
+ var _down := false # a finger that came down on the page
+ var one := false # the team page shows one person closely
+ 
++const SHUT := ["gear", "shop", "skill", "pet", "quest", "map", "warp", "set", "master", "who", "make"] # pages that cover the whole screen
+ func open(p: String, why := "") -> void:
+ 	if page == "":
+ 		sel = main.prof.cur
+@@ -263,6 +264,8 @@ func press(k: String) -> void:
+ 		var q: Dictionary = pf.set_
+ 		if a[1] == "quality":
+ 			q.quality = int(a[2])
++		elif a[1] == "fps":
++			q.fps = int(a[2])
+ 		else:
+ 			q[a[1]] = clampf(snappedf(q[a[1]] + (0.1 if a[2] == "+" else -0.1), 0.1), 0.0 if a[1] != "look" else 0.3, 1.0 if a[1] != "look" else 2.0)
+ 		main.settings()

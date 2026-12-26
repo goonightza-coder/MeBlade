@@ -12,12 +12,28 @@ vec3 ink(vec3 c, float d, float n) {
 	return c * mix(1.0, 0.72 + 0.28 * smoothstep(0.0, 0.02 + w, d), near);
 }
 
+// Shadows of clouds that wander over the whole land, 0.5 .. 1. Three waves, no picture is read.
+float clouds(vec3 w) {
+	vec2 q = w.xz * 0.043 + vec2(TIME, TIME * 0.6) * 0.022;
+	float s = sin(q.x + 1.7 * sin(q.y * 0.8 + 1.0)) + sin(q.y * 1.3 - 1.2 * sin(q.x * 0.9)) + 0.45 * sin(q.x * 2.9 + q.y * 2.3);
+	return mix(0.55, 1.0, smoothstep(-0.95, 0.05, s));
+}
+
 uniform vec3 dusk = vec3(1.0, 0.76, 0.70); // the colour where light turns into shade
 
 void light() {
 	float nl = dot(NORMAL, LIGHT);
 	float a = LIGHT_IS_DIRECTIONAL ? smoothstep(0.08, 0.85, ATTENUATION) : ATTENUATION;
+	float back = 0.0;
+	if (LIGHT_IS_DIRECTIONAL) {
+		// where this dot lies in the world, from its depth: no varying is needed, so every shader has it for free
+		float z = PROJECTION_MATRIX[3][2] / (FRAGCOORD.z + PROJECTION_MATRIX[2][2]);
+		a *= clouds((INV_VIEW_MATRIX * vec4(VIEW * (-z / VIEW.z), 1.0)).xyz);
+		float edge = 1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0);
+		back = edge * edge * edge * smoothstep(-0.1, 0.9, dot(-VIEW, LIGHT)); // looking towards the sun, every rim burns
+	}
 	float k = smoothstep(-0.12, 0.62, nl) * a;
+	DIFFUSE_LIGHT += LIGHT_COLOR / PI * back * a * 0.75;
 	DIFFUSE_LIGHT += LIGHT_COLOR / PI * k * mix(dusk, vec3(1.0), smoothstep(0.0, 0.65, k));
 	vec3 h = normalize(LIGHT + VIEW);
 	float g = 1.0 - ROUGHNESS;
