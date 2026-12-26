@@ -16,8 +16,7 @@ const SAND := Color(0.66, 0.58, 0.48)
 const NAVY := Color(0.075, 0.12, 0.20)
 const GOLDEN := Color(0.86, 0.62, 0.26)
 const AQUA := Color(0.30, 0.78, 1.0)
-const SHOPS := [["ตีบวก 24 ชม.", Color(1.0, 0.62, 0.25)], ["ร้านยา", Color(0.35, 1.0, 0.65)], ["โรงฝึกดาบ", Color(1.0, 0.42, 0.52)], ["คาเฟ่เหนือเมฆ", Color(1.0, 0.80, 0.45)], ["ตลาดเวท", Color(0.80, 0.55, 1.0)], ["เกราะมือสอง", Color(0.45, 0.82, 1.0)]]
-const SHOP_AT := [[Vector3(-31.4, 9.5, -8), PI / 2], [Vector3(31.4, 10.5, -6), -PI / 2], [Vector3(-31.4, 15.5, 7), PI / 2], [Vector3(31.4, 16.5, 8), -PI / 2], [Vector3(-46, 12, -31.4), 0.0], [Vector3(46, 13, -31.4), 0.0]]
+const SHOP_AT := [[Vector3(-31.4, 9.5, -8), PI / 2], [Vector3(31.4, 10.5, -6), -PI / 2], [Vector3(-31.4, 9.5, 7), PI / 2], [Vector3(31.4, 10.5, 8), -PI / 2], [Vector3(-46, 12, -31.4), 0.0], [Vector3(46, 13, -31.4), 0.0]]
 const PAINT := [Color(0.58, 0.49, 0.38), Color(0.58, 0.34, 0.25), Color(0.60, 0.56, 0.50), Color(0.32, 0.43, 0.48), Color(0.60, 0.44, 0.26), Color(0.45, 0.50, 0.40), Color(0.57, 0.38, 0.36)]
 const TINT := [Color(0.16, 0.42, 0.58), Color(0.14, 0.46, 0.50), Color(0.22, 0.36, 0.60), Color(0.30, 0.44, 0.56)]
 
@@ -42,7 +41,7 @@ var night := 0.85
 var hard := {} # part of the city -> lists
 var green := {} # part of the city -> lists of leaf cards
 var cars := {} # cell -> [transform, paint]
-var signs: Array = [] # [Label3D, words, colour, words in danger]
+var signs: Array = [] # [Sprite3D, symbol, colour, symbol in danger]
 var train: Node3D
 
 func plan(s: Solids) -> void:
@@ -348,7 +347,7 @@ func _tower() -> void:
 		_leaf(o + Vector3(12.0 * q, 125.0, 8.0), Vector3(2.2, 1.4, 2.0), 10, 2.6, 2)
 		_leaf(o + Vector3(12.6 * q, 126.5, -7.0), Vector3(2.6, 2.2, 2.6), 16, 3.0, 1, true)
 		_leaf(c + Vector3(16.0 * q, 19.2, 11.0), Vector3(3.4, 1.4, 2.4), 12, 2.8, 2)
-	_sign(c + Vector3(0, 13.0, 14.35), 0.0, "ศูนย์ฮันเตอร์", 4.2, AQUA, "ศูนย์ฮันเตอร์")
+	_sign(c + Vector3(0, 14.6, 14.35), 0.0, Sym.HUNTERS, 5.2, AQUA, Sym.HUNTERS)
 	for i in 4:
 		Form.block(m, _at(c + Vector3(0, i * 0.32, 18.2 - i * 0.9)), Vector3(24, 0.4, 6 - i * 0.6), WHITE)
 		solids.add(c + Vector3(0, 0.2 + i * 0.32, 18.2 - i * 0.9), Vector3(24, 0.4, 6 - i * 0.6))
@@ -358,14 +357,22 @@ func _tower() -> void:
 			solids.post(c + Vector3(x * q, 1.2, 15.6), 0.6, 9.8)
 
 func _square() -> void:
-	for i in SHOPS.size():
-		var at: Array = SHOP_AT[i]
-		_sign(at[0], at[1], SHOPS[i][0], 2.5, SHOPS[i][1], "เตือนภัย" if i % 2 == 0 else "ประตูเปิด")
+	# doors that open keep their sign in danger as well: the forge with the shop beside it, and the sword school
+	_sign(SHOP_AT[0][0] + Vector3(0, 0, 3.3), PI / 2, Sym.ANVIL, 2.8, Color(1.0, 0.62, 0.25), Sym.ANVIL)
+	_sign(SHOP_AT[0][0] + Vector3(0, 0, -3.3), PI / 2, Sym.PURSE, 2.8, Color(1.0, 0.84, 0.30), Sym.PURSE)
+	_sign(SHOP_AT[2][0], PI / 2, Sym.SWORDS, 2.8, Color(1.0, 0.42, 0.52), Sym.SWORDS)
+	# fronts for the look of the street promise nothing that one could buy
+	for q in [[1, Sym.CUP, Color(1.0, 0.80, 0.45), Sym.DANGER], [3, Sym.FLOWER, Color(1.0, 0.60, 0.78), Sym.GATE_OPEN], [4, Sym.BOWL, Color(0.45, 1.0, 0.72), Sym.DANGER], [5, Sym.BOOK, Color(0.45, 0.82, 1.0), Sym.GATE_OPEN]]:
+		_sign(SHOP_AT[q[0]][0], SHOP_AT[q[0]][1], q[1], 2.8, q[2], q[3])
 	for i in 12:
 		var a := TAU * (i + 0.5) / 12
 		var p := Vector3(sin(a) * 27.6, 0, cos(a) * 27.6)
 		if absf(p.x) < 9.0:
 			continue
+		if p.x < 0.0 and absf(p.z) < 9.0: # one tree between the doors, none before them
+			if p.z > 0.0:
+				continue
+			p.z = -0.4
 		var m := _part(hard, p)
 		Form.loft(m, _at(p), [[0.0, 1.5, 1.5], [0.25, 1.9, 1.9], [0.75, 2.0, 2.0], [0.85, 1.8, 1.8]], 18, WHITE, Form.PLAIN)
 		solids.post(p, 1.85, 0.85)
@@ -418,24 +425,13 @@ func _cars() -> void:
 		_put(cars, p, [Transform3D(Basis(Vector3.UP, yaw), p), paint[rng.randi() % paint.size()]])
 		solids.add(p + Vector3(0, 0.8, 0), Vector3(4.4, 1.6, 1.9) if along else Vector3(1.9, 1.6, 4.4))
 
-func _sign(p: Vector3, yaw: float, t: String, size: float, c: Color, danger: String) -> void:
-	var w := t.length() * size * 0.60 + size * 1.0
+## A round shield of night blue with a golden rim and a symbol that glows on it. r = its radius.
+func _sign(p: Vector3, yaw: float, sym: int, r: float, c: Color, danger: int) -> void:
 	var xf := Transform3D(Basis(Vector3.UP, yaw) * Basis(Vector3.RIGHT, PI / 2), p + Basis(Vector3.UP, yaw) * Vector3(0, 0, -0.16))
 	var m := _part(hard, p)
-	Form.loft(m, xf, [[0.0, w * 0.5, size * 0.78, 5.0], [0.34, w * 0.5, size * 0.78, 5.0]], 28, NAVY, Form.PLAIN)
-	Form.loft(m, xf, [[-0.1, w * 0.5 + 0.16, size * 0.78 + 0.16, 5.0], [0.20, w * 0.5 + 0.16, size * 0.78 + 0.16, 5.0]], 28, GOLDEN, Form.GOLD)
-	var l := Label3D.new()
-	l.text = t
-	l.font = load("res://assets/world/chonburi.ttf")
-	l.font_size = 80
-	l.pixel_size = size / 80.0
-	l.outline_size = 0
-	l.double_sided = false
-	l.shaded = false
-	l.transform = Transform3D(Basis(Vector3.UP, yaw), p + Basis(Vector3.UP, yaw) * Vector3(0, 0, 0.24))
-	l.visibility_range_end = 190.0
-	add_child(l)
-	signs.append([l, t, c, danger])
+	Form.loft(m, xf, [[-0.3, r, r], [0.30, r, r], [0.34, r * 0.98, r * 0.98]], 32, NAVY, Form.PLAIN)
+	Form.loft(m, xf, [[-0.3, r * 1.12, r * 1.12], [0.12, r * 1.12, r * 1.12], [0.26, r * 1.05, r * 1.05]], 32, GOLDEN, Form.GOLD)
+	signs.append([_symbol(p + Basis(Vector3.UP, yaw) * Vector3(0, 0, 0.24), yaw, sym, r * 1.55, c), sym, c, danger])
 
 # ---------------------------------------------------------------- building it
 ## Yields between pieces so that the loading screen keeps moving.
@@ -600,9 +596,9 @@ func danger(on: bool, k: float) -> void:
 	daylight(night)
 	crowd.set_alarm(on)
 	for s in signs:
-		var l: Label3D = s[0]
+		var l: Sprite3D = s[0]
 		var c: Color = Color(1.0, 0.20, 0.14) if on and s[3] != s[1] else s[2]
-		l.text = s[3] if on else s[1]
+		l.frame = s[3] if on else s[1]
 		l.modulate = Color(c.r * 1.5 + 0.12, c.g * 1.5 + 0.12, c.b * 1.5 + 0.12)
 
 ## Lamps and windows follow the hour, and the gate darkens every day.

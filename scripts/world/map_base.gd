@@ -226,6 +226,25 @@ func push(p: Vector3, _r: float) -> Vector3:
 func daylight(_night: float) -> void:
 	pass
 
+## The city speaks in pictures, not in words: cells of signs.png.
+enum Sym { HUNTERS, ANVIL, PURSE, SWORDS, CUP, FLOWER, BOWL, BOOK, DANGER, GATE_OPEN, SCROLL, PARTY, PRESENT, CITY, WANTED, BLADE }
+
+func _symbol(p: Vector3, yaw: float, sym: int, size: float, c: Color, far := 190.0) -> Sprite3D:
+	var o := Sprite3D.new()
+	o.texture = load("res://assets/world/signs.png")
+	o.hframes = 4
+	o.vframes = 4
+	o.frame = sym
+	o.pixel_size = size / 256.0
+	o.shaded = false
+	o.double_sided = false
+	o.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	o.modulate = c
+	o.transform = Transform3D(Basis(Vector3.UP, yaw), p)
+	o.visibility_range_end = far
+	add_child(o)
+	return o
+
 ## A shining doorway that stands before a wall. Its front looks along +Z when yaw is 0.
 func _door(p: Vector3, yaw: float, to: String, hue: Color, w := 3.0, h := 4.2) -> void:
 	var b := Basis(Vector3.UP, yaw)
