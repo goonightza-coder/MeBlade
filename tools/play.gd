@@ -289,7 +289,7 @@ func fight() -> void:
 	await frames(2)
 	await tap("drink")
 	check("a drink helps", g.battle.me.hp > g.battle.me.hp_max * 0.7)
-	g.battle.me.hp = 1.0; g.battle.me.safe = 0.0
+	g.battle.me.hp = 1.0; g.battle.me.safe = 0.0; g.battle.me.perk = {}; g.battle.me.buff.clear() # nothing he wears may save him
 	for i in 400:
 		await frames(1)
 		var q = g.battle.target(30.0)
@@ -819,7 +819,7 @@ func tomes() -> void:
 	pf.lv = 30; pf.arm_best(); g.changed()
 	await go("station")
 	g.story._unlocked()
-	g.hud.unread.clear(); pf.books = {}
+	g.hud.unread.clear(); pf.books = {}; pf.known = []
 	g.story._fallen(g.story.boss)
 	check("a lord leaves a book", pf.books.size() + 0 >= 1 and pf.books.keys().all(func(id): return id in B.HOME.station) and g.hud.shown.read.size() >= 1)
 	g.battle.clear(); g.battle.me.calm = 9.0
