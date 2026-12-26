@@ -333,7 +333,7 @@ func _one() -> void:
 		keys["c_" + c] = r
 		draw_rect(r, PAPER.lerp(CARD[i], 0.26) if on else Color(1, 1, 1, 0.80))
 		draw_rect(r, Color(CARD[i], 1.0 if on else 0.45), false, 3.5 if c == p.cls else 1.5)
-		sign_({"tank": "aegis", "swift": "riposte", "mage": "nova", "great": "cleave"}[c], r.position + Vector2(19, 21), 13, CARD[i].darkened(0.12))
+		sign_({"tank": "sword", "swift": "riposte", "mage": "nova", "great": "cleave"}[c], r.position + Vector2(19, 21), 13, CARD[i].darkened(0.12))
 		ink(r.position + Vector2(37, 27), Sk.CLASS[c].name, 17, NAVY, 0, on, w - 42)
 		ink(r.position + Vector2(8, 49), "ชำนาญ %d" % pf.mast_lv(c, sel), 15, Color(NAVY, 0.85))
 		if c == p.fav: ink(Vector2(r.end.x - 7, r.position.y + 49), "ถนัด", 15, STAMP, 2, true)
@@ -413,7 +413,7 @@ func _make() -> void:
 		draw_circle(Vector2(x, r.get_center().y), 13, accent, true, -1, true)
 		draw_circle(Vector2(x, r.get_center().y), 7, PAPER, true, -1, true)
 		y += 36
-	var q := {"who": mk.who, "cls": mk.cls, "cut": mk.cut, "arm": "r", "coat": "r", "shield": "r" if mk.cls == "tank" else "", "me": {"hc": mk.hc, "iris": mk.iris, "skin": mk.skin, "tall": mk.tall, "wide": mk.wide, "m": mk.m}}
+	var q := {"who": mk.who, "cls": mk.cls, "cut": mk.cut, "arm": "r", "coat": "r", "shield": "", "me": {"hc": mk.hc, "iris": mk.iris, "skin": mk.skin, "tall": mk.tall, "wide": mk.wide, "m": mk.m}}
 	var w := (a.end.x - L.end.x - 24 - 270) / 2.0
 	var B := Rect2(L.end.x + 12, a.position.y, w * 2.0, a.size.y - 4)
 	var bc: Color = CARD[Sk.ORDER.find(mk.cls)]
@@ -443,9 +443,9 @@ func _make() -> void:
 		keys["c_" + c] = r
 		fill(r, cc, 0.50 if c == mk.fav else 0.12)
 		edge(r, Color(cc, 1.0 if c == mk.fav else 0.4), 4.0 if c == mk.fav else 1.5)
-		ic({"tank": "aegis", "swift": "riposte", "mage": "nova", "great": "cleave"}[c], r.position + Vector2(28, 26), 16, cc.lerp(PALE, 0.5))
+		ic({"tank": "sword", "swift": "riposte", "mage": "nova", "great": "cleave"}[c], r.position + Vector2(28, 26), 16, cc.lerp(PALE, 0.5))
 		txt(r.position + Vector2(54, 24), Sk.CLASS[c].name, 19)
-		txt(r.position + Vector2(54, 43), {"tank": "ยกโล่กันแล้วสวน", "swift": "ฟันไว หลบได้ 2 ครั้ง", "mage": "ยิงไกล สกิลวงกว้าง", "great": "ช้าแต่หนัก ฟันกว้าง"}[c], 14, Color(PALE, 0.65))
+		txt(r.position + Vector2(54, 43), {"tank": "ปัดแล้วสวน ใส่โล่ได้", "swift": "ฟันไว หลบได้ 2 ครั้ง", "mage": "ยิงไกล สกิลวงกว้าง", "great": "ช้าแต่หนัก ฟันกว้าง"}[c], 14, Color(PALE, 0.65))
 		i += 1
 	ink(R.position + Vector2(14, 424), "ทรงชุด", 18, NAVY, 0, true)
 	ink(Vector2(R.end.x - 14, R.position.y + 424), "ใช้กับอาวุธไหนก็ได้", 14, Color(NAVY, 0.65), 2)
@@ -516,7 +516,7 @@ func _skill() -> void:
 	var R := Rect2(a.end.x - (330 if tight else 372), a.position.y, 330 if tight else 372, a.size.y)
 	var M := Rect2(L.end.x + 18, a.position.y, R.position.x - L.end.x - 36, a.size.y)
 	for x in [L.end.x + 9, R.position.x - 9]: rule(Vector2(x, a.position.y), Vector2(x, a.end.y))
-	var groups := {"tank": "ดาบและโล่", "swift": "มีดคู่", "mage": "ไม้เท้า", "great": "ดาบใหญ่", "all": "ติดตัว"}
+	var groups := {"tank": "ดาบเดี่ยว", "swift": "มีดคู่", "mage": "ไม้เท้า", "great": "ดาบใหญ่", "all": "ติดตัว"}
 	var gw := (M.size.x - 4 * 6) / 5.0
 	var x := M.position.x
 	for g in groups:

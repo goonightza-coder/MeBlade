@@ -68,8 +68,9 @@ func look_of(i: int) -> Dictionary:
 	var o: String = prof.other(i)
 	var s: Dictionary = prof.worn_in("shield", "", i)
 	var c: Dictionary = prof.worn_in("armor", "", i)
-	var board: String = s.pic.substr(2) if s.get("pic", "").begins_with("w_") else Profile.GRADE[s.get("g", 0)]
-	return {"who": p.who, "cls": p.cls, "arm": _arm_look(p.cls, i), "other": [o, _arm_look(o, i)], "cut": p.cut, "coat": Profile.GRADE[c.get("g", 0)] if Profile.Sets.of(c) == "" else Profile.Sets.of(c), "shield": board if "tank" in p.arms else "",
+	if prof.may_shield(i) and s.is_empty(): s = {"none": true}
+	var board: String = "" if s.has("none") else s.pic.substr(2) if s.get("pic", "").begins_with("w_") else Profile.GRADE[s.get("g", 0)]
+	return {"who": p.who, "cls": p.cls, "arm": _arm_look(p.cls, i), "other": [o, _arm_look(o, i)], "cut": p.cut, "coat": Profile.GRADE[c.get("g", 0)] if Profile.Sets.of(c) == "" else Profile.Sets.of(c), "shield": board if prof.may_shield(i) else "",
 		"me": {"whole": prof.whole(i), "hc": p.hc, "iris": p.iris, "skin": p.skin, "tall": p.tall, "wide": p.wide, "m": p.m}}
 
 ## The other weapon into the hand, in the middle of the fight.
@@ -127,7 +128,7 @@ func dress() -> void:
 func news() -> void:
 	if not ready_to_walk or lesson.on(): return
 	var st: Dictionary = prof.stats()
-	for q in [["skill", st.kit.any(func(id): return id != ""), "ได้สกิลแล้ว กดปุ่มโค้งรอบปุ่มโจมตีเพื่อใช้"], ["hold", st.big, "อาวุธนี้มีปุ่มใหญ่ \"%s\"  %s" % S.HOLD[prof.cls]],
+	for q in [["skill", st.kit.any(func(id): return id != ""), "ได้สกิลแล้ว กดปุ่มโค้งรอบปุ่มโจมตีเพื่อใช้"], ["hold", st.big, "อาวุธนี้มีปุ่มใหญ่ \"%s\"  %s" % S.hold_of(prof.cls, st.shield)],
 			["super", st.last, "อาวุธนี้มีไม้ตาย ตีจนเกจเต็มแล้วกด"], ["fly", not prof.flyer().is_empty(), "ของที่ใส่พาบินได้แล้ว กดปุ่มบิน"]]:
 		if q[1] and not prof.taught.has(q[0]):
 			prof.taught[q[0]] = true
@@ -165,6 +166,9 @@ func _arrived(at: Transform3D) -> void:
 		if not prof.taught.has("books"): hud.feed_.append({"s": "ใหม่! สกิลได้จากหนังสือสกิลหรืออาวุธเท่านั้น ดูที่เก็บหนังสือได้ในหน้าสกิล", "c": Color(0.80, 0.70, 1.0), "t": -6.0})
 		prof.taught.books = true
 		hud.feed_.append({"s": "ใหม่! ไม่มีคลาสแล้ว พกอาวุธได้ 2 ชิ้น กดปุ่มสลับกลางคอมโบได้เลย", "c": Color(1.0, 0.86, 0.5), "t": -5.0})
+	if prof.taught.has("start") and not prof.taught.has("shield"):
+		prof.taught.shield = true
+		hud.feed_.append({"s": "ใหม่! โล่ใส่หรือถอดก็ได้ ไม้เท้าก็ถือโล่ได้ มือว่างตีแรงขึ้นแทน", "c": Color(1.0, 0.86, 0.5), "t": -6.0})
 	hud.arrived(place.world.map_name)
 	keep()
 

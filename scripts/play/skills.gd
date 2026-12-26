@@ -5,7 +5,7 @@ const ORDER := ["tank", "swift", "mage", "great"]
 const LIFE := 125.0 # of everybody at the first level; what one holds does not change it
 ## The kinds of weapons. One carries two of them, and whichever is in the hand decides how one fights.
 const CLASS := {
-	"tank": {"name": "ดาบและโล่", "col": Color(0.45, 0.66, 1.0), "hp": 150.0, "atk": 9.2, "cut": 0.36, "hit": 0.13, "reach": 2.7, "dashes": 1, "dash_cd": 1.1, "chain": ["rtl", "ltr", "rise", "down"], "mult": [1.0, 1.0, 1.1, 1.7], "pick": ["bash", "charge", "quake", "heal"]},
+	"tank": {"name": "ดาบเดี่ยว", "col": Color(0.45, 0.66, 1.0), "hp": 150.0, "atk": 9.2, "cut": 0.36, "hit": 0.13, "reach": 2.7, "dashes": 1, "dash_cd": 1.1, "chain": ["rtl", "ltr", "rise", "down"], "mult": [1.0, 1.0, 1.1, 1.7], "pick": ["bash", "charge", "quake", "heal"]},
 	"swift": {"name": "มีดคู่", "col": Color(0.86, 0.45, 1.0), "hp": 115.0, "atk": 7.4, "cut": 0.25, "hit": 0.09, "reach": 2.5, "dashes": 2, "dash_cd": 1.3, "chain": ["rise", "rtl", "ltr", "rtl", "cross"], "mult": [0.9, 0.9, 1.0, 1.0, 1.7], "pick": ["pierce", "storm", "knives", "vanish"]},
 	"mage": {"name": "ไม้เท้า", "col": Color(0.38, 0.85, 1.0), "hp": 100.0, "atk": 7.6, "cut": 0.40, "hit": 0.13, "reach": 14.0, "dashes": 1, "dash_cd": 1.3, "chain": ["cast", "cast", "cast"], "mult": [1.0, 1.0, 1.6], "pick": ["fire", "bolt", "ice", "meteor"]},
 	"great": {"name": "ดาบใหญ่", "col": Color(1.0, 0.42, 0.30), "hp": 135.0, "atk": 12.2, "cut": 0.52, "hit": 0.20, "reach": 3.2, "dashes": 1, "dash_cd": 1.1, "chain": ["rtl", "ltr", "down"], "mult": [1.0, 1.15, 2.0], "pick": ["sweep", "split", "leap", "rage"]}}
@@ -136,7 +136,13 @@ const BOOK := {
 	"great": ["sweep", "split", "leap", "wave", "rage", "shout", "erupt", "spin", "stab", "blood", "execute", "pull"],
 	"all": ["p_hp", "p_crit", "p_regen", "p_walk", "p_gold", "p_cd", "p_res", "p_dash"]}
 ## what gathers the big keys, and what they do
-const HOLD := {"tank": ["ยกโล่", "กดค้างกันดาเมจ กันพอดีจังหวะ ศัตรูเสียหลัก"], "swift": ["ท่าสวน", "กดค้าง โดนฟันแล้วหลบไปแทงสวนด้านหลัง"], "mage": ["ชาร์จเวท", "กดค้างแล้วปล่อย ยิ่งนานยิ่งแรง"], "great": ["ง้างดาบ", "กดค้างแล้วปล่อย ฟันหนักวงกว้าง"]}
+const HOLD := {"tank": ["ปัดดาบ", "กดพอดีจังหวะที่โดนฟัน ปัดแล้วสวนกลับ"], "swift": ["ท่าสวน", "กดค้าง โดนฟันแล้วหลบไปแทงสวนด้านหลัง"], "mage": ["ชาร์จเวท", "กดค้างแล้วปล่อย ยิ่งนานยิ่งแรง"], "great": ["ง้างดาบ", "กดค้างแล้วปล่อย ฟันหนักวงกว้าง"]}
+const BLOCK := ["ยกโล่", "กดค้างกันดาเมจ กันพอดีจังหวะ ศัตรูเสียหลัก"] # the same key of a sword when a shield is on the other arm
+static func hold_of(c: String, shield: bool) -> Array: return BLOCK if c == "tank" and shield else HOLD[c]
+## Weapons held in one hand: a shield may be on the other arm, or none. What the free hand brings instead, by the grade of the weapon.
+const ONE := ["tank", "mage"]
+const FREE := {"tank": ["atk", [8, 12, 17, 23, 30]], "mage": ["pow", [10, 15, 22, 30, 40]]}
+const FREE_CUT := 0.88 # and a sword alone cuts faster
 const SUPER := {"tank": "ดาบพิพากษา", "swift": "ร้อยเงา", "mage": "ดาราถล่ม", "great": "ผ่าสวรรค์"}
 const SUPER_T := {"tank": 0.30, "swift": 0.72, "mage": 0.55, "great": 0.22} # when it lands
 const SUPER_DMG := 11.0

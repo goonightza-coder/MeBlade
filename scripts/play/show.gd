@@ -648,7 +648,7 @@ func _event(what: String, d: Dictionary, h, mine: bool, hero, r, me, yaw: float)
 			hero.arm(true)
 			hero.brace(d.on)
 			h.remove_meta("rang")
-			if d.on: play("block" if h.cls == "tank" else "swing1", -12.0, 1.3 if h.cls == "tank" else 0.6)
+			if d.on: play("block" if h.cls == "tank" and h.shield else "swing1", -12.0, 1.3 if h.cls == "tank" and h.shield else 0.6)
 		"release":
 			hero.brace(false)
 			if h.cls == "mage":
@@ -665,12 +665,25 @@ func _event(what: String, d: Dictionary, h, mine: bool, hero, r, me, yaw: float)
 			hero.cut("rtl", 0.06, 0.4, 24.0)
 			play("swing2", -2.0, 1.2)
 			if mine: main.hud.pop("สวนกลับ!", Color(0.90, 0.60, 1.0))
+		"parried":
+			var c: Vector3 = r.global_position + Vector3(0, 1.25, 0) + Battle.fwd(yaw) * 0.6
+			fx.clash(c, Fx.GOLD, 1.9)
+			fx.shock(r.global_position, 2.6, Fx.GOLD, 0.45)
+			if d.near:
+				fx.ghost(r, Fx.BLUE, 0.4, 0.7)
+				hero.cut("ltr", 0.05, 0.30, 26.0)
+				play("swing2", -3.0, 1.1)
+			play("parry", 1.0)
+			if mine:
+				shake(0.6)
+				main.hud.pop("ปัดแล้วสวน!" if d.near else "ปัดทิ้ง!", Color(1.0, 0.85, 0.45))
+				battle.stop = maxf(battle.stop, 0.08)
 		"blocked":
 			var c: Vector3 = r.global_position + Vector3(0, 1.2, 0) + Battle.fwd(yaw) * 0.6
 			var kc: Array = Fx.BLUE if h.cls == "tank" else Fx.ICE
 			fx.clash(c, Fx.GOLD if d.neat else kc, 1.7 if d.neat else 1.2)
 			fx.shock(r.global_position, 2.4, kc, 0.5)
-			if h.cls == "tank" and not d.has("aegis"):
+			if h.cls == "tank" and h.shield and not d.has("aegis"):
 				fx.put("ball", "dome", Transform3D(Basis.from_scale(Vector3(1.25, 1.35, 1.25)), r.global_position + Vector3(0, 1.05, 0)), Fx.BLUE, 0.5, Vector4(0.95, 0.9, 0, 0))
 			play("parry" if d.neat else "block", 0.0)
 			if mine:
@@ -680,7 +693,7 @@ func _event(what: String, d: Dictionary, h, mine: bool, hero, r, me, yaw: float)
 					battle.stop = maxf(battle.stop, 0.08)
 			if d.broke:
 				play("break", -3.0, 1.2)
-				if mine: main.hud.pop("โล่แตก", Color(1.0, 0.5, 0.45))
+				if mine: main.hud.pop("โล่แตก" if h.shield else "ดาบหลุดท่า", Color(1.0, 0.5, 0.45))
 		"arms":
 			hero.arm(true)
 			var k: Array = Fx.CLASS_C[h.cls]

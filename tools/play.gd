@@ -72,7 +72,7 @@ func _ready() -> void:
 	await start(true)
 	if arg.has("store"): check("the version to give away starts small", g.prof.gold == 3000 and g.prof.stones == 20 and g.battle.rule.is_empty())
 	var only: String = arg.get("only", "all")
-	for q in [["look", look], ["bag", bag], ["fight", fight], ["fly", fly], ["raid", raid], ["lords", lords], ["guards", guards], ["story", story], ["book", book], ["gods", gods], ["sets", sets], ["pets", pets], ["arms", arms], ["hold", hold], ["alone", alone], ["tomes", tomes], ["bare", bare], ["person", person], ["lesson", lesson], ["master", master], ["keep", keep]]:
+	for q in [["look", look], ["bag", bag], ["fight", fight], ["fly", fly], ["raid", raid], ["lords", lords], ["guards", guards], ["story", story], ["book", book], ["gods", gods], ["sets", sets], ["pets", pets], ["arms", arms], ["hold", hold], ["alone", alone], ["boards", boards], ["tomes", tomes], ["bare", bare], ["person", person], ["lesson", lesson], ["master", master], ["keep", keep]]:
 		if only == "all" or q[0] in only.split(","):
 			print("== ", q[0])
 			await q[1].call()
@@ -685,6 +685,92 @@ func drag(a: Vector2, b: Vector2, i: int) -> void:
 
 func pf_arts() -> int: return g.prof.arts().size()
 
+## A shield on the other arm, or none: with a sword, with a staff, never with weapons for both hands.
+func boards() -> void:
+	var pf = g.prof
+	var worn0: Dictionary = pf.crew[pf.cur].worn.duplicate()
+	var arms0: Array = pf.crew[pf.cur].arms.duplicate()
+	pf.lv = 10
+	await go("dojo")
+	g.battle.clear()
+	g.become("kael", "tank"); pf.crew[pf.cur].arms = ["tank", "mage"]
+	plain_arms("tank", 1); g.changed(); await frames(3)
+	var seen_board := func() -> bool: return g.show_.hero.rig.get_meta("parts").any(func(a): return a.get_parent() == g.show_.hero.rig.b.shield and a.visible)
+	var with: Dictionary = pf.stats()
+	g.show_.hero.arm(true, true)
+	check("sword and shield", with.shield and g.battle.me.shield and seen_board.call() and Sk.hold_of("tank", true)[0] == "ยกโล่")
+	g.hud.open("gear"); await frames(2)
+	var s: Dictionary = pf.worn_in("shield")
+	await tap("i_%d" % s.id); await frames(2); await snap("s_on")
+	await tap("wear"); await frames(3); await snap("s_off")
+	var free: Dictionary = pf.stats()
+	check("a shield can be taken off", not free.shield and pf.worn_in("shield").is_empty() and g.hud.keys.has("fs_shield") and not g.battle.me.shield)
+	check("the free hand strikes harder and faster, the shield keeps alive longer", free.atk > with.atk * 1.05 and free.quick < 1.0 and with.quick == 1.0 and with.hp > free.hp and with.def > free.def)
+	g.hud.close()
+	pf.whole_dress(); pf.arm_best(pf.cur, true); pf.arm_best(pf.cur); g.changed(); await frames(2)
+	check("nobody puts it back on", pf.worn_in("shield").is_empty())
+	var o := Pf.new()
+	check("and it stays off in the save", o.take_code(pf.code()) and o.worn_in("shield").is_empty() and not o.stats().shield)
+	plain_arms("tank", 1); pf.off_shield(); g.changed(); await frames(2)
+	g.show_.hero.arm(true, true)
+	check("none is seen", not seen_board.call() and g.show_.hero._rest() == "Sword_Idle")
+	# the sword held up in the very moment, and too late
+	three(g.me.position + Vector3(0, 0, -2.2), 8)
+	for f in g.battle.foes: f.st = 1; f.cool = 99.0
+	var f = g.battle.foes[0]
+	var m = g.battle.me
+	m.body.yaw = g.battle.yaw_to(f.pos - m.body.position)
+	m.safe = 0.0; m.busy = 0.0; m.hold_cd = 0.0; m.guard = 60.0; m.buff.clear(); m.perk = {}; m.hp = m.hp_max
+	seen = {}
+	g.battle.hold(true)
+	var had: float = f.hp
+	g.battle._hurt(m, f, 20.0)
+	check("parried in the moment: nothing lost, the blow comes back", seen.has("parried") and m.hp == m.hp_max and f.hp < had and m.guard > 60.0)
+	m.safe = 0.0
+	g.battle._hurt(m, f, 20.0)
+	check("ready for the next one", seen.get("parried", 0) == 2 and m.hp == m.hp_max)
+	m.safe = 0.0; m.hold_t = 1.0
+	g.battle._hurt(m, f, 20.0)
+	var late: float = m.hp_max - m.hp
+	g.battle.hold(false)
+	check("tapping without end is no parry", m.hold_cd > 0.2)
+	m.hp = m.hp_max; m.safe = 0.0
+	g.battle._hurt(m, f, 20.0)
+	check("too late it takes a part only (%.1f of %.1f)" % [late, m.hp_max - m.hp], late > 0.0 and late < (m.hp_max - m.hp) * 0.8)
+	m.hp = m.hp_max; m.safe = 0.0; m.hold_cd = 0.0; m.busy = 0.0; seen = {}
+	g.battle.hold(true)
+	g.battle._hurt(m, g.battle.foes[0], 20.0, (m.body.position - f.pos).normalized())
+	check("what flies is struck away", seen.has("parried") and m.hp == m.hp_max)
+	g.battle.hold(false); g.battle.clear(); await frames(20)
+	# the staff
+	pf.crew[pf.cur].cls = "mage"; g.changed(); await frames(2)
+	var alone_: Dictionary = pf.stats()
+	pf.crew[pf.cur].worn.shield = s.id; g.changed(); await frames(2)
+	g.show_.hero.arm(true, true); await frames(1)
+	var both: Dictionary = pf.stats()
+	check("staff and shield", both.shield and seen_board.call() and both.hp > alone_.hp and alone_.pow > both.pow + 9.0 and Sk.hold_of("mage", true)[0] == "ชาร์จเวท")
+	three(g.me.position + Vector3(0, 0, -6), 6); seen = {}
+	for i in 40: g.battle.attack(); await frames(1)
+	check("casts with it", seen.get("cut", 0) >= 2 and seen_board.call())
+	g.battle.clear(); g.battle.me.busy = 0.0
+	# weapons for both hands
+	pf.crew[pf.cur].arms = ["mage", "great"]; pf.crew[pf.cur].cls = "mage"; pf.whole_dress(); g.changed(); await frames(30)
+	g.show_.hero.arm(true, true)
+	check("still there beside a great blade", seen_board.call())
+	g.turn_arms(); await frames(3); g.show_.hero.arm(true, true)
+	check("put away while both hands hold one blade", pf.cls == "great" and not seen_board.call() and not pf.stats().shield and not g.battle.me.shield and pf.free_hand().is_empty())
+	await frames(30); g.turn_arms(); await frames(3); g.show_.hero.arm(true, true)
+	check("and back", pf.cls == "mage" and seen_board.call() and g.battle.me.shield)
+	pf.crew[pf.cur].arms = ["swift", "great"]; pf.crew[pf.cur].cls = "swift"; pf.whole_dress(); g.changed(); await frames(3)
+	check("no arm for it", not pf.may_shield() and not pf.dress().any(func(q): return q[0] == "shield") and not seen_board.call())
+	# a set is whole without its shield
+	pf.crew[pf.cur].arms = ["tank", "great"]; pf.crew[pf.cur].cls = "tank"
+	for x in ["weapon", "armor", "ear", "neck", "ring", "brace"]: pf.wear(pf.add(Pf.piece("lion", x, 10, "tank")))
+	pf.off_shield()
+	check("six pieces without the shield are a whole set", pf.whole() == "lion")
+	for k in ["ear", "neck", "ring", "brace"]: pf.crew[pf.cur].worn.erase(k)
+	pf.crew[pf.cur].worn = worn0; pf.crew[pf.cur].arms = arms0; pf.crew[pf.cur].cls = arms0[0]; g.changed(); g.muster(true)
+
 ## One plays alone. The other characters wait, only a servant comes along; saves from the days of the team still open.
 func alone() -> void:
 	var pf = g.prof
@@ -1219,17 +1305,18 @@ func arms() -> void:
 				if B.can_turn(): break
 				await frames(1)
 			seen = {}
+			var part: float = B.me.hp / B.me.hp_max
 			await tap("arm")
 			await frames(1)
 			check("%s -> %s in the hand" % [a, b], B.me.cls == b and pf.cls == b and g.show_.hero.kind == b and g.show_.hero.rig.get_meta("arms") == g.show_.hero.rig.get_meta("both")[b][0])
 			check("nothing is built anew", g.show_.hero.rig.get_instance_id() == parts)
-			check("life, gauge and waiting times stay", is_equal_approx(B.me.hp_max, hp) and B.me.super_m >= 40.0 and B.me.cd.get("fire", 0.0) > 3.0)
+			check("life, gauge and waiting times stay", absf(B.me.hp / B.me.hp_max - part) < 0.03 and is_equal_approx(B.me.hp_max, pf.stats().hp) and B.me.super_m >= 40.0 and B.me.cd.get("fire", 0.0) > 3.0)
 			check("the keys belong to " + b, B.me.hand() == pf.hand(0, b))
 			await frames(30)
 			check("it strikes at once and the count goes on (%d > %d)" % [B.combo, n], seen.get("hit", 0) > 0 and B.combo > n)
 			if a == "swift" and b == "great": await snap("arms")
 			var shown: Array = g.show_.hero.rig.get_meta("both")[a][0]
-			check("the other one is put away", shown.all(func(m): return not m.visible))
+			check("the other one is put away", shown.all(func(m): return not m.visible or (b in Sk.ONE and m in g.show_.hero.rig.get_meta("both")[b][0])))
 			B.clear()
 	# pressed in the middle of a blow it comes right after it
 	three(g.me.position + Vector3(0, 0, -7), 6)
@@ -1312,7 +1399,8 @@ func arms() -> void:
 	var o := Pf.new()
 	check("kept", o.take_code(pf.code()) and o.arms() == pf.arms() and o.crew[0].mast.size() == pf.crew[0].mast.size())
 	var old: Dictionary = pf.bundle().duplicate(true)
-	var s: Dictionary = pf.add(pf.thing("weapon", 4, 12, "swift"))
+	var s: Dictionary = pf.add(pf.thing("weapon", 4, 24, "swift"))
+	s.up = 12 # by far the best, whatever chance gives the others
 	old = pf.bundle().duplicate(true)
 	var p: Dictionary = old.d.crew[0]
 	for k in ["arms", "cut", "fav", "mast"]: p.erase(k)
@@ -1562,7 +1650,7 @@ func sets() -> void:
 			check("%s for %s is whole, %s" % [id, c, hand], h.whole == id and hand.size() == 4 and hand.slice(0, 1) == Sets.ARTS[pf.worn_in("weapon").pic].slice(0, 1))
 			check("  one key stays free", pf.arts().size() == 3 and hand[3] != "" and hand[3] in pf.kit())
 			var fl: Array = pf.flyers().filter(func(f): return f.key in ["w_" + c, "shield"])
-			var rides: bool = fl.size() == (2 if c == "tank" else 1)
+			var rides: bool = fl.size() == (2 if pf.may_shield() and not pf.worn_in("shield").is_empty() else 1)
 			for f in fl:
 				pf.crew[pf.cur].fly = f.key
 				var base := Node3D.new()

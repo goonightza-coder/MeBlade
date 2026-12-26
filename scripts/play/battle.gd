@@ -55,6 +55,8 @@ class Hero:
 	var arm_cd := 0.0 # until the weapons can be changed again
 	var entry_cd := 0.0 # until coming in with the other one strikes at once
 	var guard := 100.0
+	var shield := false # one is on the arm
+	var quick := 1.0 # the time between cuts, a free hand makes it shorter
 	var god := {} # what he can turn into
 	var god_t := 0.0 # 1 in the shape of a god; it lasts until one wants to go back
 	var turn := false # wants to change shape as soon as the feet are down
@@ -183,6 +185,8 @@ func arm(q: Dictionary, h: Hero = me) -> void:
 	h.skill = q.skill
 	h.kit = q.kit
 	h.big = q.big
+	h.shield = q.get("shield", false)
+	h.quick = q.get("quick", 1.0)
 	h.last = q.last
 	if h.hold and not h.big: hold(false, h)
 	h.god = q.get("god", {})
@@ -362,7 +366,8 @@ func attack(h: Hero = me, at: Foe = null) -> bool:
 	var i: int = h.step % c.chain.size()
 	var last: bool = i == c.chain.size() - 1
 	h.step = 0 if last else i + 1
-	h.cool = c.cut * (1.55 if last else 1.0)
+	var hit: float = c.hit * h.quick
+	h.cool = c.cut * h.quick * (1.55 if last else 1.0)
 	h.chain_t = h.cool + 0.55
 	h.slow_t = h.cool
 	var ranged: bool = h.cls == "mage" or h.k.get("far", false)
@@ -372,9 +377,9 @@ func attack(h: Hero = me, at: Foe = null) -> bool:
 	elif h.aim.length() > 0.3:
 		b.yaw = yaw_to(h.aim)
 	var mult: float = c.mult[i]
-	happened.emit("cut", {"by": h, "name": c.chain[i], "i": i, "last": last, "hit": c.hit, "to": f})
+	happened.emit("cut", {"by": h, "name": c.chain[i], "i": i, "last": last, "hit": hit, "to": f})
 	if ranged:
-		later.append([c.hit, func():
+		later.append([hit, func():
 			var from: Vector3 = _muzzle(h)
 			var d: Vector3 = (f.pos + Vector3(0, 1.1, 0) - from).normalized() if f and f.alive() else fwd(h.body.yaw)
 			_shot(h, "sv_%s0" % h.beast if h.cls == "pet" else "nova" if last else "orb", from, d, 21.0, mult, f, 1.7 if last else 0.0)])
@@ -382,8 +387,8 @@ func attack(h: Hero = me, at: Foe = null) -> bool:
 	if f: # one step into the blow, never through the foe
 		var gap: float = flat(f.pos, b.position) - f.k.rad - 1.15
 		if gap > 0.1:
-			b.leap(b.position + (f.pos - b.position).normalized() * minf(gap, 3.4), c.hit + 0.05)
-	later.append([c.hit + 0.02, func(): _swing(h, c.reach * (1.15 if last else 1.0), 1.25 if not last else 1.75, mult, {"push": 2.6 if last else 0.9, "stun": 0.25 if last else 0.0, "up": 5.4 if last else 0.0, "stop": 0.07 if last else 0.028})])
+			b.leap(b.position + (f.pos - b.position).normalized() * minf(gap, 3.4), hit + 0.05)
+	later.append([hit + 0.02, func(): _swing(h, c.reach * (1.15 if last else 1.0), 1.25 if not last else 1.75, mult, {"push": 2.6 if last else 0.9, "stun": 0.25 if last else 0.0, "up": 5.4 if last else 0.0, "stop": 0.07 if last else 0.028})])
 	return true
 
 func dodge(h: Hero = me) -> bool:
@@ -420,6 +425,7 @@ func hold(on: bool, h: Hero = me) -> void:
 		h.calm = 0.0
 	else:
 		h.hold = false
+		if h.cls == "tank" and not h.shield: h.hold_cd = 0.3 # tapping without end is no parry
 		if h.cls in ["mage", "great"]:
 			_release(h)
 	happened.emit("hold", {"by": h, "on": on})
@@ -464,6 +470,20 @@ func _riposte(h: Hero, f: Foe) -> void:
 	h.body.yaw = yaw_to(f.pos - h.body.position)
 	happened.emit("riposte", {"by": h, "foe": f})
 	_strike(h, f, 3.4, {"stun": 0.8, "push": 1.0, "stop": 0.10}, h.body.position)
+
+## A sword without a shield, held up in the very moment: the blow slides off and comes back.
+const PARRY := 0.30
+func _parry(h: Hero, f: Foe, near: bool) -> void:
+	h.guard = minf(100.0, h.guard + 12.0)
+	h.super_m = minf(100.0, h.super_m + 9.0)
+	h.safe = 0.35
+	h.hold_t = 0.0 # and ready for the next one
+	if h == me: slow = 0.7
+	happened.emit("parried", {"by": h, "foe": f, "near": near})
+	if not near: return
+	h.body.yaw = yaw_to(f.pos - h.body.position)
+	if f.boss: f.poise -= 7.0
+	_strike(h, f, 3.0, {"stun": 1.2, "push": 1.6, "stop": 0.10}, h.body.position)
 
 ## The finishing move: everything around is thrown off its feet.
 func finisher(h: Hero = me) -> bool:
@@ -1414,7 +1434,19 @@ func _hurt(h: Hero, f: Foe, dmg: float, way := Vector3.ZERO) -> bool:
 	if h.hold and h.cls == "swift" and way == Vector3.ZERO and flat(f.pos, o) < 7.0 and f.alive():
 		_riposte(h, f)
 		return false
-	if h.hold and h.cls == "tank" and absf(angle_difference(h.body.yaw, yaw_to(from))) < 1.9:
+	if h.hold and h.cls == "tank" and not h.shield and absf(angle_difference(h.body.yaw, yaw_to(from))) < 1.9:
+		if h.hold_t < PARRY:
+			_parry(h, f, way == Vector3.ZERO and f.alive() and flat(f.pos, o) < 7.0)
+			return true
+		dmg *= 0.55 # too late: the blade takes only a part of it
+		h.guard -= 14.0 + 40.0 * dmg / h.hp_max
+		happened.emit("blocked", {"by": h, "foe": f, "neat": false, "broke": h.guard <= 0.0})
+		if h.guard <= 0.0:
+			h.guard = 0.0
+			h.hold = false
+			h.hold_cd = 2.5
+			happened.emit("hold", {"by": h, "on": false})
+	if h.hold and h.cls == "tank" and h.shield and absf(angle_difference(h.body.yaw, yaw_to(from))) < 1.9:
 		var neat: bool = h.hold_t < 0.28
 		h.guard -= (6.0 if neat else 10.0 + 45.0 * dmg / h.hp_max)
 		h.safe = 0.2

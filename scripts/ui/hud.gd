@@ -559,8 +559,8 @@ func _hold_key(h, col: Color) -> void:
 	hexa(c, p.z * 1.08, col, (2.0 if h.hold else 1.0) if fit else 0.15)
 	hexl(c, p.z * 1.08, Color(PALE, 0.3), 2.0)
 	hexl(c, p.z * 1.08, (col.lerp(PALE, 0.5) if h.guard > 30.0 or not meter else Color(1.0, 0.45, 0.35)), 4.0, h.guard / 100.0 if meter else (main.battle.charge_of(h) if h.hold else 1.0))
-	ic({"tank": "aegis", "swift": "riposte", "mage": "nova", "great": "cleave"}[h.cls], c, p.z * 0.66, Color(PALE, 1.0 if fit else 0.4))
-	txt(c + Vector2(0, p.z * 1.08 + 15), Sk.HOLD[h.cls][0], 17, Color(PALE, 0.85), 1, fb, 4)
+	ic({"tank": "aegis" if h.shield else "riposte", "swift": "riposte", "mage": "nova", "great": "cleave"}[h.cls], c, p.z * 0.66, Color(PALE, 1.0 if fit else 0.4))
+	txt(c + Vector2(0, p.z * 1.08 + 15), Sk.hold_of(h.cls, h.shield)[0], 17, Color(PALE, 0.85), 1, fb, 4)
 ## The finishing move.
 func _super_key(h) -> void:
 	var p := _round("super")

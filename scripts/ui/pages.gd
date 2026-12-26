@@ -178,10 +178,15 @@ func press(k: String) -> void:
 	elif k == "wear" or k == "wear2":
 		var t: Dictionary = pf.by_id(pick)
 		var had: int = pf.owner_of(t)
+		if t.slot == "shield" and had == sel: # the only piece one may go without
+			pf.off_shield(sel)
+			main.changed()
+			say_here("ถอดโล่แล้ว มือว่างได้โบนัสแทน" if not pf.free_hand(sel).is_empty() else "ถอดโล่แล้ว", GOOD)
+			return
 		pf.wear(t, sel, 1 if k == "wear2" else 0)
 		if t.slot == "weapon": pf.crew[sel].cls = t.cls # one tries it at once
-		if t.slot == "shield" and not "tank" in pf.arms(sel):
-			say_here("ใส่แล้ว โล่จะใช้ได้เมื่อพกดาบและโล่", GOOD)
+		if t.slot == "shield" and not pf.crew[sel].cls in Sk.ONE:
+			say_here("ใส่แล้ว โล่จะออกมาเมื่อถือดาบเดี่ยวหรือไม้เท้า", GOOD)
 		elif had >= 0 and had != sel:
 			say_here("ย้ายมาจาก %s แล้ว" % pf.crew[had].name, GOOD)
 		else:
@@ -594,7 +599,7 @@ func _flypick(M: Rect2, R: Rect2) -> void:
 		txt(r.position + Vector2(M.size.x * 0.5, 184), "ปุ่มบินจะล็อกไว้จนกว่าจะใส่ของที่บินได้", 18, Color(PALE, 0.7), 1)
 	var y := M.end.y - 118
 	txt(Vector2(M.position.x + 2, y), "ของแบบไหนบินได้", 19, LIGHT, 0, ft)
-	txt(Vector2(M.position.x + 2, y + 30), "• อาวุธและโล่ เกรดหายากขึ้นไป (โล่ใช้เมื่อพกดาบและโล่)", 17, Color(PALE, 0.75))
+	txt(Vector2(M.position.x + 2, y + 30), "• อาวุธและโล่ เกรดหายากขึ้นไป (โล่ใช้กับดาบเดี่ยวหรือไม้เท้า)", 17, Color(PALE, 0.75))
 	txt(Vector2(M.position.x + 2, y + 56), "• ของเทพที่มีปีก: อาวุธเทพ แหวนด้วงทอง แหวนอีการาตรี", 17, Color(PALE, 0.75))
 	txt(Vector2(M.position.x + 2, y + 82), "• ของเกรดธรรมดาบินไม่ได้", 17, Color(PALE, 0.5))
 	ic("fly", Vector2(M.position.x - 168, M.position.y + 210), 46, Color(sky, 0.50))
@@ -623,7 +628,7 @@ func _gear() -> void:
 	var arms: Array = pf.arms(sel)
 	for s in arms + ["armor", "shield", "ear", "neck", "ring", "brace"]:
 		var arm: bool = s in arms
-		if s == "shield" and not "tank" in arms:
+		if s == "shield" and not pf.may_shield(sel):
 			i += 1
 			continue
 		var t: Dictionary = pf.worn_in("weapon" if arm else s, s if arm else "", sel)
@@ -632,6 +637,7 @@ func _gear() -> void:
 			draw_rect(r, Color(NAVY, 0.05))
 			draw_rect(r, Color(NAVY, 0.30), false, 1.5)
 			keys["fs_" + ("weapon" if arm else s)] = r
+			if s == "shield": ink(r.get_center() + Vector2(0, 6), "มือว่าง", 15, Color(NAVY, 0.62), 1)
 		else:
 			keys["i_%d" % t.id] = r
 			tile(t, r, t.id == pick)
@@ -709,7 +715,7 @@ func _gear() -> void:
 			draw_circle(r.end - Vector2(13, 18), 10.5, LEAF if by == sel else Color(0.36, 0.42, 0.56), true, -1, true)
 			ink(r.end - Vector2(13, 12), "E" if by == sel else str(by + 1), 15, PAPER, 1, true)
 		elif t.slot == "weapon" and not t.cls in arms:
-			ic({"tank": "aegis", "swift": "riposte", "mage": "nova", "great": "cleave"}[t.cls], r.end - Vector2(14, 19), 10, Sk.CLASS[t.cls].col)
+			ic({"tank": "sword", "swift": "riposte", "mage": "nova", "great": "cleave"}[t.cls], r.end - Vector2(14, 19), 10, Sk.CLASS[t.cls].col)
 	if all.is_empty(): ink(G.get_center(), "ไม่มีของแบบที่เลือก", 21, Color(NAVY, 0.55), 1)
 	if scroll_max > 0.0:
 		var h := G.size.y * G.size.y / (G.size.y + scroll_max)
@@ -759,7 +765,7 @@ func _gear() -> void:
 		keys["wear"] = wr
 		draw_rect(wr, LEAF if not mine else PAPER.lerp(LEAF, 0.14))
 		draw_rect(wr, LEAF, false, 2.0)
-		ink(wr.get_center() + Vector2(0, 9), "ใส่อยู่" if mine else "สวมใส่", 25, PAPER if not mine else LEAF, 1, true)
+		ink(wr.get_center() + Vector2(0, 9), ("ถอดโล่" if t.slot == "shield" else "ใส่อยู่") if mine else "สวมใส่", 25, PAPER if not mine else LEAF, 1, true)
 	var free: bool = pf.owner_of(t) < 0
 	var sl := Rect2(R.position.x + 204, R.end.y - 54, R.size.x - 204, 54)
 	keys["sell"] = sl
@@ -786,6 +792,11 @@ func _about(t: Dictionary, now: Dictionary, mine: bool, I: Rect2) -> void:
 			var d: float = q[1] - had.get(q[0], 0.0)
 			txt(Vector2(I.end.x, y), "%s%.1f" % ["▲" if d >= 0 else "▼", absf(d)], 18, GOOD if d >= 0 else BAD, 2)
 		y += 28
+	if t.slot == "shield" and pf.may_shield(sel): # what one gives away for it
+		var c1: String = pf.crew[sel].cls if pf.crew[sel].cls in Sk.ONE else pf.arms(sel).filter(func(q): return q in Sk.ONE)[0]
+		var fr: Array = pf.free_gift(sel, c1)
+		line_(Vector2(I.position.x, y - 2), "ไม่ใส่โล่ ได้แทน: %s +%.0f%%%s" % [Pf.WORD[fr[0]], fr[1], " ตีไวขึ้น 12%" if c1 == "tank" else ""], 16, I.size.x, Color(1.0, 0.80, 0.34))
+		y += 24
 	draw_line(Vector2(I.position.x, y - 12), Vector2(I.end.x, y - 12), Color(PALE, 0.15), 1.0)
 	y += 10
 	txt(Vector2(I.position.x, y), "ออปชัน %d อย่าง" % t.get("opt", []).size(), 16, LIGHT)
@@ -829,7 +840,7 @@ func _about_arts(t: Dictionary, arts: Array, rel: String, I: Rect2) -> void:
 		txt(Vector2(I.position.x, y + 16), "อีก %d ช่องใส่สกิลจากหนังสือ" % (4 - arts.size()), 16, Color(PALE, 0.6))
 		y += 24
 		if t.g >= Pf.Sets.BIG:
-			line_(Vector2(I.position.x, y + 16), "ปุ่มใหญ่ %s" % Sk.HOLD[t.cls][0] + ("   ไม้ตาย %s" % Sk.SUPER[t.cls] if t.g >= Pf.Sets.LAST else ""), 16, I.size.x, Sk.CLASS[t.cls].col.lerp(PALE, 0.3))
+			line_(Vector2(I.position.x, y + 16), "ปุ่มใหญ่ %s" % Sk.HOLD[t.cls][0] + (" (มีโล่: %s)" % Sk.BLOCK[0] if t.cls == "tank" else "") + ("   ไม้ตาย %s" % Sk.SUPER[t.cls] if t.g >= Pf.Sets.LAST else ""), 16, I.size.x, Sk.CLASS[t.cls].col.lerp(PALE, 0.3))
 			y += 26
 	if rel != "": # what one can become with it
 		var rq: Array = Sk.RELIC[rel]

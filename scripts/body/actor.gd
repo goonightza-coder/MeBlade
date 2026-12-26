@@ -9,6 +9,8 @@ const ARM_L := {"ua_l": 1.0, "fa_l": 1.0, "hd_l": 1.0, "chest": 0.4}
 const BRACE := {"swift": [[Vector3(0.13, 0.12, -0.40), Vector3(-0.75, 1, -0.30)], [Vector3(-0.13, 0.06, -0.43), Vector3(0.75, 1, -0.30)]],
 	"mage": [[Vector3(0.27, 0.30, -0.40), Vector3(0.04, 1, -0.30)], []],
 	"great": [[Vector3(0.24, 0.27, -0.16), Vector3(0.30, 0.85, 0.80)], []]}
+const PARRY := [[Vector3(0.20, 0.30, -0.40), Vector3(-0.62, 0.95, 0.10)], []] # a sword alone, across the body
+const THRUST := [[Vector3(0.20, 0.34, -0.50), Vector3(0.02, 0.86, -0.62)], []] # the staff does the pointing when the other arm carries a shield
 const REST := {"tank": "Idle_Shield_Loop", "swift": "Sword_Idle", "mage": "Idle_Loop", "great": "Sword_Idle", "brute": "Idle_Shield_Loop"}
 var rig: Rig
 var kind := ""
@@ -34,7 +36,9 @@ func _init(r: Rig, k: String) -> void:
 	arm(true, true)
 
 func _rest() -> String:
-	return REST.get(kind, "Sword_Idle") if armed else "Idle_Loop"
+	if not armed: return "Idle_Loop"
+	if kind in S.ONE and rig.has_meta("board"): return "Idle_Shield_Loop" if rig.get_meta("board") else ("Sword_Idle" if kind == "tank" else "Idle_Loop")
+	return REST.get(kind, "Sword_Idle")
 
 ## The other weapon in the hand, without a stop.
 func take(k: String) -> void:
@@ -88,12 +92,19 @@ func cut(name: String, T: float, tail := 0.34, flow := 16.0) -> void:
 
 func brace(on: bool) -> void:
 	guard = on
-	if kind == "tank":
+	if kind == "tank" and not rig.get_meta("board", true):
+		rig.overlay("Idle_Loop", {"chest": 1.0, "head": 1.0}, on) # upright behind the blade
+		rig.carry(PARRY if on else [])
+	elif kind == "tank":
 		rig.overlay("Idle_Shield_Loop", ARM_L, on)
 	else:
 		rig.carry(BRACE.get(kind, []) if on else (People.POSE.get(kind, []) if armed else []))
 
 func cast(secs := 0.42, speed := 1.25) -> void:
+	if kind == "mage" and rig.get_meta("board", false):
+		rig.carry(THRUST)
+		over_t = secs * 0.7
+		return
 	rig.overlay("Spell_Simple_Shoot", CAST, true, false, speed)
 	rig.up_w = maxf(rig.up_w, 0.5)
 	over_t = secs
@@ -122,6 +133,7 @@ func tick(dt: float, v: Vector2, yaw: float) -> void:
 		over_t -= dt
 		if over_t <= 0.0 and not guard:
 			rig.overlay("", {}, false)
+			if kind == "mage" and armed and not riding: rig.carry(People.POSE.mage)
 	if not dead and not riding:
 		if lock <= 0.0 and not next.is_empty() and v.length() < 0.6:
 			var n: Array = next

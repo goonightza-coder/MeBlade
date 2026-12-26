@@ -282,7 +282,7 @@ func roll(lv: int, odds: Array) -> Dictionary:
 	var slot: String = ["weapon", "weapon", "armor", "ring", "neck", "ear", "brace", "shield"][rng.randi() % 8]
 	var pf: P = main.prof
 	var c: String = pf.crew[rng.randi() % pf.crew.size()].arms[rng.randi() % 2] if rng.randf() < 0.65 else S.ORDER[rng.randi() % 4]
-	if slot == "shield" and not pf.crew.any(func(p): return "tank" in p.arms): slot = "brace"
+	if slot == "shield" and not pf.crew.any(func(p): return p.arms.any(func(a): return a in S.ONE)): slot = "brace"
 	var L: int = maxi(1, lv + rng.randi_range(-1, 1))
 	if g >= 2 and rng.randf() < 0.5: # half of the good things belong to a set, most often to the one of this place
 		var all: Array = P.Sets.at(g)
