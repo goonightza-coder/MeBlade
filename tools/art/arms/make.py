@@ -19,6 +19,7 @@ def soften(q):
     _,key=np.unique(np.round(P*2e4).astype(int),axis=0,return_inverse=True);key=key.reshape(-1);C=T.reshape(-1);F=np.repeat(np.arange(len(T)),3);K=key[C];o=np.argsort(K,kind='stable');N=np.zeros((len(C),3));lim=cos(np.radians(q['crease']));Ks=K[o];st=np.flatnonzero(np.r_[True,Ks[1:]!=Ks[:-1]]);en=np.r_[st[1:],len(Ks)]
     for s,e in zip(st,en):
         i=o[s:e];f=F[i];m=(u[f]@u[f].T)>=lim;N[i]=m@fn[f]
+    if 'N' in q:N=q['N'][C]
     N/=np.linalg.norm(N,axis=1)[:,None]+1e-12;return P[C],N,q['g'][C],q['r'][C],q['b'][C],np.arange(len(C)).reshape(-1,3)[:,::-1] # the engine sees a face that runs with the clock
 def save(name,m,colours,lods,skin=False):
     used=[];L=[];n=0

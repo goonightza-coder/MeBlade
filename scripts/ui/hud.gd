@@ -1,7 +1,7 @@
-extends "res://scripts/ui/folk.gd"
+extends "res://scripts/ui/beasts.gd"
 ## The screen while one plays: life, goal, stick and keys, foes, the lord, numbers of damage and the count of blows.
 ## where the keys lie, seen from the middle of the attack key, and how big they are (layout A)
-const LAY := {"attack": [0, 0, 76], "dodge": [-158, -28, 52], "hold": [-57, -149, 52], "fly": [42, -258, 38], "super": [-26, -352, 46], "god": [-214, -314, 44], "s0": [-291, 23, 44], "s1": [-271, -96, 44], "s2": [-208, -194, 44], "s3": [-120, -257, 44]}
+const LAY := {"attack": [0, 0, 76], "dodge": [-158, -28, 52], "hold": [-57, -149, 52], "fly": [42, -258, 38], "super": [-26, -352, 46], "god": [-214, -314, 44], "s0": [-291, 23, 44], "s1": [-271, -96, 44], "s2": [-208, -194, 44], "s3": [-120, -257, 44], "pet": [-322, -200, 38]}
 const SKILL_C := {"fire": Color(1.0, 0.50, 0.20), "bolt": Color(0.50, 0.62, 1.0), "ice": Color(0.50, 0.90, 1.0), "meteor": Color(1.0, 0.38, 0.18), "heal": Color(0.50, 1.0, 0.60), "rage": Color(1.0, 0.30, 0.25), "vanish": Color(0.62, 0.42, 1.0)}
 const RANK := [[100, "SSS", Color(1.0, 0.30, 0.26)], [70, "SS", Color(1.0, 0.42, 0.75)], [45, "S", Color(1.0, 0.72, 0.28)], [28, "A", Color(0.85, 0.52, 1.0)], [14, "B", Color(0.45, 0.72, 1.0)], [5, "C", Color(0.62, 0.95, 0.80)], [0, "", Color(0.85, 0.88, 1.0)]]
 const Lit = preload("res://scripts/fx/arms.gd")
@@ -44,6 +44,8 @@ func pop(s: String, c: Color) -> void:
 		pops.pop_front()
 func banner(a: String, b: String, c: Color) -> void:
 	ban = {"a": a, "b": b, "c": c, "t": 0.0}
+func banner_pet(n: String, c: Color) -> void:
+	feed_.append({"s": "ได้พันธสัญญา %s เรียกได้ที่หน้าผู้รับใช้" % n, "c": c.lerp(PALE, 0.4), "t": -2.0})
 func arrived(m: String) -> void:
 	nums.clear()
 	boss_lag = 1.0
@@ -172,7 +174,7 @@ func _play() -> void:
 	_keys(h, col)
 	_lesson(s)
 	_words()
-	if main.me.riding:
+	if main.me.riding and not main.me.gallop:
 		var w = main.place.world
 		txt(Vector2(size.x * 0.5, s.end.y - 8), "%d ม." % roundi(main.me.position.y - w.floor_at(main.me.position.x, main.me.position.y, main.me.position.z)), 22, PALE, 1, ft)
 	if not h.alive():
@@ -448,6 +450,18 @@ static func god_col(id: String) -> Color:
 		if id in Sk.RELIC[n][2]: return Sk.GOD[Sk.RELIC[n][0]][1]
 	return LIGHT
 
+## Calls the servant or puts it away.
+func _pet_key() -> void:
+	var pf = main.prof
+	var P: Dictionary = Pets.PET[pf.pet]
+	var kc: Color = P.col[1].lerp(P.col[0], 0.45)
+	var p := _round("pet")
+	var c := Vector2(p.x, p.y)
+	if pf.pet_out: hexa(c, p.z * (1.22 + 0.04 * sin(last * 3.0)), kc, 1.4)
+	face("", c, p.z, kc if pf.pet_out else Color(0.5, 0.5, 0.6), pic("pet_" + pf.pet))
+	if not pf.pet_out: draw_colored_polygon(hx(c, p.z), Color(INK, 0.45))
+	txt(c + Vector2(0, p.z * 1.08 + 15), "เก็บ" if pf.pet_out else "เรียก" + P.short, 16, Color(PALE, 0.85), 1, fb, 4)
+
 func _round(k: String) -> Vector3:
 	var s := safe()
 	var q: Array = LAY[k]
@@ -482,12 +496,16 @@ func _keys(h, col: Color) -> void:
 	c = Vector2(p.x, p.y)
 	var sky := Color(0.45, 0.80, 1.0)
 	var fl: Dictionary = main.prof.flyer()
+	var bt = main.battle.pet
+	if bt: fl = {"beast": bt.beast}
 	hexa(c, p.z * 1.08, sky, 1.8 if ride else (0.8 if not fl.is_empty() else 0.05))
 	hexl(c, p.z * 1.08, sky.lerp(PALE, 0.5), 3.0)
 	if ride or fl.is_empty(): ic("land" if ride else "fly", c, p.z * 0.68, Color(PALE, 0.35 if fl.is_empty() else 1.0))
+	elif fl.has("beast"): ic("saddle", c, p.z * 0.80, PALE)
 	else: draw_texture_rect(pic(fl.item.pic), Rect2(c - Vector2.ONE * p.z * 0.72, Vector2.ONE * p.z * 1.44), false)
 	if fl.is_empty(): draw_line(c + Vector2(-0.6, 0.6) * p.z, c + Vector2(0.6, -0.6) * p.z, Color(1.0, 0.45, 0.40, 0.9), 4.0, true)
-	txt(c + Vector2(0, p.z * 1.08 + 15), ("กำลังลง" if main.me.landing else "ลงพื้น") if ride else ("บินไม่ได้" if fl.is_empty() else Flyer.KIND[fl.kind].name), 17, Color(PALE, 0.85), 1, fb, 4)
+	txt(c + Vector2(0, p.z * 1.08 + 15), ("ลงจากหลัง" if main.me.gallop else ("กำลังลง" if main.me.landing else "ลงพื้น")) if ride else ("บินไม่ได้" if fl.is_empty() else "ขี่" if fl.has("beast") else Flyer.KIND[fl.kind].name), 17, Color(PALE, 0.85), 1, fb, 4)
+	_pet_key()
 	if not ride:
 		p = _round("hold")
 		c = Vector2(p.x, p.y)
@@ -519,7 +537,9 @@ func _keys(h, col: Color) -> void:
 		ic("god", c, p.z * 0.68, PALE)
 		txt(c + Vector2(0, p.z * 1.08 + 15), "คืนร่าง" if on else "กลายร่าง", 16, Color(dc.lerp(PALE, 0.4), 0.95), 1, fb, 4)
 	if ride: # skills need the ground; up and down take their place
-		for q in [["s1", "up", "ขึ้น"], ["s0", "down", "ลง"]]:
+		var low: bool = main.me.gallop
+		for q in [["s1", "up", ("บินขึ้น" if main.place.world.ceiling() - main.me.position.y >= 7.0 else "กระโดด") if low else "ขึ้น"], ["s0", "down", "ลง"]]:
+			if low and q[1] == "down": continue
 			p = _round(q[0])
 			keys.erase(q[0])
 			keys[q[1]] = p
@@ -528,23 +548,31 @@ func _keys(h, col: Color) -> void:
 			hexl(c, p.z * 1.10, sky.lerp(PALE, 0.35), 2.5)
 			ic(q[1], c, p.z * 0.72, PALE)
 			txt(c + Vector2(0, p.z * 1.10 + 15), q[2], 17, Color(PALE, 0.85), 1, fb, 4)
+		if bt: # what it sits on has skills of its own
+			for i in 2: _art("s%d" % (2 + i), "pet%d" % i, bt.kit[i], bt, bt.k.col)
 		return
 	var hand: Array = h.hand()
 	for i in hand.size():
-		var id: String = hand[i]
-		p = _round("s%d" % i)
-		c = Vector2(p.x, p.y)
-		var left: float = h.cd.get(id, 0.0)
-		var ok := left <= 0.0
-		var sc: Color = SKILL_C.get(id, Lit.OF[id][1].lerp(Lit.OF[id][0], 0.5) if id.begins_with("w_") else (col if not id.begins_with("g_") else god_col(id)))
-		hexa(c, p.z * 1.10, sc, 1.0 if ok else 0.15)
-		ic(id, c, p.z * 0.78, Color(sc.lerp(PALE, 0.72), 1.0 if ok else 0.22))
-		hexl(c, p.z * 1.10, Color(sc.lerp(PALE, 0.35), 0.95 if ok else 0.25), 2.5)
-		if ok:
-			hexl(c, p.z * 1.26, Color(sc, 0.35), 1.5)
-		else:
-			hexl(c, p.z * 1.10, sc.lerp(PALE, 0.4), 4.0, 1.0 - left / (Sk.SKILL[id].cd * (1.0 - h.swift)))
-			txt(c + Vector2(0, p.z * 0.28), str(ceili(left)), int(p.z * 0.80), PALE, 1, ft, 6)
-		var nz := 17
-		while nz > 11 and fb.get_string_size(Sk.SKILL[id].name, HORIZONTAL_ALIGNMENT_LEFT, -1, nz).x > 112: nz -= 1
-		txt(c + Vector2(0, p.z * 1.10 + 15), Sk.SKILL[id].name, nz, Color(PALE, 0.85 if ok else 0.45), 1, fb, 4)
+		_art("s%d" % i, "s%d" % i, hand[i], h, col)
+
+## The key of a skill: where it lies, what it is called, whose it is.
+func _art(where: String, name_: String, id: String, h, col: Color) -> void:
+	var p := _round(where)
+	if name_ != where:
+		keys.erase(where)
+		keys[name_] = p
+	var c := Vector2(p.x, p.y)
+	var left: float = h.cd.get(id, 0.0)
+	var ok := left <= 0.0
+	var sc: Color = SKILL_C.get(id, Lit.OF[id][1].lerp(Lit.OF[id][0], 0.5) if id.begins_with("w_") else (col if not id.begins_with("g_") else god_col(id)))
+	hexa(c, p.z * 1.10, sc, 1.0 if ok else 0.15)
+	ic(id, c, p.z * 0.78, Color(sc.lerp(PALE, 0.72), 1.0 if ok else 0.22))
+	hexl(c, p.z * 1.10, Color(sc.lerp(PALE, 0.35), 0.95 if ok else 0.25), 2.5)
+	if ok:
+		hexl(c, p.z * 1.26, Color(sc, 0.35), 1.5)
+	else:
+		hexl(c, p.z * 1.10, sc.lerp(PALE, 0.4), 4.0, 1.0 - left / (Sk.SKILL[id].cd * (1.0 - h.swift)))
+		txt(c + Vector2(0, p.z * 0.28), str(ceili(left)), int(p.z * 0.80), PALE, 1, ft, 6)
+	var nz := 17
+	while nz > 11 and fb.get_string_size(Sk.SKILL[id].name, HORIZONTAL_ALIGNMENT_LEFT, -1, nz).x > (112 if name_ == where else 92): nz -= 1
+	txt(c + Vector2(0, p.z * 1.10 + 15), Sk.SKILL[id].name, nz, Color(PALE, 0.85 if ok else 0.45), 1, fb, 4)

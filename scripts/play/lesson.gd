@@ -11,6 +11,8 @@ const STEPS := [
 	["dodge", "ลากจอยแล้วกดหลบ", "หลบทันพอดีตอนโดนฟัน เวลาจะช้าลง", "dodge"],
 	["super", "กดไม้ตาย", "ตีไปเรื่อยๆ เกจจะเต็ม แล้วกดปุ่มนี้", "super"],
 	["fly", "กดปุ่มบิน แล้วลองบินดู", "ของเกรดหายากขึ้นไปพาบินได้ กดอีกครั้งเพื่อลงพื้น", "fly"],
+	["pet", "กดเรียกผู้รับใช้", "มันจะตามไปช่วยสู้เอง กดอีกครั้งเพื่อเก็บ", "pet"],
+	["mount", "กดปุ่มขี่ แล้วลองควบดู", "ลากจอยเพื่อวิ่ง กดบินขึ้นเพื่อพาขึ้นฟ้า", "fly"],
 	["end", "พร้อมแล้ว", "เดินตามเครื่องหมายสีทองไปหาภารกิจ", ""]]
 var main: Node
 var i := -1 # which one, -1 when there is none
@@ -77,6 +79,12 @@ func tick(dt: float) -> void:
 		"fly":
 			if main.me.riding: n += dt
 			if n > 2.5 and not main.me.riding: next()
+		"pet":
+			if main.battle.pet and t > 1.5: next()
+		"mount":
+			if main.battle.pet == null and t > 1.0: main.call_servant(true)
+			if main.battle.on_pet(): n += dt
+			if n > 3.5: next()
 		"end":
 			if t > 5.0: finish(true)
 		"cut", "skill", "hold", "super":

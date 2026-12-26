@@ -17,6 +17,7 @@ class Mesh:
         A=np.eye(3) if M is None else np.asarray(M);A=A*(np.asarray(k) if np.ndim(k)==0 else np.asarray(k)[None,:]);fl=np.linalg.det(A)<0
         for q in o.L:
             q=dict(q);q['P']=q['P']@A.T+np.asarray(at,float)
+            if 'N' in q:q['N']=q['N']@np.linalg.inv(A);q['N']=q['N']/(np.linalg.norm(q['N'],axis=1)[:,None]+1e-12)
             if fl:q['T']=q['T'][:,::-1]
             if bone is not None:q['bone']=bone
             if col:q['col']=col.get(q['col'],q['col'])

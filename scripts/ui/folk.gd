@@ -19,7 +19,7 @@ func _name_box() -> LineEdit:
 		for q in ["normal", "focus"]:
 			var b := StyleBoxFlat.new()
 			b.bg_color = Color.WHITE
-			b.border_color = NAVY if q == "normal" else FILES[4][3]
+			b.border_color = NAVY if q == "normal" else FILES[5][3]
 			b.set_border_width_all(2 if q == "normal" else 3)
 			b.content_margin_left = 12
 			name_box.add_theme_stylebox_override(q, b)
@@ -629,7 +629,7 @@ func _options() -> void:
 # ---------------------------------------------------------------- the page of the master
 const TOGGLES := [["god", "อมตะ"], ["one", "ตีทีเดียวตาย"], ["cd", "สกิลไม่มีคูลดาวน์"], ["meter", "เกจเต็มตลอด"]]
 const STEPS := {"foe_hp": ["เลือดศัตรู", [0.25, 0.5, 1.0, 2.0, 4.0]], "foe_dmg": ["ความแรงศัตรู", [0.0, 0.5, 1.0, 2.0]]}
-const WISHES := [["gold", "ทอง +1,000,000"], ["stone", "หิน +500"], ["drink", "ยา +20"], ["lv1", "เลเวล +1"], ["lv10", "เลเวล +10"], ["book", "เรียนครบทุกสกิล"], ["maxs", "สกิลทุกตัวเลเวล 10"], ["relic", "ของเทพครบ 12 ชิ้น"], ["coat", "ชุดเซ็ตครบทุกชุดของสายนี้"], ["open", "ปลดล็อกทุกด่าน"], ["chest", "หีบทุกใบกลับมา"], ["calm", "ล้างของธรรมดา"]]
+const WISHES := [["gold", "ทอง +1,000,000"], ["stone", "หิน +500"], ["drink", "ยา +20"], ["lv1", "เลเวล +1"], ["lv10", "เลเวล +10"], ["book", "เรียนครบทุกสกิล"], ["maxs", "สกิลทุกตัวเลเวล 10"], ["relic", "ของเทพครบ 12 ชิ้น"], ["coat", "ชุดเซ็ตครบทุกชุดของสายนี้"], ["pets", "ผู้รับใช้ครบ 9 ตัว"], ["open", "ปลดล็อกทุกด่าน"], ["chest", "หีบทุกใบกลับมา"], ["calm", "ล้างของธรรมดา"]]
 func _master() -> void:
 	var a := head("หน้าแอดมิน")
 	var c: Dictionary = main.prof.cheat
@@ -690,6 +690,8 @@ func _wish(k: String) -> void:
 				for q in Pf.Sets.SET:
 					if pf.crew[sel].cls in Pf.Sets.SET[q].of:
 						for x in Pf.Sets.slots(q, pf.crew[sel].cls): pf.add(Pf.piece(q, x, pf.lv, pf.crew[sel].cls))
+			"pets":
+				for q in Pf.Pets.ORDER: pf.add_pet(q)
 			"open":
 				for d in Sk.PATH:
 					if d != "throne" and not pf.cleared.has(d): pf.cleared[d] = 1
