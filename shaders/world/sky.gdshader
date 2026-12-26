@@ -13,6 +13,7 @@ uniform float stars = 0.0;
 uniform float heap = 0.0; // clouds piled up on the horizon, 0 = none
 uniform float tidy = 0.0;
 uniform float wound = 0.0;
+uniform vec3 sun_at = vec3(-0.75, 0.32, -0.55); // where the sun stands
 uniform vec3 wound_tint = vec3(1.0, 1.0, 1.0);
 
 float fb(vec2 p) {
@@ -25,6 +26,8 @@ void sky() {
 	c = mix(c, high, smoothstep(0.14, 0.6, y));
 	vec3 bad = mix(vec3(0.27, 0.060, 0.045), vec3(0.055, 0.028, 0.085), smoothstep(-0.02, 0.30, y));
 	bad = mix(bad, vec3(0.010, 0.010, 0.040), smoothstep(0.2, 0.7, y));
+	float a = acos(clamp(dot(EYEDIR, normalize(sun_at)), -1.0, 1.0));
+	float lit = exp(-a * 2.2);
 	vec2 cp = EYEDIR.xz / (max(y, 0.0) + 0.16) * 0.075 + 0.13;
 	float n = fb(cp);
 	if (tidy > 0.5) { // small bright clouds with crisp upper rims
@@ -32,6 +35,7 @@ void sky() {
 		float m = big * 0.55 + texture(noise, cp * 1.9).r * 0.30 + texture(noise, cp * 5.3 + 0.6).r * 0.15;
 		float t = texture(noise, (cp + vec2(-0.02, -0.014)) * 1.9).r * 0.30 + texture(noise, (cp + vec2(-0.02, -0.014)) * 5.3 + 0.6).r * 0.15 + texture(noise, (cp + vec2(-0.02, -0.014)) * 0.55 + 0.2).r * 0.55;
 		vec3 cl = mix(cloud_dark, cloud_lit, clamp(0.72 + (m - t) * 8.0, 0.0, 1.0));
+		cl += sun * lit * (0.25 + 0.9 * smoothstep(0.66, 0.56, m)) * 0.55; // rims burn near the sun
 		c = mix(c, cl, smoothstep(0.545, 0.60, m) * smoothstep(0.05, 0.25, y) * 0.92);
 	} else {
 		float toward = fb(cp + vec2(-0.012, -0.009)); // the same cloud a step nearer to the sun
@@ -50,12 +54,12 @@ void sky() {
 			float d = rise + (puff - 0.5) * 0.26 * smoothstep(0.0, 0.12, rise) + (fine - 0.5) * 0.030 - y;
 			float m = smoothstep(0.0, 0.010, d) * step(0.02, rise);
 			vec3 body = mix(cloud_lit * (1.06 - 0.10 * k), cloud_dark, smoothstep(0.03, 0.16, d + (puff - 0.5) * 0.12));
+			body += sun * lit * smoothstep(0.05, 0.0, d) * 0.5;
 			body = mix(body, low, smoothstep(0.10, -0.01, y) * 0.75);
 			c = mix(c, body, m * 0.94);
 		}
 	}
 	bad = mix(bad, mix(vec3(0.26, 0.05, 0.04), vec3(0.016, 0.012, 0.028), smoothstep(0.48, 0.68, n)), smoothstep(0.38, 0.6, n) * smoothstep(0.0, 0.12, y) * 0.9);
-	float a = acos(clamp(dot(EYEDIR, normalize(vec3(-0.75, 0.32, -0.55))), -1.0, 1.0));
 	if (stars > 0.0 && y > 0.02) {
 		vec3 e = EYEDIR * 70.0;
 		vec3 i = floor(e);
@@ -71,6 +75,6 @@ void sky() {
 		c += moon_tint * exp(-max(d - moon.w, 0.0) * 6.0) * 0.26 * (1.0 - disc);
 		c = mix(c, mix(moon_tint * 0.40, moon_tint * vec3(0.95, 1.1, 1.0), smoothstep(0.35, 0.62, fb(u * 0.9 + 0.2))) * (0.75 + 0.5 * smoothstep(-moon.w, moon.w, u.y)), disc);
 	}
-	c += sun * exp(-a * 4.0) * 0.5;
+	c += sun * (exp(-a * 3.2) * 0.42 + exp(-a * 14.0) * 0.7 + smoothstep(0.050, 0.040, a) * 2.2);
 	COLOR = mix(c, bad * wound_tint, wound);
 }

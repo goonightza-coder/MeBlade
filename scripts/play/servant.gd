@@ -1,4 +1,4 @@
-extends "res://scripts/play/mate.gd"
+extends "res://scripts/play/legs.gd"
 ## The legs and the head of a servant: it keeps to its master, goes for whatever he fights, uses its two skills by itself, and carries him when he sits on it.
 var mouth := Vector3.ZERO # where its breath and its shots begin
 var carrier # the walker that sits on it, null while it runs free
@@ -35,7 +35,7 @@ func _there(b, spot: Vector3) -> void: # at its master's side in a wink
 		y = lead.y
 	put(Vector3(spot.x, y, spot.z), b.body.yaw)
 
-func think(b, h, _n: int, dt: float) -> void:
+func think(b, h, dt: float) -> void:
 	carrier = null
 	var lead: Vector3 = b.body.position
 	var world: Node3D = b.world
@@ -81,7 +81,7 @@ func think(b, h, _n: int, dt: float) -> void:
 	if b.rng.randf() < dt * 2.0 and gap < 9.0:
 		for id in h.kit:
 			if not b.ready_skill(id, h): continue
-			if id == "sv_qilin1" and not b.heroes.any(func(q): return q.alive() and q.hp < q.hp_max * 0.7): continue
+			if id == "sv_qilin1" and not (b.me.alive() and b.me.hp < b.me.hp_max * 0.7): continue
 			if b.skill(id, h, prey): return
 	var reach: float = h.k.reach
 	if gap <= reach + 0.2 and h.cool <= 0.0:

@@ -22,6 +22,11 @@ const TINT := [Color(0.16, 0.42, 0.58), Color(0.14, 0.46, 0.50), Color(0.22, 0.3
 
 const Crowd = preload("res://scripts/world/crowd.gd")
 const Wreck = preload("res://scripts/world/wreck.gd")
+const Shop = preload("res://scripts/world/shops.gd")
+## Houses one can walk into: [kind, foot of the door, which way it looks, width and height of the door]
+const OPEN := [["guild", Vector3(0, 1.42, -36.0), 0.0, Vector2(6.0, 6.4)], ["forge", Vector3(-32.0, 0.06, -8.0), PI / 2, Vector2(3.4, 4.3)], ["dojo", Vector3(-32.0, 0.06, 7.0), PI / 2, Vector2(3.4, 4.3)]]
+var rooms: Array = []
+var here := Vector3.ZERO
 var crowd := Crowd.new()
 var wreck := Wreck.new()
 var roofs: Array = [] # [middle, size] of flat roofs
@@ -64,9 +69,6 @@ func plan(s: Solids) -> void:
 	_railway()
 	_cars()
 	wreck.solids = s
-	_door(Vector3(0, 1.36, -35.92), 0.0, "guild", Color(0.25, 0.70, 1.0), 6.0, 6.4)
-	_door(Vector3(-31.92, 0, -8), PI / 2, "forge", Color(1.0, 0.55, 0.15))
-	_door(Vector3(-31.92, 0, 7), PI / 2, "dojo", Color(1.0, 0.25, 0.45))
 	stones = [[_spot(15, 21, 1.6), -2.4, "จัตุรัสกลางเมือง"], [Vector3(-7, 124, -57), 0.0, "ยอดศูนย์ฮันเตอร์"], [_spot(-92, 46, 1.6), 0.0, "สวนตะวันตก"], [_spot(184, 92, 1.6), 0.0, "สวนตะวันออก"], [_spot(-46, 138, 1.6), 0.0, "สวนทางใต้"]]
 	finds = [[Vector3(8, 124, -58), 0.6, 2], [_spot(-98, 38), 0.4, 0], [_spot(92, -52), 2.0, 0], [_spot(190, 84), 1.0, 0], [_spot(-40, 146), 2.6, 1]]
 	for q in [Vector3(-60, 0, -60), Vector3(70, 0, 40), Vector3(-150, 0, -20), Vector3(140, 0, -140), Vector3(40, 0, 180), Vector3(-130, 0, 170)]: # on roofs, for those who fly
@@ -128,9 +130,12 @@ func _houses(c: Vector3, ring: int, low: bool) -> void:
 		var h := 3.4 * (rng.randi_range(4, 6) if ring == 1 else rng.randi_range(3, 7)) + 1.4
 		var m := _part(hard, p)
 		var col: Color = PAINT[rng.randi() % PAINT.size()] * rng.randf_range(0.94, 1.06)
+		var from: int = m[5].size()
 		Form.loft(m, _at(p), [[0.0, x, z, 9.0], [h, x, z, 9.0]], 16, col, Form.HOUSE, false)
+		var open := _open(m, from, p, x, z, h + 0.25)
 		_roof_line(m, _at(p), x, z, h, 9.0, 16)
-		solids.add(p + Vector3(0, h * 0.5 + 0.12, 0), Vector3(x * 2.0, h + 0.25, z * 2.0))
+		if not open:
+			solids.add(p + Vector3(0, h * 0.5 + 0.12, 0), Vector3(x * 2.0, h + 0.25, z * 2.0))
 		h += 0.25
 		roofs.append([p + Vector3(0, h, 0), Vector2(x, z) * 2.0])
 		if rng.randf() < 0.55: # a set-back floor under a curved roof
@@ -141,6 +146,22 @@ func _houses(c: Vector3, ring: int, low: bool) -> void:
 		for q in 3: # gardens on the edge of the roof
 			var a := rng.randf() * TAU
 			_leaf(p + Vector3(clampf(sin(a) * 1.5, -1, 1) * (x - 1.0), h + 0.5, clampf(cos(a) * 1.5, -1, 1) * (z - 1.0)), Vector3(1.5, 0.8, 1.5), 5, 2.3, [0, 2, 0, 1][q % 4], q == 3)
+
+## If one of the open doors is in the wall of this house: cuts it out and puts a room behind it.
+func _open(m: Array, from: int, p: Vector3, x: float, z: float, h: float) -> bool:
+	for q in OPEN:
+		var at := _at(q[1], q[2])
+		var in_ := at * Vector3(0, 0, -1.0)
+		if absf(in_.x - p.x) > x or absf(in_.z - p.z) > z:
+			continue
+		Shop.cut(m, from, at, q[3].x, q[3].y)
+		var r := Shop.new()
+		var side := absf(sin(q[2])) > 0.5
+		var off: float = (at.affine_inverse() * p).x # how far the middle of the house is from the door
+		r.settle(q[0], at, Vector3(-off, q[3].x, q[3].y), Vector3((z if side else x) * 2.0, h, (x if side else z) * 2.0), solids)
+		rooms.append(r)
+		return true
+	return false
 
 func _podium(p: Vector3, col: Color) -> float:
 	var m := _part(hard, p)
@@ -312,10 +333,11 @@ func _avenue(c: Vector3) -> void:
 func _tower() -> void:
 	var c := Vector3(0, 0, -P - 4)
 	var m := _part(hard, c)
+	var from: int = m[5].size()
 	Form.loft(m, _at(c), [[0.0, 19, 14, 12.0], [17.0, 19, 14, 12.0]], 36, Color(0.12, 0.36, 0.56), Form.GLASS)
+	_open(m, from, c, 19, 14, 18.2)
 	Form.loft(m, _at(c), [[16.8, 19.2, 14.2, 10.0], [17.4, 21.0, 16.0, 8.0], [18.2, 21.0, 16.0, 8.0]], 36, WHITE, Form.PLAIN)
 	Form.loft(m, _at(c), [[17.55, 21.06, 16.06, 8.0], [17.85, 21.06, 16.06, 8.0]], 36, AQUA, Form.LIGHT, false)
-	solids.add(c + Vector3(0, 9.1, 0), Vector3(38, 18.2, 28))
 	var o := c + Vector3(0, 0, -2)
 	var core := []
 	for k in 15:
@@ -369,7 +391,7 @@ func _square() -> void:
 		var p := Vector3(sin(a) * 27.6, 0, cos(a) * 27.6)
 		if absf(p.x) < 9.0:
 			continue
-		if p.x < 0.0 and absf(p.z) < 9.0: # one tree between the doors, none before them
+		if absf(p.z) < 9.0: # one tree between the doors, none before them
 			if p.z > 0.0:
 				continue
 			p.z = -0.4
@@ -440,6 +462,10 @@ func build() -> void:
 	fm.shader = load("res://shaders/world/form.gdshader")
 	fm.set_shader_parameter("noise", noise)
 	_materials()
+	for r in rooms: # they are done long before the rest of the city
+		r.skin = fm
+		add_child(r)
+		r.build()
 	var g := MeshInstance3D.new()
 	var pm := PlaneMesh.new()
 	pm.size = Vector2(598, 598)
@@ -479,7 +505,6 @@ func build() -> void:
 	for c in cars:
 		_ranged(_many(car, cars[c]), 0.0, 170.0, false)
 	_train()
-	_hang_doors(Color(0.80, 0.79, 0.77, 0.0))
 	add_child(wreck)
 	add_child(crowd)
 	crowd.start(car, prop, GATE)
@@ -581,6 +606,10 @@ func _train() -> void:
 func tick(dt: float) -> void:
 	_t += dt
 	crowd.tick(dt)
+	for r in rooms:
+		if r.door_at().distance_to(here) < 50.0:
+			r.tick(dt)
+			r.stand(here)
 	wreck.tick(dt)
 	for q in spin:
 		q[0].basis = q[1] * Basis(Vector3.UP, _t * q[2])
@@ -611,7 +640,7 @@ func daylight(n: float) -> void:
 	fm.set_shader_parameter("sky_low", Vector3(0.10, 0.13, 0.26).lerp(Vector3(0.72, 0.86, 0.98), day))
 	fm.set_shader_parameter("sky_high", Vector3(0.02, 0.03, 0.10).lerp(Vector3(0.10, 0.34, 0.78), day))
 	sea.set_shader_parameter("light", lerpf(1.0, 0.16, smoothstep(0.86, 1.0, k)))
-	sea.set_shader_parameter("sky", Vector3(0.95, 0.62, 0.55).lerp(Vector3(0.62, 0.82, 0.98), smoothstep(0.1, 0.7, day)))
+	sea.set_shader_parameter("sky", Vector3(0.95, 0.62, 0.55).lerp(Vector3(0.62, 0.82, 0.98), smoothstep(0.1, 0.7, day)).lerp(Vector3(0.60, 0.85, 1.60), smoothstep(0.88, 1.0, k))) # at night the water holds the blue of the sky
 	prop.set_shader_parameter("shine", lerpf(0.12, 1.0, smoothstep(0.1, 0.7, k)))
 	halo.set_shader_parameter("shine", smoothstep(0.15, 0.8, k))
 
@@ -626,7 +655,41 @@ func turf(x: float, z: float) -> float:
 		return 0.0
 	return 0.0 if absf(g.length() - 7.0 - 1.5 * sin(atan2(z, x) * 3.0)) < 1.5 or g.length() < 4.0 else 0.85
 
+## The room one stands in, or null.
+func _room() -> Node3D:
+	for r in rooms:
+		if r.holds(here):
+			return r
+	return null
+
+## What the shops offer, and where. The training ground needs a game that knows it (see WORLD.md).
+func spots() -> Array:
+	var o := []
+	for r in rooms:
+		if r.door_at().distance_to(here) > 45.0:
+			continue
+		for q in r.places:
+			if q[1] != "ลานซ้อม" or drill:
+				o.append({"pos": r.transform * q[0], "name": q[1]})
+	return o
+
+## In front of the door of a shop, for those who come out of the old separate rooms.
+func step_out(kind: String) -> Transform3D:
+	for r in rooms:
+		if r.called == kind:
+			var z: Vector3 = r.transform.basis.z
+			var p: Vector3 = r.door_at() + z * 2.4
+			return Transform3D(Basis(Vector3.UP, atan2(-z.x, -z.z)), Vector3(p.x, solids.floor_at(p.x, p.y + 0.3, p.z, 0.0), p.z))
+	return spawn()
+
+var drill := false
+
+## Doors for the small map.
+func shops() -> Array:
+	return rooms.map(func(r): return {"pos": r.door_at(), "name": r.NAME[r.called], "room": r.transform.origin})
+
 func focus(p: Vector3, _v: Vector3) -> void:
+	here = p
 	crowd.here = p
 
 func push(p: Vector3, r: float) -> Vector3:
@@ -677,7 +740,8 @@ func bound(p: Vector3) -> Vector3:
 	return Vector3(clampf(p.x, -EDGE, EDGE), p.y, clampf(p.z, -EDGE, EDGE))
 
 func top() -> float:
-	return TOP
+	var r := _room()
+	return r.lid() if r else TOP
 
 ## The gate is the only way out, and where it leads is decided when it opens.
 func exits() -> Array:

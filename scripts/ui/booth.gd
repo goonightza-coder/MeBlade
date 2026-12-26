@@ -117,9 +117,7 @@ func _build(q: Dictionary, god: Dictionary, armed: bool, alone := true) -> void:
 		_clear()
 		size = Vector2i(440, 620)
 	if act: act.rig.queue_free()
-	var look: Dictionary = q.me.duplicate()
-	look.shield = q.get("shield", "")
-	var r := People.make(q.who, q.cls, q.arm, q.coat, look, god)
+	var r := People.make(q.who, q.cls, q.arm, q.coat, People.more_of(q), god)
 	add_child(r)
 	r.set_meta("size", r.scale)
 	act = Actor.new(r, q.cls)
@@ -137,7 +135,7 @@ var _busts: Array = []
 
 ## The picture of a face, null until it is taken.
 func face_of(q: Dictionary) -> Texture2D:
-	var s: String = q.who + str(q.me) + q.cls
+	var s: String = q.who + str(q.me) + q.get("cut", q.cls)
 	if not faces.has(s) and not _wait.any(func(w): return w[0] == s) and DisplayServer.get_name() != "headless":
 		_wait.append([s, q])
 	return faces.get(s)

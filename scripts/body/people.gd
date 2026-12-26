@@ -292,18 +292,17 @@ static func _hold(r: Rig, mesh: String, bones: Array, mat: Material) -> Array:
 
 ## A person: who (WHO), cls (tank ..), tier of the weapon (c r l n g, or the name of a god's weapon).
 ## own: what the player has made of the person: hc, iris, skin (numbers of a colour, -1 the born one), tall, wide, shape, shield (tier).
+## cut: the shape of the coat (tank ..), other: [kind, tier] of the second weapon, which is there but put away
 ## god: parts of the shape of a god: outfit, crown, back, arms, souls
 static func make(who: String, cls: String, tier := "l", coat := "r", me := {}, god := {}) -> Rig:
 	var w: Array = look(who, me)
 	var suit: bool = god.has("outfit")
-	var body := "o_%s_%s" % [w[0], god.outfit if suit else cls]
+	var body := "o_%s_%s" % [w[0], god.outfit if suit else me.get("cut", cls)]
 	var r := _frame(body)
 	r.scale = Vector3(1.0 + 0.07 * me.get("wide", 0.0), 1.0 + 0.07 * me.get("tall", 0.0), 1.0 + 0.07 * me.get("wide", 0.0)) * (1.03 if w[0] == "m" else 0.98)
 	r.two_handed = false
 	var own := _mat("body", {"pal": _pal_of(body, info.body[body].pal) if suit else _coat(coat)}, 0.0020) # the player thins out alone
 	var arm := _mat("body", {"pal": _pal}, 0.0014)
-	var held := arm_of(cls, tier)
-	var arm2: ShaderMaterial = _mat("body", {"pal": _pal_of(held, info.box[held][2])}, 0.0014) if info.box[held].size() > 2 else arm
 	var b := _part(("res://assets/gods/" if suit else D) + body + ".res", [own])
 	b.set_instance_shader_parameter("tone", lin(w[2]))
 	_wear(r, b, info.body[body].bind)
@@ -319,17 +318,23 @@ static func make(who: String, cls: String, tier := "l", coat := "r", me := {}, g
 	e.mesh = _shaped("e_" + w[1], w[1], me.get("m", {}))
 	_wear(r, e, info.body["e_" + w[1]].bind)
 	var extra: Array = [] # materials that came with single pieces
-	var arms := _hold(r, held, ["weapon", "hd_l"] if cls == "swift" else ["weapon"], arm2)
-	r.blade_len = info.box[held][1].y
-	if cls == "tank":
-		var board: String = me.get("shield", "") if me.get("shield", "") != "" else (tier if tier.length() == 1 else "g")
-		board = "w_" + board if board.length() > 1 else "w_shield_" + board
-		var arm3: ShaderMaterial = _mat("body", {"pal": _pal_of(board, info.box[board][2])}, 0.0014) if info.box[board].size() > 2 else arm
-		if arm3 != arm: extra.append(arm3)
-		arms += _hold(r, board, ["shield"], arm3)
-	r.set_meta("arms", arms)
+	var both := {} # kind of weapon -> [its pieces, how long the blade is]
+	for q in [[cls, tier]] + ([me.other] if me.has("other") else []):
+		var held := arm_of(q[0], q[1])
+		var arm2: ShaderMaterial = _mat("body", {"pal": _pal_of(held, info.box[held][2])}, 0.0014) if info.box[held].size() > 2 else arm
+		if arm2 != arm: extra.append(arm2)
+		var arms := _hold(r, held, ["weapon", "hd_l"] if q[0] == "swift" else ["weapon"], arm2)
+		if q[0] == "tank":
+			var board: String = me.get("shield", "") if me.get("shield", "") != "" else (q[1] if q[1].length() == 1 else "g")
+			board = "w_" + board if board.length() > 1 else "w_shield_" + board
+			var arm3: ShaderMaterial = _mat("body", {"pal": _pal_of(board, info.box[board][2])}, 0.0014) if info.box[board].size() > 2 else arm
+			if arm3 != arm: extra.append(arm3)
+			arms += _hold(r, board, ["shield"], arm3)
+		both[q[0]] = [arms, info.box[held][1].y]
+	r.set_meta("both", both)
+	take_arm(r, cls)
 	var more := []
-	var mats: Array = [own, arm, arm2] + extra + hm
+	var mats: Array = [own, arm] + extra + hm
 	if not suit and coat.length() > 1: # armour of a set goes over the coat, and what floats behind when the set is whole
 		for n in ["x_suit_" + coat] + (["x_whole_" + coat] if me.get("whole", "") == coat else []):
 			var m := _mat("body", {"pal": _pal_of(n, info.body[n].pal)}, 0.0013)
@@ -352,7 +357,9 @@ static func make(who: String, cls: String, tier := "l", coat := "r", me := {}, g
 			if k == "back": x.set_meta("bind", bind)
 			more.append(x)
 			mats.append(m)
-	r.set_meta("parts", [b, h, e] + arms + more)
+	var every := []
+	for c in both: every += both[c][0]
+	r.set_meta("parts", [b, h, e] + every + more)
 	r.set_meta("mats", mats)
 	for p in parts(r):
 		p.lod_bias = 0.6 # the camera never comes near enough to tell
@@ -418,6 +425,24 @@ static func fade(r: Rig, k: float) -> void:
 		m.set_shader_parameter("near_fade", k)
 		if m.next_pass:
 			m.next_pass.set_shader_parameter("near_fade", k)
+
+## Which of the two weapons is in the hand.
+static func take_arm(r: Rig, cls: String) -> void:
+	var both: Dictionary = r.get_meta("both", {})
+	for c in both:
+		if c != cls:
+			for a in both[c][0]: a.visible = false
+	if both.has(cls):
+		r.set_meta("arms", both[cls][0])
+		r.blade_len = both[cls][1]
+		for a in both[cls][0]: a.visible = true
+## What make() has to know besides the person himself, out of a look (main.look_of).
+static func more_of(q: Dictionary) -> Dictionary:
+	var o: Dictionary = q.me.duplicate()
+	o.shield = q.get("shield", "")
+	if q.has("cut"): o.cut = q.cut
+	if q.has("other"): o.other = q.other
+	return o
 
 static func show_arms(r: Rig, on: bool) -> void:
 	for a in r.get_meta("arms", []):

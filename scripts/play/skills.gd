@@ -2,17 +2,19 @@ extends RefCounted
 ## Classes, skills, cuts and foes: the numbers of MeBlade, set anew for walking freely.
 const ORDER := ["tank", "swift", "mage", "great"]
 ## cut = seconds between cuts, hit = until the blade lands, chain = the cuts one after the other, mult = how hard each is
+const LIFE := 125.0 # of everybody at the first level; what one holds does not change it
+## The kinds of weapons. One carries two of them, and whichever is in the hand decides how one fights.
 const CLASS := {
-	"tank": {"name": "แทงค์", "col": Color(0.45, 0.66, 1.0), "hp": 150.0, "atk": 9.2, "cut": 0.36, "hit": 0.13, "reach": 2.7, "dashes": 1, "dash_cd": 1.1, "chain": ["rtl", "ltr", "rise", "down"], "mult": [1.0, 1.0, 1.1, 1.7], "pick": ["bash", "charge", "quake", "heal"]},
-	"swift": {"name": "โจมตีเร็ว", "col": Color(0.86, 0.45, 1.0), "hp": 115.0, "atk": 7.4, "cut": 0.25, "hit": 0.09, "reach": 2.5, "dashes": 2, "dash_cd": 1.3, "chain": ["rise", "rtl", "ltr", "rtl", "cross"], "mult": [0.9, 0.9, 1.0, 1.0, 1.7], "pick": ["pierce", "storm", "knives", "vanish"]},
-	"mage": {"name": "นักเวท", "col": Color(0.38, 0.85, 1.0), "hp": 100.0, "atk": 7.6, "cut": 0.40, "hit": 0.13, "reach": 14.0, "dashes": 1, "dash_cd": 1.3, "chain": ["cast", "cast", "cast"], "mult": [1.0, 1.0, 1.6], "pick": ["fire", "bolt", "ice", "meteor"]},
+	"tank": {"name": "ดาบและโล่", "col": Color(0.45, 0.66, 1.0), "hp": 150.0, "atk": 9.2, "cut": 0.36, "hit": 0.13, "reach": 2.7, "dashes": 1, "dash_cd": 1.1, "chain": ["rtl", "ltr", "rise", "down"], "mult": [1.0, 1.0, 1.1, 1.7], "pick": ["bash", "charge", "quake", "heal"]},
+	"swift": {"name": "มีดคู่", "col": Color(0.86, 0.45, 1.0), "hp": 115.0, "atk": 7.4, "cut": 0.25, "hit": 0.09, "reach": 2.5, "dashes": 2, "dash_cd": 1.3, "chain": ["rise", "rtl", "ltr", "rtl", "cross"], "mult": [0.9, 0.9, 1.0, 1.0, 1.7], "pick": ["pierce", "storm", "knives", "vanish"]},
+	"mage": {"name": "ไม้เท้า", "col": Color(0.38, 0.85, 1.0), "hp": 100.0, "atk": 7.6, "cut": 0.40, "hit": 0.13, "reach": 14.0, "dashes": 1, "dash_cd": 1.3, "chain": ["cast", "cast", "cast"], "mult": [1.0, 1.0, 1.6], "pick": ["fire", "bolt", "ice", "meteor"]},
 	"great": {"name": "ดาบใหญ่", "col": Color(1.0, 0.42, 0.30), "hp": 135.0, "atk": 12.2, "cut": 0.52, "hit": 0.20, "reach": 3.2, "dashes": 1, "dash_cd": 1.1, "chain": ["rtl", "ltr", "down"], "mult": [1.0, 1.15, 2.0], "pick": ["sweep", "split", "leap", "rage"]}}
 ## what: rush, around (round the fighter), at (at the target), shot, buff
 const SKILL := {
 	"bash": {"name": "กระแทกโล่", "txt": "กระแทกด้านหน้า ศัตรูมึน", "cd": 6.0, "what": "around", "r": 3.0, "front": true, "dmg": 2.2, "stun": 1.3, "push": 5.0, "wait": 0.16},
 	"charge": {"name": "พุ่งชน", "txt": "พุ่งเข้าชนศัตรูไกล", "cd": 9.0, "what": "rush", "r": 1.8, "dmg": 3.2, "stun": 1.2, "push": 5.0, "secs": 0.42},
 	"quake": {"name": "ทุบพื้น", "txt": "สะเทือนรอบตัว ศัตรูมึน", "cd": 14.0, "what": "around", "r": 4.6, "dmg": 3.6, "stun": 1.1, "push": 3.0, "wait": 0.34},
-	"heal": {"name": "ฟื้นพลัง", "txt": "ฟื้นเลือดทั้งทีม", "cd": 24.0, "what": "buff"},
+	"heal": {"name": "ฟื้นพลัง", "txt": "ฟื้นเลือดทันที 45%", "cd": 24.0, "what": "buff"},
 	"pierce": {"name": "พุ่งทะลุ", "txt": "พุ่งทะลุไปโผล่ด้านหลัง", "cd": 7.0, "what": "rush", "through": true, "r": 1.7, "dmg": 4.4, "stun": 0.6, "secs": 0.22},
 	"storm": {"name": "ฟันพายุ", "txt": "ฟันรอบตัว 4 ครั้ง", "cd": 10.0, "what": "around", "r": 3.2, "dmg": 1.5, "hits": 4, "every": 0.17, "wait": 0.10},
 	"knives": {"name": "มีดบิน", "txt": "ขว้างมีด 3 เล่ม", "cd": 8.0, "what": "shot", "count": 3, "dmg": 1.7, "speed": 20.0, "wait": 0.18},
@@ -26,7 +28,7 @@ const SKILL := {
 	"leap": {"name": "กระโดดฟัน", "txt": "กระโดดฟันจากฟ้า", "cd": 11.0, "what": "rush", "high": true, "r": 3.0, "dmg": 3.6, "stun": 1.0, "push": 3.0, "secs": 0.50},
 	"rage": {"name": "คลั่ง", "txt": "ตีแรงขึ้น 7 วินาที", "cd": 20.0, "what": "buff", "buff": "rage", "t": 7.0},
 	"disk": {"name": "ขว้างโล่", "txt": "ขว้างแล้วเด้งไปตัวถัดไป", "cd": 10.0, "what": "shot", "dmg": 3.0, "speed": 14.0, "wait": 0.26},
-	"wall": {"name": "กำแพงแสง", "txt": "กันดาเมจให้ทั้งทีม 4 วินาที", "cd": 18.0, "what": "buff", "buff": "aegis", "t": 4.0, "team": 14.0},
+	"wall": {"name": "กำแพงแสง", "txt": "กำแพงแสงกันดาเมจ 5 วินาที", "cd": 18.0, "what": "buff", "buff": "aegis", "t": 5.0, "team": 14.0},
 	"clone": {"name": "ร่างเงา", "txt": "ทิ้งร่างเงาล่อศัตรู 5 วินาที", "cd": 16.0, "what": "buff", "buff": "clone", "t": 5.0},
 	"poison": {"name": "ดาบพิษ", "txt": "ฟันแล้วติดพิษ 7 วินาที", "cd": 15.0, "what": "buff", "buff": "poison", "t": 7.0},
 	"barrier": {"name": "บาเรีย", "txt": "กันดาเมจตัวเอง 4 วินาที", "cd": 16.0, "what": "buff", "buff": "aegis", "t": 4.0},
@@ -37,7 +39,7 @@ const SKILL := {
 	"chain": {"name": "โซ่ดึง", "txt": "ดึงศัตรูตัวไกลเข้ามาจนมึน", "cd": 10.0, "what": "hook", "dmg": 1.8, "stun": 1.2, "wait": 0.22},
 	"taunt": {"name": "ท้าทาย", "txt": "ศัตรูทุกตัวหันมาตีเรา เราแกร่งขึ้น", "cd": 14.0, "what": "around", "r": 9.0, "dmg": 0.2, "wait": 0.25, "taunt": true, "self": {"stone": 4.0}},
 	"thorn": {"name": "เกราะหนาม", "txt": "โดนตีแล้วสะท้อนกลับ 8 วินาที", "cd": 18.0, "what": "buff", "self": {"thorn": 8.0}},
-	"banner": {"name": "ธงศึก", "txt": "ทั้งทีมตีแรงขึ้น 25% 8 วินาที", "cd": 22.0, "what": "buff", "team": 14.0, "self": {"might": 8.0}},
+	"banner": {"name": "ธงศึก", "txt": "เราและผู้รับใช้ตีแรงขึ้น 25% 8 วินาที", "cd": 22.0, "what": "buff", "team": 14.0, "self": {"might": 8.0}},
 	"rain": {"name": "ฝนมีด", "txt": "มีดเงาตกใส่ทั้งวง", "cd": 13.0, "what": "at", "r": 3.8, "dmg": 1.15, "hits": 5, "every": 0.15, "wait": 0.25},
 	"disc": {"name": "วงจักรเงา", "txt": "จักรหมุนรอบตัว เดินไปด้วยได้", "cd": 12.0, "what": "around", "r": 3.6, "dmg": 0.9, "hits": 6, "every": 0.22, "wait": 0.1, "free": true},
 	"step": {"name": "ก้าวพริบตา", "txt": "ฟันศัตรูทุกตัวในพริบตา", "cd": 16.0, "what": "step", "dmg": 3.2, "stun": 0.5},
@@ -91,7 +93,7 @@ const SKILL := {
 	"w_lotus2": {"name": "กลีบเหมันต์", "txt": "กลีบน้ำแข็ง 8 กลีบพุ่งหาเป้าเอง", "cd": 9.0, "what": "shot", "count": 8, "home": true, "dmg": 0.49, "speed": 13.0, "wait": 0.20},
 	"w_magma1": {"name": "ผ่านรกโลกันตร์", "txt": "ฟันแผ่นดินแยก ลาวาปะทุสองรอบ", "cd": 14.0, "what": "line", "len": 11.0, "wide": 1.8, "dmg": 3.87, "stun": 0.8, "burn": 3.0, "wait": 0.42, "then": [[0.50, {"what": "line", "len": 11.0, "wide": 2.8, "dmg": 2.46, "burn": 3.0}]]},
 	"w_magma2": {"name": "เขาอสูรขวิด", "txt": "พุ่งขวิดศัตรูลอย แล้วคลั่ง 4 วินาที", "cd": 13.0, "what": "rush", "r": 2.8, "dmg": 3.34, "stun": 1.0, "up": 6.4, "secs": 0.38, "self": {"fury": 4.0}},
-	"w_tort1": {"name": "กระดองหมื่นปี", "txt": "กระดองคุ้มทั้งทีม แล้วระเบิดแรงสะสม", "cd": 18.0, "what": "buff", "team": 14.0, "self": {"aegis": 2.6}, "then": [[2.6, {"what": "around", "r": 6.5, "dmg": 5.78, "stun": 1.4, "push": 5.0, "boom": true}]]},
+	"w_tort1": {"name": "กระดองหมื่นปี", "txt": "กระดองคุ้มกาย แล้วระเบิดแรงสะสม", "cd": 18.0, "what": "buff", "team": 14.0, "self": {"aegis": 2.6}, "then": [[2.6, {"what": "around", "r": 6.5, "dmg": 5.78, "stun": 1.4, "push": 5.0, "boom": true}]]},
 	"w_tort2": {"name": "งูดำรัดวิญญาณ", "txt": "งูยักษ์รัดศัตรูมารวมกันจนมึน", "cd": 13.0, "what": "at", "r": 4.4, "dmg": 0.81, "hits": 5, "every": 0.25, "pull": 2.8, "stun": 1.6, "wait": 0.28},
 	"w_bird1": {"name": "หงส์เพลิงผงาดฟ้า", "txt": "กลายเป็นหงส์โฉบลง ไฟระเบิดสองชั้น", "cd": 14.0, "what": "rush", "high": true, "r": 3.2, "dmg": 2.45, "burn": 3.0, "stun": 0.8, "secs": 0.55, "then": [[0.28, {"what": "around", "r": 5.0, "dmg": 1.77, "burn": 3.0}], [0.65, {"what": "shot", "count": 6, "home": true, "dmg": 0.41, "speed": 12.0}]]},
 	"w_bird2": {"name": "ฝนขนนกเพลิง", "txt": "ขนนกไฟตกตามเป้าไม่หยุด", "cd": 12.0, "what": "at", "r": 4.0, "dmg": 0.66, "hits": 8, "every": 0.16, "burn": 2.0, "wait": 0.25, "follow": true},
@@ -109,24 +111,24 @@ const SKILL := {
 	"w_fang1": {"name": "กรงเล็บโลกันตร์", "txt": "พุ่งทะลุ แล้วกรงเล็บผีผุดจากพื้น 3 ครั้ง", "cd": 12.0, "what": "rush", "through": true, "r": 2.4, "dmg": 2.38, "secs": 0.22, "stun": 0.5, "burn": 3.0, "then": [[0.28, {"what": "at", "r": 3.2, "dmg": 1.06}], [0.50, {"what": "at", "r": 3.6, "dmg": 1.06}], [0.75, {"what": "at", "r": 4.2, "dmg": 1.58, "stun": 1.0}]]},
 	# only the servants have these, see pets.gd
 	"sv_wolf1": {"name": "กระโจนเหมันต์", "txt": "กระโจนกัด น้ำแข็งแตกรอบตัว ศัตรูช้าลง", "cd": 9.0, "what": "rush", "high": true, "r": 2.8, "dmg": 2.6, "stun": 0.8, "slow": 3.0, "secs": 0.42, "then": [[0.18, {"what": "around", "r": 4.4, "dmg": 1.3, "slow": 3.0}]]},
-	"sv_wolf2": {"name": "หอนจันทร์เยือก", "txt": "ศัตรูรอบตัวช้าลง ทั้งทีมตีแรงขึ้น 6 วินาที", "cd": 16.0, "what": "around", "r": 8.0, "dmg": 1.0, "slow": 5.0, "stun": 0.6, "wait": 0.45, "team": 20.0, "self": {"might": 6.0}},
+	"sv_wolf2": {"name": "หอนจันทร์เยือก", "txt": "ศัตรูรอบตัวช้าลง เราตีแรงขึ้น 6 วินาที", "cd": 16.0, "what": "around", "r": 8.0, "dmg": 1.0, "slow": 5.0, "stun": 0.6, "wait": 0.45, "team": 20.0, "self": {"might": 6.0}},
 	"sv_tiger1": {"name": "เขี้ยวอัสนีไล่ล่า", "txt": "สายฟ้ากระโดดใส่ศัตรู 6 ตัว", "cd": 9.0, "what": "chain", "n": 6, "dmg": 2.3, "stun": 0.6, "wait": 0.20},
 	"sv_tiger2": {"name": "พยัคฆ์คำรามฟ้า", "txt": "คำรามจนมึน แล้วฟ้าผ่ารอบตัว 3 ระลอก", "cd": 15.0, "what": "around", "r": 6.0, "dmg": 1.6, "stun": 1.3, "wait": 0.35, "then": [[0.30, {"what": "around", "r": 6.4, "dmg": 1.1}], [0.60, {"what": "around", "r": 6.8, "dmg": 1.1}], [0.95, {"what": "around", "r": 7.2, "dmg": 1.8, "stun": 0.8}]]},
 	"sv_horse1": {"name": "ควบทะลวงยมโลก", "txt": "กองอาชาผีวิ่งทะลุแถว ดูดเลือดคืนให้นาย", "cd": 10.0, "what": "line", "len": 13.0, "wide": 2.2, "dmg": 3.0, "push": 5.0, "drain": 0.12, "wait": 0.28},
 	"sv_horse2": {"name": "ประตูวิญญาณ", "txt": "หัวกะโหลก 8 ดวงออกล่าศัตรูเอง", "cd": 14.0, "what": "shot", "count": 8, "home": true, "dmg": 0.75, "speed": 11.0, "wait": 0.32},
-	"sv_qilin1": {"name": "เมฆามงคลหยก", "txt": "ฟื้นเลือดทั้งทีม 22% และกันดาเมจ 2.5 วินาที", "cd": 20.0, "what": "buff", "team": 24.0, "heal": 0.22, "self": {"aegis": 2.5}},
+	"sv_qilin1": {"name": "เมฆามงคลหยก", "txt": "ฟื้นเลือดเจ้านาย 22% และกันดาเมจ 2.5 วินาที", "cd": 20.0, "what": "buff", "team": 24.0, "heal": 0.22, "self": {"aegis": 2.5}},
 	"sv_qilin2": {"name": "เสาหยกพิทักษ์ฟ้า", "txt": "เสาหยกผุดล้อมศัตรูจนมึน แล้วระเบิด", "cd": 13.0, "what": "at", "r": 4.0, "dmg": 0.9, "hits": 3, "every": 0.24, "stun": 1.2, "wait": 0.28, "then": [[0.90, {"what": "at", "r": 4.6, "dmg": 2.2, "stun": 0.8}]]},
 	"sv_pega1": {"name": "ปีกแสงโอลิมปัส", "txt": "ม้าแสงพุ่งทะลุแถว ขนนกตามไล่ล่า", "cd": 11.0, "what": "line", "len": 14.0, "wide": 2.2, "dmg": 2.5, "stun": 0.5, "wait": 0.28, "then": [[0.35, {"what": "shot", "count": 6, "dmg": 0.45, "speed": 15.0}]]},
 	"sv_pega2": {"name": "อัสนีกีบสวรรค์", "txt": "กระทืบเท้าเรียกฟ้าผ่าตามเป้า 6 ครั้ง", "cd": 13.0, "what": "at", "r": 3.8, "dmg": 0.85, "hits": 6, "every": 0.18, "stun": 0.5, "wait": 0.35, "follow": true},
 	"sv_sphinx1": {"name": "เนตรสุริยะพิพากษา", "txt": "ลำแสงจากดวงตากวาดสนาม 3 เส้น เผาไหม้", "cd": 11.0, "what": "line", "len": 15.0, "wide": 1.5, "turn": -0.35, "dmg": 1.5, "burn": 3.0, "wait": 0.30, "then": [[0.18, {"what": "line", "len": 15.0, "wide": 1.5, "dmg": 1.5, "burn": 3.0}], [0.36, {"what": "line", "len": 15.0, "wide": 1.5, "turn": 0.35, "dmg": 1.5, "burn": 3.0}]]},
 	"sv_sphinx2": {"name": "ทรายดูดพีระมิด", "txt": "ทรายดูดศัตรูเข้ากลาง แล้วพีระมิดแสงทับ", "cd": 16.0, "what": "at", "r": 5.0, "dmg": 0.45, "hits": 5, "every": 0.24, "pull": 2.8, "wait": 0.28, "then": [[1.35, {"what": "at", "r": 4.6, "dmg": 3.4, "stun": 1.4, "exec": [0.4, 1.5]}]]},
 	"sv_bird1": {"name": "หงส์เพลิงโฉบฟ้า", "txt": "พุ่งโฉบเป็นลูกไฟ เปลวไฟลามสองชั้น", "cd": 10.0, "what": "rush", "high": true, "r": 3.4, "dmg": 2.6, "burn": 3.0, "stun": 0.6, "secs": 0.46, "then": [[0.22, {"what": "around", "r": 5.0, "dmg": 1.2, "burn": 3.0}], [0.46, {"what": "around", "r": 6.4, "dmg": 1.0, "burn": 3.0}]]},
-	"sv_bird2": {"name": "นิพพานเพลิง", "txt": "ใครล้มใน 15 วินาทีจะลุกทันที ไฟเผารอบตัว", "cd": 26.0, "what": "around", "r": 5.6, "dmg": 2.0, "burn": 4.0, "wait": 0.40, "team": 24.0, "heal": 0.10, "self": {"scarab": 15.0}},
+	"sv_bird2": {"name": "นิพพานเพลิง", "txt": "ถ้าล้มใน 15 วินาที จะลุกทันที ไฟเผารอบตัว", "cd": 26.0, "what": "around", "r": 5.6, "dmg": 2.0, "burn": 4.0, "wait": 0.40, "team": 24.0, "heal": 0.10, "self": {"scarab": 15.0}},
 	"sv_drag1": {"name": "ลมหายใจมังกรคราม", "txt": "ลมหายใจสายฟ้าทะลุทั้งแถว 4 จังหวะ", "cd": 11.0, "what": "line", "len": 16.0, "wide": 2.0, "dmg": 1.3, "push": 2.0, "wait": 0.34, "then": [[0.20, {"what": "line", "len": 16.0, "wide": 2.0, "dmg": 1.0}], [0.40, {"what": "line", "len": 16.0, "wide": 2.0, "dmg": 1.0}], [0.62, {"what": "line", "len": 16.0, "wide": 2.6, "dmg": 1.9, "stun": 0.8, "push": 6.0}]]},
 	"sv_drag2": {"name": "มังกรวนเรียกพายุ", "txt": "พายุรอบตัวดูดศัตรูเข้ามา แล้วฟ้าผ่ากลางวง", "cd": 16.0, "what": "around", "r": 7.0, "dmg": 0.6, "hits": 6, "every": 0.24, "pull": 3.0, "wait": 0.30, "free": true, "then": [[1.55, {"what": "around", "r": 7.4, "dmg": 2.8, "stun": 1.3}]]},
 	"sv_lava1": {"name": "ลมหายใจอเวจี", "txt": "พ่นไฟนรกเป็นแนวกว้าง เผาหนัก 5 วินาที", "cd": 11.0, "what": "line", "len": 12.0, "wide": 3.0, "dmg": 1.5, "burn": 5.0, "wait": 0.36, "then": [[0.22, {"what": "line", "len": 12.0, "wide": 3.0, "dmg": 1.2, "burn": 5.0}], [0.46, {"what": "line", "len": 13.0, "wide": 3.4, "dmg": 1.9, "burn": 5.0, "stun": 0.6}]]},
 	"sv_lava2": {"name": "อุกกาบาตหมื่นภพ", "txt": "อุกกาบาตตก 6 ลูก ปิดด้วยลูกยักษ์", "cd": 18.0, "what": "at", "r": 4.0, "dmg": 0.8, "hits": 6, "every": 0.20, "burn": 3.0, "wait": 0.45, "follow": true, "then": [[1.75, {"what": "at", "r": 6.4, "dmg": 4.2, "stun": 1.4, "push": 5.0}]]}}
-## The skill book: what can be learned, line by line. The last group is carried, not pressed.
+## The skill books, shelf by shelf. The last ones are carried, not pressed. Where they are found: books.gd
 const BOOK := {
 	"tank": ["bash", "charge", "disk", "quake", "wall", "heal", "judge", "rock", "chain", "taunt", "thorn", "banner"],
 	"swift": ["pierce", "storm", "knives", "clone", "poison", "vanish", "rain", "disc", "step", "smoke", "drain", "mark"],

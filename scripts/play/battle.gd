@@ -3,7 +3,6 @@ extends RefCounted
 ## In every message "by" is the hero it is about.
 signal happened(what: String, d: Dictionary)
 const S = preload("res://scripts/play/skills.gd")
-const Mate = preload("res://scripts/play/mate.gd")
 const Pets = preload("res://scripts/play/pets.gd")
 const Servant = preload("res://scripts/play/servant.gd")
 const SEE := 13.0 # how far a foe notices one
@@ -11,17 +10,19 @@ const COMBO := 3.2 # seconds until the count of blows is forgotten
 const SLOW := 0.18 # how fast the others are while time stands almost still
 const LEASH := 28.0 # and how far from its camp it follows
 const AT_ONCE := 2 # so many strike at the same time, the others wait their turn
-const MATE := 0.5 # the part of the harm companions do
+const MATE := 0.5 # the part of the harm a servant does
 enum { IDLE, CHASE, WIND, STRIKE, REST, HURT, HOME, DEAD, MARCH, ROAR, BROKEN }
 
 class Hero:
 	var id := 0
-	var who := 0 # which of the crew
-	var body # a walker or the legs of a mate
+	var who := 0 # which of the characters
+	var body # a walker, or the legs of a servant
 	var ai := false
 	var cls := "tank"
 	var k := {}
-	var kit: Array = []
+	var kit: Array = [] # the four keys, "" where there is nothing
+	var big := true # the weapon has the big key
+	var last := true # and the finishing move
 	var lv := 1
 	var atk := 1.0
 	var crit := 0.12
@@ -51,6 +52,8 @@ class Hero:
 	var hold := false # the big key of the class
 	var hold_t := 0.0
 	var hold_cd := 0.0
+	var arm_cd := 0.0 # until the weapons can be changed again
+	var entry_cd := 0.0 # until coming in with the other one strikes at once
 	var guard := 100.0
 	var god := {} # what he can turn into
 	var god_t := 0.0 # 1 in the shape of a god; it lasts until one wants to go back
@@ -74,6 +77,7 @@ class Hero:
 		var o: Array = god.skills.duplicate()
 		for id in kit:
 			if o.size() < 4: o.append(id)
+		while o.size() < 4: o.append("")
 		return o
 
 class Foe:
@@ -121,7 +125,6 @@ class Foe:
 	func alive() -> bool: return st != DEAD
 
 var me := Hero.new() # the one the player steers
-var heroes: Array = [me]
 var pet: Hero # the servant that is out, null when it rests. No foe ever goes for it
 var body: Node3D: # the walker
 	set(v):
@@ -142,7 +145,7 @@ var later: Array = [] # [seconds, Callable]
 var aim: Vector3: # where the stick points, zero when it rests
 	get: return me.aim
 	set(v): me.aim = v
-var lens := Vector3.INF # where the camera is: companions do not stand in front of it
+var lens := Vector3.INF # where the camera is: a servant does not stand in front of it
 var calm := false # sparring foes that only stand, for the tests
 var rule := {} # what the master has switched on: god, cd, meter, foe_hp, foe_dmg
 var _n := 0
@@ -152,11 +155,11 @@ func be(cls: String, h: Hero = me) -> void:
 	var part := h.hp / h.hp_max
 	h.cls = cls
 	h.k = S.CLASS[cls]
-	h.hp_max = h.k.hp
+	h.hp_max = S.LIFE
 	h.atk = h.k.atk
 	h.hp = h.hp_max * clampf(part, 0.2, 1.0)
 	h.cd = {}
-	h.kit = h.k.pick
+	h.kit = ["", "", "", ""]
 	h.dashes = h.k.dashes
 	h.dash_n = h.dashes
 	h.step = 0
@@ -178,7 +181,10 @@ func arm(q: Dictionary, h: Hero = me) -> void:
 	h.regen = q.get("regen", 0.0) / 100.0
 	h.dashes = h.k.dashes + q.get("dash", 0)
 	h.skill = q.skill
-	h.kit = q.get("kit", h.k.pick)
+	h.kit = q.kit
+	h.big = q.big
+	h.last = q.last
+	if h.hold and not h.big: hold(false, h)
 	h.god = q.get("god", {})
 	h.cdmg = q.get("cdmg", 0.0) / 100.0
 	h.boss = q.get("boss", 0.0) / 100.0
@@ -191,19 +197,42 @@ func arm(q: Dictionary, h: Hero = me) -> void:
 	if h.god.is_empty() and h.god_t > 0.0: _mortal(h)
 	h.hp = h.hp_max * clampf(part, 0.05, 1.0)
 
-## Somebody comes along.
-func join(who: int) -> Hero:
-	var h := Hero.new()
-	_n += 1
-	h.id = _n
-	h.who = who
-	h.ai = true
-	h.body = Mate.new()
-	h.body.put(body.position, body.yaw)
-	heroes.append(h)
-	return h
-func leave(h: Hero) -> void:
-	if h != me: heroes.erase(h)
+## The other weapon comes into the hand in the middle of everything: the count of blows, the gauges and the waiting times of the skills go on.
+## With a foe near and the chain running it strikes at once.
+const ENTRY := 4.0
+func can_turn(h: Hero = me) -> bool:
+	return h.alive() and h.arm_cd <= 0.0 and h.busy <= 0.0 and not h.body.riding and not h.body.leaping()
+func turn_arms(cls: String, q: Dictionary, h: Hero = me) -> void:
+	h.hold = false
+	h.cls = cls
+	h.k = S.CLASS[cls]
+	arm(q, h)
+	h.dash_n = mini(h.dash_n, h.dashes)
+	h.arm_cd = 0.7
+	h.step = 0
+	h.cool = 0.0
+	var f := target(14.0 if cls == "mage" else 6.0, h) if combo_t > 0.0 or h.calm < 2.0 else null
+	var hit: bool = f != null and h.entry_cd <= 0.0
+	happened.emit("arms", {"by": h, "entry": hit})
+	if hit: _entry(h, f)
+func _entry(h: Hero, f: Foe) -> void:
+	h.entry_cd = ENTRY
+	h.calm = 0.0
+	h.busy = 0.22
+	h.safe = maxf(h.safe, 0.25)
+	h.cool = 0.34
+	h.chain_t = 1.0
+	h.body.yaw = yaw_to(f.pos - h.body.position)
+	happened.emit("cut", {"by": h, "name": h.k.chain[-1], "i": h.k.chain.size() - 1, "last": true, "hit": 0.14, "to": f})
+	if h.cls == "mage":
+		later.append([0.14, func():
+			var from: Vector3 = _muzzle(h)
+			var d: Vector3 = (f.pos + Vector3(0, 1.1, 0) - from).normalized() if f.alive() else fwd(h.body.yaw)
+			_shot(h, "nova", from, d, 24.0, 2.2, f, 2.6)])
+		return
+	var gap: float = flat(f.pos, h.body.position) - f.k.rad - 1.15
+	if gap > 0.1: h.body.leap(h.body.position + (f.pos - h.body.position).normalized() * minf(gap, 4.6), 0.14)
+	later.append([0.16, func(): _swing(h, h.k.reach * 1.25, 1.75, {"tank": 2.0, "swift": 2.4, "great": 2.2}[h.cls], {"push": 2.6, "stun": 0.5, "up": 4.0, "stop": 0.08})])
 
 ## A servant comes out, or goes to rest.
 func call_pet(kind: String) -> Hero:
@@ -244,34 +273,8 @@ func _muzzle(h: Hero) -> Vector3:
 	if h.cls == "pet": return h.body.mouth
 	return h.body.position + Vector3(0, 1.25, 0) + fwd(h.body.yaw) * 0.7
 
-## The player slips into somebody else: the two change places under the camera.
-func take(h: Hero) -> bool:
-	if h == me or not h.alive() or body.riding or body.leaping():
-		return false
-	var old := me
-	var legs = h.body
-	var p: Vector3 = body.position
-	var y: float = body.yaw
-	body.put(legs.position, legs.yaw)
-	legs.put(p, y)
-	legs.prey = null
-	old.body = legs
-	old.ai = true
-	old.hold = false
-	old.aim = Vector3.ZERO
-	if old.down > 0.0: old.down = 8.0
-	h.body = body
-	h.ai = false
-	h.busy = 0.0
-	h.safe = maxf(h.safe, 0.5)
-	me = h
-	for f in foes:
-		f.remove_meta("saw%d" % h.id)
-	happened.emit("take", {"by": h, "was": old})
-	return true
-
 func here() -> Array: # those who can be hit
-	return heroes.filter(func(h): return h.alive() and (h == me or not body.riding))
+	return [me] if me.alive() else []
 
 func clear() -> void:
 	darts.clear()
@@ -281,9 +284,8 @@ func clear() -> void:
 	foes.clear()
 	shots.clear()
 	later.clear()
-	for h in heroes:
-		h.trick = Vector3.INF
-		h.hold = false
+	me.trick = Vector3.INF
+	me.hold = false
 
 func add_foe(kind: String, at: Vector3, lv := 1) -> Foe:
 	var f := Foe.new()
@@ -294,7 +296,7 @@ func add_foe(kind: String, at: Vector3, lv := 1) -> Foe:
 	f.lv = lv
 	f.boss = f.k.has("boss")
 	f.still = f.k.has("still")
-	f.hp_max = f.k.hp * pow(1.125, lv - 1) * rule.get("foe_hp", 1.0) * (1.0 + 0.22 * (heroes.size() - 1)) # more hands, tougher foes
+	f.hp_max = f.k.hp * pow(1.125, lv - 1) * rule.get("foe_hp", 1.0)
 	f.dmg = f.k.dmg * pow(1.085, lv - 1) * rule.get("foe_dmg", 1.0)
 	f.hp = f.hp_max
 	f.poise_max = 38.0 if f.boss else 1.0
@@ -411,7 +413,7 @@ func hold(on: bool, h: Hero = me) -> void:
 	if on == h.hold:
 		return
 	if on:
-		if not h.alive() or h.busy > 0.0 or h.hold_cd > 0.0 or h.body.riding or h.body.leaping() or (h.cls in ["tank", "swift"] and h.guard < 15.0):
+		if not h.big or not h.alive() or h.busy > 0.0 or h.hold_cd > 0.0 or h.body.riding or h.body.leaping() or (h.cls in ["tank", "swift"] and h.guard < 15.0):
 			return
 		h.hold = true
 		h.hold_t = 0.0
@@ -465,7 +467,7 @@ func _riposte(h: Hero, f: Foe) -> void:
 
 ## The finishing move: everything around is thrown off its feet.
 func finisher(h: Hero = me) -> bool:
-	if h.super_m < 100.0 or not h.alive() or h.busy > 0.0 or h.body.riding or h.body.leaping():
+	if not h.last or h.super_m < 100.0 or not h.alive() or h.busy > 0.0 or h.body.riding or h.body.leaping():
 		return false
 	h.super_m = 0.0
 	h.safe = 1.1
@@ -520,7 +522,7 @@ func _mortal(h: Hero) -> void:
 
 # ------------------------------------------------ skills
 func ready_skill(id: String, h: Hero = me) -> bool:
-	return h.alive() and h.cd.get(id, 0.0) <= 0.0 and h.busy <= 0.0 and not h.body.leaping() and not h.body.riding
+	return id != "" and h.alive() and h.cd.get(id, 0.0) <= 0.0 and h.busy <= 0.0 and not h.body.leaping() and not h.body.riding
 
 ## How much harder a skill is for being practised.
 func _taught(h: Hero, id: String) -> float:
@@ -579,7 +581,8 @@ func skill(id: String, h: Hero = me, at_: Foe = null) -> bool:
 		h.hp = maxf(1.0, h.hp - h.hp_max * s.cost)
 	var near: Array = [h]
 	if s.has("team"):
-		near = here().filter(func(q): return q == h or flat(q.body.position, b.position) < s.team)
+		near = [me] + ([pet] if pet else [])
+		near = near.filter(func(q): return q == h or (q.alive() and flat(q.body.position, b.position) < s.team))
 	for x in s.get("self", {}):
 		for q in near:
 			q.buff[x] = s.self[x] * more
@@ -915,17 +918,11 @@ func tick(dt: float) -> void:
 			happened.emit("combo", {"n": combo, "dmg": combo_dmg})
 			combo = 0
 			combo_dmg = 0.0
-	var n := 0
-	for h in heroes.duplicate():
-		_live(h, dt)
-		if h != me:
-			if not body.riding: h.body.think(self, h, n, dt)
-			else: h.body.position = body.position
-			n += 1
+	_live(me, dt)
 	if pet:
 		_live(pet, dt)
 		if on_pet(): pet.body.carry(self, pet, dt)
-		else: pet.body.think(self, pet, 0, dt)
+		else: pet.body.think(self, pet, dt)
 	_fly(dt)
 	_dead_men(dt)
 	var ft := dt * (SLOW if slow > 0.0 else 1.0)
@@ -958,6 +955,8 @@ func _live(h: Hero, dt: float) -> void:
 	h.dodged = maxf(h.dodged - dt, 0.0)
 	h.chain_t = maxf(h.chain_t - dt, 0.0)
 	h.hold_cd = maxf(h.hold_cd - dt, 0.0)
+	h.arm_cd = maxf(h.arm_cd - dt, 0.0)
+	h.entry_cd = maxf(h.entry_cd - dt, 0.0)
 	h.calm += dt
 	for id in h.cd:
 		h.cd[id] = maxf(h.cd[id] - dt, 0.0)
@@ -1069,24 +1068,6 @@ func _fly(dt: float) -> void:
 				happened.emit("struck", {"by": w.by, "id": w.id, "at": now})
 				_strike(w.by, hit, w.dmg, {}, was)
 
-## Whom a foe goes for: the nearest, rather a tank, rather the player; one who taunts holds it for a while.
-func _prey(f: Foe, dt: float) -> void:
-	f.tgt_t -= dt
-	if f.tgt and f.tgt.alive() and not f.tgt.has("hide") and heroes.has(f.tgt) and f.tgt_t > 0.0:
-		return
-	f.tgt_t = 0.7
-	if heroes.size() == 1:
-		f.tgt = me
-		return
-	var best := 1e9
-	for h in here():
-		if h.has("hide"): continue
-		var s: float = f.pos.distance_to(h.body.position) * (1.0 if h == me else 1.25) * (0.75 if h.cls == "tank" else 1.0) * (0.8 if h == f.tgt else 1.0)
-		if s < best:
-			best = s
-			f.tgt = h
-	if best == 1e9: f.tgt = me
-
 ## One foe for one moment. Returns 1 when it begins to strike.
 func _think(f: Foe, dt: float, busy: int) -> int:
 	f.t += dt
@@ -1106,7 +1087,6 @@ func _think(f: Foe, dt: float, busy: int) -> int:
 		return 0
 	if f.st == IDLE and f.air <= 0.0 and (absf(f.pos.y - body.position.y) > 12.0 or flat(f.pos, body.position) > 30.0): # those far away cost nothing
 		return 0
-	_prey(f, dt)
 	var me := f.tgt
 	var body = me.body
 	var there_at: Vector3 = body.position if me.trick == Vector3.INF else me.trick # a shadow fools it
@@ -1408,7 +1388,7 @@ func _slide(f: Foe, dt: float, go: Vector3) -> void:
 				var room: float = f.k.rad + g.k.rad + 0.15
 				if a.length() < room and a.length() > 0.001:
 					p += a.normalized() * (room - a.length()) * 0.5
-		for h in heroes:
+		for h in [me]:
 			var b := Vector3(p.x - h.body.position.x, 0, p.z - h.body.position.z)
 			if b.length() < f.k.rad + 0.4 and b.length() > 0.001 and absf(p.y - h.body.position.y) < 1.8:
 				p += b.normalized() * (f.k.rad + 0.4 - b.length())
@@ -1485,7 +1465,7 @@ func _hurt(h: Hero, f: Foe, dmg: float, way := Vector3.ZERO) -> bool:
 	happened.emit("hurt", {"by": h, "foe": f, "dmg": d, "dead": h.hp <= 0.0})
 	if h.hp <= 0.0:
 		h.hp = 0.0
-		h.down = 3.2 if h == me else 8.0
+		h.down = 3.2
 		h.buff = {}
 		h.hold = false
 		h.trick = Vector3.INF
@@ -1494,14 +1474,7 @@ func _hurt(h: Hero, f: Foe, dmg: float, way := Vector3.ZERO) -> bool:
 			slow = 0.0
 			if body.riding:
 				body.dismount()
-			var up: Array = here()
-			if up.is_empty():
-				later.clear()
-			else: # somebody else goes on
-				later.append([0.9, func():
-					if not h.alive() and h == me:
-						var q: Array = here()
-						if not q.is_empty(): take(q[0])])
+			later.clear()
 	else:
 		h.safe = 0.35
 		if h.cls == "mage": h.hold = false
