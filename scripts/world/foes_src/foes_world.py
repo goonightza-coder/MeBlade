@@ -122,6 +122,92 @@ def b_icebeast():
         for sg in(1,-1):
             z=-.10+.085*i;x=np.interp(z,(-.3,.0,.3,.7),(.345,.325,.255,.200));p=A(sg*x,1.02+.05*np.sin(i*1.9),z);g.shard(p-A(0,.05,0),.017,.13,(sg*.05,1,.5),gl if i%2 else au,'body' if z>.1 else 'chest',4,seed=i)
     g.save('b_ice',B_,2.15)
+def coat(g,f,n,lo,hi,skip,mats,w,L,wd,shade=lambda q:1.,seed=1,fall=(0,-1,.12)):
+    """locks of fur on the skin of f, combed down"""
+    z=np.random.default_rng(seed);E=np.eye(3)*.01;gr=lambda q:nz(A(*[(f((q+d)[None])[0]-f((q-d)[None])[0]) for d in E]))
+    for i in range(n):
+        for _ in range(14):
+            q=A(*[z.uniform(a,b) for a,b in zip(lo,hi)])
+            if abs(f(q[None])[0])>.22:continue
+            for _ in range(5):v=gr(q);q=q-v*f(q[None])[0]*.9
+            if abs(f(q[None])[0])<.01 and not skip(q):break
+        else:continue
+        v=gr(q);l=(L(q) if callable(L) else L)*z.uniform(.7,1.25);d=nz(v*.38+A(*fall)+z.normal(size=3)*.10);sd=nz(np.cross(d,v))*wd*z.uniform(.75,1.25);m=q+d*l*.55+v*l*.10;e=q+nz(d+A(0,-.4,0))*l
+        t=np.clip(np.array([.72,.72,.72,.95,.95,.95,1.35,1.35,1.35])*shade(q)*z.uniform(.85,1.15),0,1)
+        g.grid(np.stack([np.stack([q-sd*.9-v*.012,q-v*.004,q+sd*.9-v*.012]),np.stack([m-sd,m+v*.016,m+sd]),np.stack([e-sd*.05,e+v*.004,e+sd*.05])]),mats[i%len(mats)],w,closed=False,g=.12,tint=t,inside=q-v)
+def b_glacier():
+    """the giant under the mountain: a ram's horns of old ice, a frozen waterfall for a cloak, fists that were boulders of the glacier"""
+    g=person();J=g.J;c=J['che'];pe=J['pel'];h=J['hc']+A(0,-.045,-.135);r=np.random.default_rng(9)
+    fu=M('6484a0',0,'d4e6f6',.35);f2=M('43607c',0,'a8c4dc',.4);sk=M('27324a',0,'6c86b4',.7);sn=M('e6f0fa',0,'ffffff',.3);ic=M('6cc4e8',.25,'f4feff',.9);i2=M('2a84b4',.3,'a0ecff',.8);i3=M('15506f',.3,'64b8dc',.8);gl=M('10a0e0',0,None,0,'30e0ff',2.6);ho=M('1c2436',.2,'5c7ca8',.6);te=M('f0f4ee',0,'ffffff',.3)
+    def f(p):
+        d=smin(.09,cap(p,pe+A(0,-.02,.0),pe+A(0,.12,0),.185,.200),ell(p,c+A(0,.13,.0),(.265,.255,.215)),ell(p,c+A(0,.31,.075),(.275,.170,.190)),cap(p,J['shl']+A(-.03,.02,.02),J['shr']+A(.03,.02,.02),.135),cap(p,c+A(0,.30,.0),h+A(0,.0,.05),.150,.105))
+        for s in'rl':
+            sg=1 if s=='r' else -1
+            d=smin(.06,d,ell(p,J['sh'+s]+A(sg*.055,.0,.01),(.150,.165,.155)),cap(p,J['sh'+s]+A(sg*.03,0,0),J['el'+s],.128,.098),cap(p,J['el'+s],J['wr'+s],.118,.140),cap(p,J['hp'+s]+A(sg*.035,0,0),J['kn'+s]+A(sg*.03,0,0),.150,.105),cap(p,J['kn'+s]+A(sg*.03,0,0),J['an'+s]+A(sg*.02,.02,0),.108,.088))
+        return d-.010*np.abs(np.sin(p[...,1]*24+3*noise(p,7,1)))
+    W=soft(g,.05,ALL);shade=lambda P:np.clip(.55+.42*sst(.3,1.5,P[...,1]),.3,1.)
+    g.sdf(f,(-.86,-.02,-.50),(.86,1.72,.42),.0215,f2,(.05,ALL),tint=lambda P:shade(P)*.8)
+    # the head hangs low before the shoulders: a long dark face, a white beard
+    def fh(p):
+        d=smin(.04,ell(p,h+A(0,.02,.015),(.112,.112,.125)),cap(p,h+A(0,-.010,-.070),h+A(0,-.105,-.185),.078,.056),cap(p,h+A(0,.055,-.085),h+A(0,-.045,-.180),.034,.030))
+        for sg in(1,-1):d=smin(.022,d,cap(p,h+A(sg*.020,.055,-.112),h+A(sg*.098,.070,-.055),.026,.022));d=cut(d,ell(p,h+A(sg*.058,.022,-.100),(.030,.020,.026)),.008);d=cut(d,ell(p,h+A(sg*.026,-.092,-.236),(.012,.010,.018)),.005)
+        return cut(d,box(p,h+A(0,-.142,-.205),(.045,.006,.06),.003),.006)
+    g.sdf(fh,h-A(.17,.22,.30),h+A(.17,.18,.17),.0098,sk,'head',1.2,tint=lambda P:np.clip(1.-.3*noise(P,16,3),.6,1.))
+    for sg in(1,-1):
+        ball(g,h+A(sg*.060,.020,-.112),(.030,.0155,.016),gl,'head',.0058,rot((0,0,1),sg*.42));g.tube([h+A(sg*.012,.056,-.140),h+A(sg*.055,.078,-.126),h+A(sg*.118,.116,-.058)],[.012,.021,.008],f2,'head',6,.7)
+        g.horn(h+A(sg*.036,-.128,-.175),(sg*.45,1,-.35),(-sg*.2,.4,.2),.085,.014,te,'head',7,6)
+        g.horn(h+A(sg*.100,.030,.040),(sg*1,-.30,.35),(0,-.5,.2),.17,.036,f2,'head',8,6,flat=.4) # an ear under the horn
+        n=40;t=np.linspace(0,1,n);a_=-.15+t*5.5;R=.235*(1-.45*t);Q=h+np.stack([sg*(.075+.42*t**.80),.030+np.cos(a_)*R-.05*t,.070+np.sin(a_)*R],-1);w_=sst(-.02,.17,t)[:,None];Q=(h+A(sg*.045,.045,-.015))*(1-w_)+Q*w_;k=np.arange(n)%4
+        g.tube(Q,(.070*(1-t)**.60+.006)*(1+.20*(k<2)),lambda P,N,q=Q:np.where(np.argmin(np.linalg.norm(P[:,None]-q[None],axis=2),1)>27,ic,np.where(np.argmin(np.linalg.norm(P[:,None]-q[None],axis=2),1)%4<2,i2,i3)),'head',9,g=np.where(k<2,.7,0)[:,None])
+        g.shard(Q[-1]-nz(Q[-1]-Q[-3])*.02,.012,.13,nz(Q[-1]-Q[-3]),gl,'head',5,seed=3)
+        for j in(5,9,13,17,21):g.shard(Q[j]-A(0,.04,0),.013,.10+.03*(j%3),(sg*.1,-1,0),ic,'head',4,seed=j)
+    for i in range(46): # beard and forelock
+        up=i>=30;u=((i-30)/15 if up else i/29)*2-1
+        if up:p=h+A(u*.085,.118-.03*abs(u),.010);d=A(u*1.1,.25,-.45);L_=.10+.04*r.uniform()
+        else:p=h+A(u*.075,-.135-.02*(1-u*u),-.150+.10*u*u);d=A(u*.25,-1,-.08);L_=.20+.20*(1-u*u)+.05*r.uniform()
+        q=[p]
+        for k_ in range(7):q.append(q[-1]+nz(d+A(0,-.16*k_,.05*k_))*L_/7)
+        g.tube(q,.021*np.sin(np.linspace(.6,3.05,8))**.8,[sn,fu,sn][i%3],lambda P:(lambda v:v[:,None]*g.W('chest',P)+(1-v)[:,None]*g.W('head',P))(sst(h[1]-.18,h[1]-.38,P[:,1])*.6),4,.5)
+    # the coat: longest on the arms and round the hips
+    hands=[J['wrr'],J['wrl']]
+    skip=lambda q:np.linalg.norm(q-h)<.17 or q[1]<.13 or min(np.linalg.norm(q-w) for w in hands)<.09
+    coat(g,f,1050,(-.85,.10,-.45),(.85,1.70,.40),skip,[fu,f2,fu,f2,f2,fu,sn],W,lambda q:.16+.07*(q[1]<1.12)+.06*(abs(q[0])>.30),.029,shade,5)
+    for i in range(34): # a skirt of long locks
+        a_=2*np.pi*i/34;d=A(np.sin(a_),0,-np.cos(a_));p=pe+A(np.sin(a_)*.195,.03,-np.cos(a_)*.190);L_=.34+.14*r.uniform();q=[p]
+        for k_ in range(7):q.append(q[-1]+nz(d*.45*(1-k_/7)+A(0,-1,0))*L_/7)
+        s_='r' if d[0]>0 else 'l';g.tube(q,.046*np.sin(np.linspace(.55,3.05,8))**.8,[fu,f2,f2,fu][i%4],lambda P,s_=s_:(lambda v:(1-v)[:,None]*g.W('pelvis',P)+v[:,None]*g.W('th_'+s_,P))(sst(.98,.62,P[:,1])*.8),5,.45)
+    # slabs of glacier on the shoulders, snow on top, icicles under the rim
+    for s,sg in(('r',1),('l',-1)):
+        Wp={'ua_'+s:.45,'chest':.55};b0=J['sh'+s]+A(sg*.055,.110,.015)
+        for j in range(4):
+            n=8;an=np.arange(n)*2*np.pi/n+r.uniform(0,1);R=(.215-.034*j)*r.uniform(.86,1.14,n);T=rot((0,0,1),-sg*(.42-.10*j))@rot((1,0,0),r.uniform(-.12,.12));y=.050*j;o=b0+A(-sg*.018*j,y,.004*j)
+            P=np.concatenate([np.stack([np.cos(an)*R*k_,0*an+z_,np.sin(an)*R*k_],-1) for k_,z_ in((.80,-.030),(1.,.0),(.94,.026))]);g.hull(o+P@T.T,[i3,i2,ic,i2][j],Wp,.35)
+            if j in(1,3):P=np.concatenate([np.stack([np.cos(an)*R*k_,0*an+z_,np.sin(an)*R*k_],-1) for k_,z_ in((.90,.020),(.80,.045),(.45,.058))]);g.hull(o+P@T.T,sn,Wp,.1)
+            if j<2:
+                for i in range(9):a_=an[i%n]+.4*(i//n)+.2;q=o+T@A(np.cos(a_)*R[i%n]*.88,-.012,np.sin(a_)*R[i%n]*.88);g.shard(q,.0155,r.uniform(.10,.25),(sg*.06,-1,0),[ic,gl,i2][i%3 if i%5 else 0],Wp,4,seed=i+j*9)
+        for i in range(3):g.shard(b0+A(sg*(-.02+.075*i),.15-.05*i,.03),.040-.006*i,.24-.05*i,(sg*(.35+.4*i),1,.25),[i2,ic,i2][i],Wp,6,seed=i+3,g=.3)
+        # fists: boulders of ice frozen round the hands
+        hd=J['hd'+s];wr=J['wr'+s];el=J['el'+s];ax=nz(hd-wr);F=face(ax)
+        v=nz(r.normal(size=(20,3)))*A(.190,.205,.190)*r.uniform(.88,1.08,(20,1));g.hull(hd+ax*.035+v@F.T,i2,'hd_'+s,.35);v=nz(r.normal(size=(16,3)))*A(.120,.105,.120);g.hull(wr-ax*.015+v@F.T,i3,'hd_'+s,.35)
+        for i in range(9):a_=i*2*np.pi/9;d=nz(F@A(np.cos(a_),.35+.5*(i%2),np.sin(a_)));g.shard(hd+ax*.035+d*.130,.056,.175+.06*(i%3),d,[ic,i2,ic,i3][i%4],'hd_'+s,5,seed=i+20,g=.35)
+        for i in range(4):e=F@A(np.cos(i*1.57+.6),0,np.sin(i*1.57+.6));g.tube([hd+ax*.17+e*.05,hd+ax*.10+e*.150,hd-ax*.03+e*.168],[.004,.011,.004],gl,'hd_'+s,5)
+        for i in range(7):a_=i*.9;e=F@A(np.cos(a_),0,np.sin(a_));p=el+(wr-el)*(.55+.055*i);g.shard(p+e*.085,.026,.17,nz(e-ax*.9),[ic,i2][i%2],'fa_'+s,5,seed=i+5,g=.3)
+        # hooves
+        an_=J['an'+s]+A(sg*.02,0,0)
+        for q in(1,-1):g.hull(an_+A(q*.052,-.045,-.055)+np.array([[x*.046,y,z] for x in(-1,1) for y,z in((-.045,.085),(-.045,-.115),(.030,.070),(.035,-.050))]),ho,'ft_'+s,.5)
+        for i in range(12):a_=i*.5236;d=A(np.sin(a_),0,-np.cos(a_));p=an_+d*A(.085,1,.085)+A(0,.095,0);g.tube([p,p+d*.035-A(0,.06,0),p+d*.045-A(0,.130+.02*(i%2),0)],[.020,.030,.002],[fu,sn,f2][i%3],{'sn_'+s:.6,'ft_'+s:.4},4,.5)
+    # the frozen waterfall that hangs from his back
+    Wc=lambda P:(lambda v:(1-v)[:,None]*g.W('chest',P)+v[:,None]*g.W('pelvis',P))(sst(1.25,.75,P[:,1]))
+    for row in range(3):
+        n=(13,11,8)[row]
+        for i in range(n):
+            u=i/(n-1)*2-1;a_=np.pi+u*(1.15-.10*row);d=A(np.sin(a_),0,-np.cos(a_));y=c[1]+.43-.10*row-.10*u*u;L_=(.62,.80,.95)[row]*(1-.30*u*u)*r.uniform(.78,1.1);p=A(d[0]*.27,y,.045+d[2]*(.215+.035*row));t=np.linspace(0,1,8);Q=p+d*(.10*np.sin(t*2.2)+.05*t)[:,None]+A(0,-1,0)*(L_*t)[:,None]
+            g.tube(Q,(.058-.006*row)*(1-t)**.75*(1+.14*(np.arange(8)%2))+.003,[i2,ic,i3,ic][(i+row)%4],Wc,6,.75,g=np.where(np.arange(8)%2,.6,0)[:,None])
+    for i in range(9):u=i/8*2-1;a_=np.pi+u*1.1;d=A(np.sin(a_),0,-np.cos(a_));v=nz(r.normal(size=(12,3)))*A(.085,.05,.07);p=A(d[0]*.25,c[1]+.455-.09*u*u,.045+d[2]*.20);g.hull(p+v,i2,'chest',.35);g.hull(p+A(0,.035,0)+v*A(.9,.7,.9),sn,'chest',.1)
+    # light that beats behind the ribs, seen through cracks in the hide
+    al=soft(g,.05,ALL)
+    for i,(p,d) in enumerate(((c+A(.05,.20,-.26),(.6,-1,0)),(c+A(-.06,.18,-.26),(-.6,-1,0)),(c+A(.0,.06,-.26),(.3,-1,0)),(c+A(.12,.10,-.24),(1,-.3,0)),(c+A(-.13,.08,-.24),(-1,-.4,0)))):vein(g,f,p,d,9,.030,.0105,gl,al,i)
+    g.save('b_ice',(22000,10000,4200,1700),3.25)
 # ================================================================ the city that fell
 SANDS=lambda P,s=9,k=3:.80+.20*noise(P,s,k)
 def catstone():
@@ -353,7 +439,7 @@ def b_conch():
     g.shard(T(0,1.24,0),.026,.22,B[:3,1],gl,'weapon',5,seed=2);z=B[:3,2]
     for sg in(1,-1):shell(T(sg*.012,.40,0),B[:3,0]*sg*.2-z,B[:3,0]*sg+B[:3,1]*.55,.175,'weapon',pl,ro,7,.62,.12,.008,6)
     g.save('b_sea',B_,2.0)
-MINE={'icebear':icebear,'b_ice':b_icebeast,'catstone':catstone,'b_desert':b_fallen,'seaguard':seaguard,'b_sea':b_conch}
+MINE={'icebear':icebear,'b_ice':b_glacier,'catstone':catstone,'b_desert':b_fallen,'seaguard':seaguard,'b_sea':b_conch} # b_icebeast: an earlier lord of the plain, on four legs
 def main():
     slim.OUT=os.path.abspath(sys.argv[1])+'/';os.makedirs(slim.OUT,exist_ok=True)
     for n in sys.argv[2:] or MINE:
