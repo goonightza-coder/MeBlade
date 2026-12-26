@@ -429,8 +429,8 @@ func head(title: String) -> Rect2:
 	desk()
 	var pf = main.prof
 	var s := safe()
-	var at: int = {"gear": 0, "skill": 1, "quest": 2, "map": 3, "warp": 3, "who": 4, "make": 4, "set": 5, "master": 5, "shop": 6}.get(page, 0)
-	var n := 7 if at == 6 else 6
+	var at: int = {"gear": 0, "skill": 1, "pet": 2, "quest": 3, "map": 4, "warp": 4, "who": 5, "make": 5, "set": 6, "master": 6, "shop": 7}.get(page, 0)
+	var n := 8 if at == 7 else 7
 	accent = FILES[at][3]
 	var left := maxf(fb.get_string_size("ทอง " + money(pf.gold), HORIZONTAL_ALIGNMENT_LEFT, -1, 17).x + 12, 90.0)
 	var w := minf(172.0, (s.size.x - 104.0 - left) / n - 5.0)
@@ -442,13 +442,15 @@ func head(title: String) -> Rect2:
 		var y := s.position.y + (0 if on else 7)
 		var b := s.position.y + 52
 		poly([Vector2(x, y), Vector2(x + w - 15, y), Vector2(x + w, y + 16), Vector2(x + w, b), Vector2(x, b)], FILES[i][3] if on else (FILES[i][3] as Color).lerp(PAPER, 0.20))
-		if FILES[i][1] != "": sign_(FILES[i][1], Vector2(x + 23, y + 24), 13, PAPER)
+		if FILES[i][1] == "paw":
+			for v in [[0, 4, 6.5], [-9, -3, 3.4], [-3.4, -8.5, 3.6], [3.4, -8.5, 3.6], [9, -3, 3.4]]: draw_circle(Vector2(x + 23 + v[0], y + 25 + v[1]), v[2], PAPER, true, -1, true)
+		elif FILES[i][1] != "": sign_(FILES[i][1], Vector2(x + 23, y + 24), 13, PAPER)
 		else: draw_colored_polygon(hx(Vector2(x + 23, y + 24), 9), PAPER)
 		ink(Vector2(x + 42, y + 32), FILES[i][2], 22, PAPER, 0, true, w - 54)
 		keys["tab_" + FILES[i][0]] = Rect2(x, s.position.y, w, 50)
 		var dot := 0
-		if i == 2: dot = pf.quests.filter(func(q): return q.have >= q.need and not q.done).size()
-		elif i == 4: dot = pf.crew.size() - pf.crew.filter(func(c): return pf.points(pf.crew.find(c)) == 0).size()
+		if i == 3: dot = pf.quests.filter(func(q): return q.have >= q.need and not q.done).size()
+		elif i == 5: dot = pf.crew.size() - pf.crew.filter(func(c): return pf.points(pf.crew.find(c)) == 0).size()
 		if dot > 0 and not on:
 			draw_circle(Vector2(x + w - 16, y + 8), 10, STAMP, true, -1, true)
 			ink(Vector2(x + w - 16, y + 14), str(dot), 15, PAPER, 1, true)
@@ -495,6 +497,7 @@ func draw_page() -> void:
 		"gear": _gear()
 		"shop": _shop()
 		"skill": _skill()
+		"pet": _pets()
 		"make": _make()
 		"master": _master()
 		"quest": _quest()
@@ -505,6 +508,7 @@ func draw_page() -> void:
 	paper = false
 
 func _who() -> void: pass
+func _pets() -> void: pass
 func _make() -> void: pass
 func _skill() -> void: pass
 func _master() -> void: pass

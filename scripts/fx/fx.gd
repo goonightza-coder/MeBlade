@@ -3,7 +3,9 @@ extends Node3D
 const Figs = preload("res://scripts/body/people.gd")
 const More = preload("res://scripts/fx/more.gd")
 const Arms = preload("res://scripts/fx/arms.gd")
+const Pets = preload("res://scripts/fx/pets.gd")
 var arms := Arms.new()
+var pets := Pets.new()
 var more := More.new()
 const GOLD := [Color(1.0, 0.74, 0.26), Color(0.92, 0.36, 0.03)]
 const BLUE := [Color(0.42, 0.72, 1.0), Color(0.04, 0.16, 0.95)]
@@ -45,6 +47,7 @@ static func of(kind: String) -> Array:
 func _ready() -> void:
 	more.fx = self
 	arms.fx = self
+	pets.fx = self
 	lamp.omni_range = 10.0
 	lamp.light_energy = 0.0
 	lamp.visible = false
@@ -456,7 +459,7 @@ func tick(dt: float) -> void:
 
 ## What flies: a ball of fire or light, blades, a disc, a wave of the sword.
 func shot(id: String, k: float, col := ICE) -> Node3D:
-	var own := arms.shot(id)
+	var own := arms.shot(id) if not id.begins_with("sv_") else pets.shot(id)
 	if own: return own
 	if id == "g_ghost":
 		var o := Node3D.new()
@@ -529,6 +532,9 @@ func shot(id: String, k: float, col := ICE) -> Node3D:
 
 ## Leaves something behind on the way.
 func trace(id: String, at: Vector3, was: Vector3) -> void:
+	if id.begins_with("sv_"):
+		pets.trace(id, at, was)
+		return
 	if Arms.FLY.has(id):
 		if was.distance_to(at) < 3.0: streak(at, was, 0.30, Arms.OF[id], 0.35)
 		return
@@ -669,6 +675,9 @@ static func ahead(r: Node3D, d: float, y := 0.0) -> Vector3:
 
 ## When the key is pressed.
 func cast(id: String, r: Node3D, yaw: float, at: Vector3) -> void:
+	if id.begins_with("sv_"):
+		pets.cast(id, r, yaw, at)
+		return
 	if arms.cast(id, r, yaw, at) or more.cast(id, r, yaw, at):
 		return
 	var o := r.global_position
@@ -818,6 +827,9 @@ func cast(id: String, r: Node3D, yaw: float, at: Vector3) -> void:
 
 ## When it strikes.
 func hit(id: String, r: Node3D, yaw: float, at: Vector3, rad: float, d := {}) -> void:
+	if id.begins_with("sv_"):
+		pets.hit(id, r, yaw, at, rad, d)
+		return
 	if arms.hit(id, r, yaw, at, rad, d) or more.hit(id, r, yaw, at, rad, d):
 		return
 	var o := r.global_position

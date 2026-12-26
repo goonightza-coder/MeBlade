@@ -194,6 +194,9 @@ func _fallen(f) -> void:
 	pf.kills += 1
 	if here == "dojo":
 		return
+	if main.battle.pet and pf.pet_learn(3 + f.lv / 2 if not f.boss else 60 + 6 * f.lv):
+		main.changed(false)
+		main.show_.pet_grown()
 	pf.tell("kill", f.kind)
 	if not f.boss:
 		main.gain(12 + 4 * f.lv, rng.randi_range(30, 60) * (4 + f.lv) / 4, 1 if rng.randf() < 0.35 else 0)
@@ -216,6 +219,10 @@ func _fallen(f) -> void:
 		loot.append(P.piece(q, L[rng.randi() % L.size()], f.lv, c, rng))
 	if f.kind == "b_demon":
 		loot = [roll(f.lv, [0, 0, 30, 50, 20]), roll(f.lv, [0, 0, 30, 50, 20]), roll(f.lv, [0, 0, 0, 0, 100])]
+	for k in P.Pets.ORDER: # the lord may leave the contract of the servant of its place
+		if P.Pets.PET[k].from == here and not pf.pets.has(k) and (rng.randf() < P.Pets.DROP or pf.cleared.get(here, 0) >= 3):
+			pf.add_pet(k)
+			main.hud.got_pet(k)
 	pf.tell("clear", here)
 	var exp: int = 160 + 70 * f.lv
 	var gold: int = 6000 + 2200 * f.lv

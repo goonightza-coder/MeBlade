@@ -90,7 +90,7 @@ func icon(id: String, c: Vector2, r: float, col: Color) -> void:
 ## The picture of a skill or a key.
 static var _signs := {} # the painted pictures of the weapon skills
 func ic(id: String, c: Vector2, r: float, col: Color) -> void:
-	if id.begins_with("w_"):
+	if id.begins_with("w_") or id.begins_with("sv_"):
 		if not _signs.has(id): _signs[id] = load("res://assets/icons/sk_%s.png" % id) if ResourceLoader.exists("res://assets/icons/sk_%s.png" % id) else null
 		if _signs[id]:
 			draw_texture_rect(_signs[id], Rect2(c - Vector2.ONE * r * 1.25, Vector2.ONE * r * 2.5), false, Color(1, 1, 1, col.a))
@@ -169,6 +169,12 @@ func ic(id: String, c: Vector2, r: float, col: Color) -> void:
 const G_ICON := {"g_storm": "bolt", "g_spear": "thrust", "g_tide": "wave", "g_whirl": "hole", "g_dash": "p_dash", "g_sand": "tornado", "g_scale": "execute", "g_sun": "nova", "g_scarab": "heal", "g_gung": "judge", "g_rune": "ice", "g_smash": "quake", "g_roar": "shout", "g_raven": "rain", "g_dead": "clone", "g_reap": "cleave", "g_fear": "taunt", "g_ghost": "orb"}
 func ic0(id: String, c: Vector2, r: float, col: Color) -> void:
 	match id:
+		"saddle": # somebody on the back of a beast
+			draw_colored_polygon(pl(c, r, [-0.66, 0.10, -0.40, -0.08, 0.20, -0.06, 0.42, -0.44, 0.62, -0.52, 0.72, -0.24, 0.52, -0.16, 0.40, 0.20, 0.10, 0.26, -0.40, 0.24]), col)
+			for q in [[-0.44, 0.20, -0.62, 0.66], [-0.32, 0.22, -0.20, 0.62], [0.16, 0.22, 0.02, 0.62], [0.32, 0.18, 0.56, 0.56]]: draw_line(c + Vector2(q[0], q[1]) * r, c + Vector2(q[2], q[3]) * r, col, r * 0.12, true)
+			draw_circle(c + Vector2(-0.04, -0.62) * r, r * 0.15, col, true, -1, true)
+			draw_polyline(pl(c, r, [-0.08, -0.44, -0.12, -0.10, 0.10, 0.14]), col, r * 0.15, true)
+			draw_line(c + Vector2(-0.04, -0.36) * r, c + Vector2(0.28, -0.22) * r, col, r * 0.10, true)
 		"fly": # a blade with two gusts of wind under it
 			draw_colored_polygon(pl(c, r, [-0.70, 0.02, -0.34, -0.12, 0.62, -0.26, 0.76, -0.20, 0.64, -0.10, -0.30, 0.10]), col)
 			draw_polyline(pl(c, r, [-0.40, -0.26, -0.28, 0.24]), col, r * 0.10, true)

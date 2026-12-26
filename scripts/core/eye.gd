@@ -10,6 +10,8 @@ var feel := 1.0 # how fast a swipe turns it
 var tremble := 1.0 # how much of the shaking is wanted
 var close := 0.0 # 0..1, how much the figure should thin out because the camera is almost in it
 var want := FAR # farther back while something huge is near
+var lift := 0.0 # one sits high on the back of a servant
+var _lift := 0.0
 var _far := FAR
 var _at := Vector3.ZERO
 var _room := 1.0
@@ -33,7 +35,8 @@ func turn(by: Vector2) -> void:
 func follow(who: Node3D, dt: float, world: Node3D) -> void:
 	_at = _at.lerp(who.position, 1.0 - exp(-dt * 16.0))
 	_far = lerpf(_far, want, 1.0 - exp(-dt * 1.6))
-	var from := _at + Vector3(0, HIGH + (_far - FAR) * 0.16, 0)
+	_lift = lerpf(_lift, lift, 1.0 - exp(-dt * 3.0))
+	var from := _at + Vector3(0, HIGH + _lift + (_far - FAR) * 0.16, 0)
 	var side := Basis(Vector3.UP, yaw).x * 0.35 # a little over the right shoulder, so the foe ahead stays in sight
 	var back := Basis.from_euler(Vector3(tilt, yaw, 0)) * Vector3(0, 0, _far) + side
 	var free: float = clampf(world.ray(from, from + back), 0.0, 1.0)

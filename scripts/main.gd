@@ -91,6 +91,26 @@ func muster(fresh := false) -> void:
 		battle.arm(prof.stats("", h.who), h)
 		if fresh or born: h.hp = h.hp_max
 		show_.dress(h, look_of(h.who))
+	servant()
+
+## The servant that should be out is out, with the strength it has now.
+func servant() -> void:
+	var b := battle
+	if not ready_to_walk: return
+	if not prof.pet_out:
+		b.send_pet()
+	else:
+		var ride: bool = b.on_pet()
+		if b.pet == null or b.pet.beast != prof.pet:
+			b.call_pet(prof.pet)
+			if ride: me.mount(place.world, Profile.Pets.ride(prof.pet)) # from one back to the other
+		b.arm_pet(prof.pet_lv())
+func call_servant(on: bool) -> void:
+	var sky: bool = me.riding and me.beast.is_empty()
+	prof.pet_out = on
+	muster()
+	if on and sky: me.mount(place.world, Profile.Pets.ride(prof.pet)) # comes flying and takes one up
+	keep()
 
 func dress() -> void:
 	show_.dress(battle.me, look_of(prof.cur))
@@ -106,6 +126,7 @@ func swap(h) -> void:
 
 func _taken() -> void:
 	prof.cur = battle.me.who
+	battle.arm_pet(prof.pet_lv())
 	prof.team = battle.heroes.filter(func(h): return h != battle.me).map(func(h): return h.who) + prof.team.filter(func(i): return not battle.heroes.any(func(h): return h.who == i))
 	keep()
 
@@ -121,15 +142,21 @@ func settings() -> void:
 
 func _arrived(at: Transform3D) -> void:
 	me.put(at.origin, at.basis.get_euler().y)
-	me.dismount()
+	if me.beast.is_empty(): me.dismount()
+	else: me.gallop = true # one rides on where one arrives
 	eye.behind(me)
 	_gate_wait = 1.5
 	ready_to_walk = true
 	for h in battle.heroes:
 		if h != battle.me: h.body.put(me.position, me.yaw)
+	servant()
+	if battle.pet: battle.pet.body.put(me.position + Vector3(-1.2, 0, 1.2).rotated(Vector3.UP, me.yaw), me.yaw)
 	story.arrive(place.world.map_name)
 	if place.world.map_name == "metro" and not prof.taught.has("start"):
 		lesson.begin()
+	elif prof.taught.has("start") and not prof.taught.has("pet"): # who has played before hears of it once
+		prof.taught.pet = true
+		hud.feed_.append({"s": "ใหม่! กดรูปหมาป่าเพื่อเรียกผู้รับใช้มาช่วยสู้และขี่ได้", "c": Color(0.62, 0.90, 1.0), "t": -4.0})
 	hud.arrived(place.world.map_name)
 	keep()
 
@@ -169,10 +196,11 @@ func _process(real: float) -> void:
 			battle.tick(dt)
 			lesson.tick(dt)
 			if not lesson.on(): story.tick(dt)
-		eye.want = Eye.FAR if not me.riding else 4.5 # one races ahead of it anyway
+		eye.want = (Eye.FAR if not me.riding else 4.5) if me.beast.is_empty() else (6.7 if me.gallop else 7.9) # one races ahead of it anyway
+		eye.lift = 0.0 if me.beast.is_empty() else 0.9
 		for f in battle.foes:
 			if f.boss and f.alive() and not f.st in [Battle.IDLE, Battle.HOME] and f.pos.distance_to(me.position) < 26.0:
-				eye.want = 6.4 + 0.45 * f.k.tall
+				eye.want = maxf(eye.want, 6.4 + 0.45 * f.k.tall)
 		eye.turn(touch.take_look())
 		eye.follow(me, real, place.world)
 		show_.tick(dt)
@@ -260,8 +288,11 @@ func press(key: String) -> void:
 			elif battle.drink():
 				prof.potions -= 1
 		"fly":
-			if me.riding:
+			if battle.on_pet() and me.gallop: me.dismount()
+			elif me.riding:
 				me.landing = not me.landing
+			elif battle.pet:
+				if battle.me.alive() and not battle.me.hold and not me.leaping() and not me.mount(place.world, Profile.Pets.ride(prof.pet)): hud.say("ที่นี่แคบเกินไป ขี่ไม่ได้")
 			elif prof.flyer().is_empty():
 				hud.say("ยังไม่มีของที่บินได้ สวมอาวุธหรือโล่เกรดหายากขึ้นไป หรือของเทพที่มีปีก")
 			elif battle.me.alive() and not me.mount(place.world):
@@ -271,6 +302,9 @@ func press(key: String) -> void:
 			if not battle.finisher(): hud.say("เกจไม้ตายยังไม่เต็ม" if battle.me.super_m < 100.0 else "ยังใช้ไม่ได้")
 		"god":
 			battle.ascend()
+		"pet": call_servant(not prof.pet_out)
+		"pet0", "pet1":
+			if battle.pet and not battle.skill(battle.pet.kit[int(key[3])], battle.pet) and battle.ready_skill(battle.pet.kit[int(key[3])], battle.pet): hud.say("ไม่มีศัตรูอยู่ใกล้")
 		"skip": lesson.finish(false)
 		"who": hud.open("who")
 		"menu": hud.open("gear")
