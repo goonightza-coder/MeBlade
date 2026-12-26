@@ -11,6 +11,9 @@ uniform vec3 sand = vec3(0.56, 0.47, 0.34);
 uniform vec3 bloom_a = vec3(0.95, 0.55, 0.66);
 uniform vec3 bloom_b = vec3(0.92, 0.80, 0.45);
 uniform float shore = 1.0;
+uniform vec3 oasis = vec3(0.0); // x, z, radius: green in the middle of the sand
+uniform vec3 lush = vec3(0.21, 0.33, 0.07);
+uniform float caustic = 0.0; // light through water
 uniform float snow = 0.0;
 varying vec3 p;
 varying vec4 cc;
@@ -26,6 +29,7 @@ void fragment() {
 	float n = texture(noise, p.xz * 0.011).r, m = texture(noise, p.xz * 0.060).r, f = texture(noise, p.xz * 0.43).r;
 	vec3 up = normalize((INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz);
 	vec3 c = mix(one, two, smoothstep(0.32, 0.68, n * 0.65 + m * 0.35)) * (0.86 + 0.28 * f);
+	if (oasis.z > 0.0) c = mix(c, lush * (0.80 + 0.40 * f), smoothstep(oasis.z + 7.0, oasis.z - 5.0, length(p.xz - oasis.xy) + (n - 0.5) * 40.0 + (m - 0.5) * 16.0));
 	// drifts of small flowers, seen from afar as a tint
 	float drift = smoothstep(0.54, 0.64, texture(noise, p.xz * 0.019 + 0.37).r);
 	vec2 q = p.xz * 2.3, i = floor(q);
@@ -49,6 +53,11 @@ void fragment() {
 	c = mix(c, r, steep);
 	c = mix(c, sand * (0.92 + 0.16 * f), smoothstep(shore + 0.7, shore - 0.4, p.y + (m - 0.5) * 1.2) * (1.0 - steep));
 	c = mix(c, vec3(0.05, 0.20, 0.22), smoothstep(-0.5, -4.0, p.y));
+	if (caustic > 0.0) {
+		vec2 z = p.xz + p.y * 0.6;
+		float w = 1.0 - smoothstep(0.0, 0.05, abs(texture(noise, z * 0.045 + vec2(TIME * 0.010, TIME * 0.006)).r - texture(noise, z * 0.060 - vec2(TIME * 0.008, -TIME * 0.010)).r));
+		c *= 1.0 + w * caustic;
+	}
 	ALBEDO = c;
 	ROUGHNESS = 1.0;
 	SPECULAR = 0.05;

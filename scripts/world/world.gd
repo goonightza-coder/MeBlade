@@ -23,13 +23,13 @@ const DUNGEONS := ["station", "tale", "forest", "ice", "desert", "sea", "castle"
 ## light of the day and of an open gate: sun, its strength, shade colour, its strength, haze, its thickness
 const LIGHT := {"metro": [[Color(1.0, 0.68, 0.46), 1.55, Color(0.52, 0.50, 0.82), 0.62, Color(0.78, 0.46, 0.42), 0.0012], [Color(0.75, 0.60, 0.85), 0.8, Color(0.40, 0.32, 0.50), 0.8, Color(0.20, 0.06, 0.07), 0.0017]],
 	"tale": [[Color(1.0, 0.90, 0.72), 1.70, Color(0.55, 0.58, 0.92), 0.46, Color(0.72, 0.72, 0.92), 0.0009], []],
-	"castle": [[Color(0.72, 0.74, 1.0), 1.9, Color(0.52, 0.42, 0.68), 0.95, Color(0.20, 0.065, 0.11), 0.0018], [Color(0.72, 0.74, 1.0), 1.9, Color(0.52, 0.42, 0.68), 0.95, Color(0.20, 0.065, 0.11), 0.0018]],
+	"castle": [[Color(0.86, 0.74, 0.96), 1.55, Color(0.50, 0.36, 0.78), 0.80, Color(0.24, 0.045, 0.10), 0.0013], [Color(0.86, 0.74, 0.96), 1.55, Color(0.50, 0.36, 0.78), 0.80, Color(0.24, 0.045, 0.10), 0.0013]],
 	"throne": [[Color(1.0, 0.25, 0.16), 0.0, Color(0.55, 0.30, 0.46), 0.9, Color(0.26, 0.04, 0.06), 0.012], [Color(1.0, 0.25, 0.16), 0.0, Color(0.55, 0.30, 0.46), 0.9, Color(0.26, 0.04, 0.06), 0.012]],
-	"forest": [[Color(1.0, 0.95, 0.66), 1.9, Color(0.34, 0.58, 0.56), 0.95, Color(0.16, 0.34, 0.30), 0.0052], []],
-	"desert": [[Color(1.0, 0.85, 0.60), 1.75, Color(0.52, 0.54, 0.76), 0.85, Color(0.78, 0.58, 0.44), 0.0018], []],
-	"sea": [[Color(0.70, 0.95, 1.0), 1.55, Color(0.20, 0.50, 0.66), 1.05, Color(0.020, 0.19, 0.29), 0.0095], []],
+	"forest": [[Color(1.0, 0.94, 0.72), 1.55, Color(0.44, 0.62, 0.66), 0.54, Color(0.50, 0.76, 0.76), 0.0015], []],
+	"desert": [[Color(1.0, 0.89, 0.68), 1.50, Color(0.52, 0.60, 0.92), 0.46, Color(0.86, 0.72, 0.62), 0.0008], []],
+	"sea": [[Color(1.0, 0.98, 0.88), 1.30, Color(0.30, 0.56, 0.86), 0.50, Color(0.035, 0.30, 0.50), 0.0068], []],
 	"station": [[Color(0.60, 0.72, 1.0), 0.0, Color(0.27, 0.31, 0.50), 0.92, Color(0.030, 0.040, 0.105), 0.009], []],
-	"ice": [[Color(1.0, 0.86, 0.84), 1.30, Color(0.46, 0.55, 0.80), 1.10, Color(0.34, 0.36, 0.56), 0.0036], []],
+	"ice": [[Color(1.0, 0.85, 0.77), 1.34, Color(0.46, 0.58, 0.92), 0.50, Color(0.64, 0.68, 0.92), 0.0010], []],
 	"guild": [[Color(0.80, 0.90, 1.0), 0.5, Color(0.62, 0.70, 0.86), 0.62, Color(0.05, 0.07, 0.10), 0.0], []],
 	"forge": [[Color(1.0, 0.75, 0.5), 0.35, Color(0.62, 0.52, 0.48), 0.52, Color(0.10, 0.05, 0.03), 0.004], []],
 	"dojo": [[Color(1.0, 0.86, 0.66), 0.9, Color(0.72, 0.66, 0.60), 0.66, Color(0.10, 0.08, 0.06), 0.0], []],
@@ -37,13 +37,13 @@ const LIGHT := {"metro": [[Color(1.0, 0.68, 0.46), 1.55, Color(0.52, 0.50, 0.82)
 ## low, middle and high sky, clouds in and out of the light, glow of the sun
 const SKY := {"metro": [Vector3(1.0, 0.60, 0.36), Vector3(0.62, 0.42, 0.58), Vector3(0.09, 0.17, 0.46), Vector3(1.0, 0.66, 0.50), Vector3(0.42, 0.30, 0.52), Vector3(1.1, 0.6, 0.25)],
 	"tale": [Vector3(1.0, 0.80, 0.74), Vector3(0.44, 0.62, 0.94), Vector3(0.09, 0.26, 0.70), Vector3(1.0, 0.96, 0.92), Vector3(0.76, 0.66, 0.86), Vector3(1.1, 0.7, 0.45)],
-	"castle": [Vector3(0.62, 0.15, 0.075), Vector3(0.17, 0.035, 0.105), Vector3(0.014, 0.012, 0.060), Vector3(0.66, 0.17, 0.10), Vector3(0.050, 0.018, 0.055), Vector3.ZERO],
+	"castle": [Vector3(0.74, 0.13, 0.055), Vector3(0.20, 0.030, 0.13), Vector3(0.020, 0.014, 0.085), Vector3(0.70, 0.13, 0.085), Vector3(0.090, 0.022, 0.085), Vector3.ZERO],
 	"throne": [Vector3(0.03, 0.008, 0.02), Vector3(0.03, 0.008, 0.02), Vector3(0.02, 0.006, 0.015), Vector3.ZERO, Vector3.ZERO, Vector3.ZERO],
-	"forest": [Vector3(0.22, 0.40, 0.36), Vector3(0.12, 0.28, 0.30), Vector3(0.03, 0.10, 0.15), Vector3(0.42, 0.60, 0.50), Vector3(0.08, 0.17, 0.19), Vector3(0.75, 0.85, 0.45)],
-	"desert": [Vector3(1.0, 0.74, 0.50), Vector3(0.34, 0.56, 0.74), Vector3(0.055, 0.22, 0.52), Vector3(1.0, 0.90, 0.78), Vector3(0.74, 0.56, 0.52), Vector3(1.2, 0.8, 0.4)],
+	"forest": [Vector3(0.80, 0.94, 0.86), Vector3(0.36, 0.70, 0.88), Vector3(0.08, 0.32, 0.64), Vector3(1.0, 0.99, 0.94), Vector3(0.62, 0.80, 0.84), Vector3(0.75, 0.8, 0.45)],
+	"desert": [Vector3(1.0, 0.84, 0.66), Vector3(0.34, 0.66, 0.92), Vector3(0.07, 0.30, 0.74), Vector3(1.0, 0.97, 0.92), Vector3(0.80, 0.74, 0.84), Vector3(1.1, 0.8, 0.45)],
 	"station": [Vector3(0.10, 0.13, 0.30), Vector3(0.05, 0.07, 0.20), Vector3(0.015, 0.02, 0.07), Vector3(0.16, 0.20, 0.42), Vector3(0.03, 0.04, 0.10), Vector3.ZERO],
-	"ice": [Vector3(0.66, 0.36, 0.46), Vector3(0.16, 0.17, 0.44), Vector3(0.020, 0.035, 0.150), Vector3(0.72, 0.46, 0.58), Vector3(0.13, 0.13, 0.32), Vector3(0.9, 0.45, 0.45)],
-	"sea": [Vector3(0.012, 0.11, 0.18), Vector3(0.015, 0.17, 0.27), Vector3(0.05, 0.42, 0.56), Vector3(0.03, 0.22, 0.32), Vector3(0.01, 0.12, 0.20), Vector3.ZERO]}
+	"ice": [Vector3(1.0, 0.74, 0.78), Vector3(0.50, 0.56, 0.92), Vector3(0.09, 0.19, 0.58), Vector3(1.0, 0.90, 0.92), Vector3(0.62, 0.58, 0.86), Vector3(1.0, 0.6, 0.5)],
+	"sea": [Vector3(0.035, 0.30, 0.50), Vector3(0.04, 0.38, 0.62), Vector3(0.16, 0.66, 0.84), Vector3(0.06, 0.44, 0.68), Vector3(0.04, 0.36, 0.60), Vector3.ZERO]}
 ## The day of the home city: hour, light, sky, lit windows, stars, moon.
 const DAY := [
 	[0.0, [Color(0.45, 0.56, 0.95), 0.95, Color(0.34, 0.42, 0.72), 1.15, Color(0.040, 0.050, 0.105), 0.0020], [Vector3(0.10, 0.17, 0.36), Vector3(0.030, 0.065, 0.20), Vector3(0.008, 0.016, 0.075), Vector3(0.12, 0.17, 0.34), Vector3(0.035, 0.055, 0.15), Vector3.ZERO], 1.0, 1.0, 1.0],
@@ -57,9 +57,9 @@ const DAY := [
 	[24.0, [], [], 1.0, 1.0, 1.0]]
 ## How soft the shade is, and how high clouds pile up on the horizon.
 const SOFT := {"metro": 1.20, "tale": 1.12, "forest": 1.05, "desert": 1.05, "sea": 1.05, "ice": 1.0, "castle": 0.90}
-const HEAP := {"metro": 0.30, "tale": 0.46, "desert": 0.26, "castle": 0.36, "ice": 0.12}
+const HEAP := {"metro": 0.30, "tale": 0.46, "forest": 0.34, "desert": 0.26, "castle": 0.36, "ice": 0.26}
 ## Worlds painted in clear colours: no heavy grading over them.
-const CLEAR := ["metro", "tale"]
+const CLEAR := ["metro", "tale", "forest", "ice", "desert", "sea", "castle", "station", "throne", "guild", "forge", "dojo", "vault"]
 const MOON := {"castle": Vector4(0.16, 0.42, -1.0, 0.17)}
 
 var map_name := ""

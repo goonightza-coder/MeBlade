@@ -1,6 +1,6 @@
 shader_type spatial;
 // Open water: the colour of the sky at a low angle, clear and deep from above, with moving glints.
-#include "res://shaders/world/toon.gdshaderinc"
+#include "res://shaders/world/soft.gdshaderinc"
 uniform sampler2D noise : repeat_enable, filter_linear_mipmap;
 uniform vec3 deep = vec3(0.02, 0.18, 0.30);
 uniform vec3 sky = vec3(0.45, 0.62, 0.85);

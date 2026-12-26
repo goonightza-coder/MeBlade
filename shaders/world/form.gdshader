@@ -9,6 +9,10 @@ uniform float alarm = 0.0;
 uniform vec3 sky_low = vec3(0.70, 0.84, 0.96);
 uniform vec3 sky_high = vec3(0.12, 0.34, 0.74);
 uniform vec3 sky_cloud = vec3(1.0, 0.98, 0.96);
+uniform vec3 mossy = vec3(0.20, 0.34, 0.08);
+uniform vec3 lapis = vec3(0.05, 0.28, 0.50);
+uniform float caustic = 0.0; // light through water
+uniform float snow = 0.0; // lies on everything that looks up
 varying flat vec4 cc;
 varying vec3 wn;
 varying vec3 wp;
@@ -45,7 +49,7 @@ void fragment() {
 	if (k > 0.95) {
 		c = vec3(0.0);
 		e = cc.rgb * mix(1.15, 2.2, night);
-	} else if (k > 0.15 && k < 0.45 && side > 0.5) {
+	} else if (k > 0.18 && k < 0.45 && side > 0.5) {
 		float tall = k < 0.35 ? 3.6 : 3.4;
 		float fy = m.y / tall, f = fract(fy), fl = floor(fy);
 		float wy = fwidth(fy) * 0.8, wx = fwidth(m.x) * 0.8;
@@ -108,13 +112,43 @@ void fragment() {
 			e += glass * w;
 			ROUGHNESS = mix(0.8, 0.2, w);
 		}
-	} else if (k > 0.05 && k < 0.15) { // big smooth blocks
+	} else if (k > 0.08 && k < 0.115) { // big smooth blocks
 		vec2 q = vec2(m.x / 1.9, m.y / 0.85);
 		q.x += 0.5 * mod(floor(q.y), 2.0);
 		vec2 w = fwidth(q);
 		vec2 g = min(fract(q), 1.0 - fract(q)) * vec2(1.9, 0.85);
 		float fade = clamp(1.4 - max(w.x, w.y) * 3.0, 0.0, 1.0);
 		c *= mix(1.0, 0.88 + 0.22 * h1(floor(q)), fade) * (1.0 - 0.38 * fade * (1.0 - smoothstep(0.02, 0.05 + w.y, min(g.x, g.y))));
+	} else if (k > 0.015 && k < 0.045) { // bark: long soft folds, moss where the rain runs
+		float a = texture(noise, vec2(m.x * 0.115, m.y * 0.016)).r, b = texture(noise, vec2(m.x * 0.40, m.y * 0.045) + 0.3).r;
+		c *= mix(0.58, 1.24, smoothstep(0.34, 0.66, a * 0.6 + b * 0.4));
+		float moss = smoothstep(0.50, 0.64, texture(noise, m * 0.045 + 0.6).r + 0.10 * exp(-max(m.y, 0.0) * 0.06) + 0.05 * n3.y);
+		c = mix(c, mossy * (0.75 + 0.5 * b), moss * 0.85);
+	} else if (k > 0.045 && k < 0.08) { // rock in soft layers
+		float a = texture(noise, vec2(wp.x * 0.010 + wp.z * 0.012, wp.y * 0.075 + n * 0.25)).r;
+		c *= mix(0.68, 1.20, smoothstep(0.36, 0.62, a)) * (0.90 + 0.20 * texture(noise, wp.xz * 0.05 + wp.y * 0.08).r);
+		c = mix(c, mossy, smoothstep(0.55, 0.85, n3.y) * 0.75);
+	} else if (k > 0.115 && k < 0.15) { // smooth stone with bands of old signs
+		float row = floor(m.y / 1.5), y = fract(m.y / 1.5);
+		vec2 q = vec2(m.x / 0.95, y * 1.6 - 0.3), i = vec2(floor(q.x), row);
+		vec2 f = vec2(fract(q.x) - 0.5, y - 0.5);
+		float id = h1(i), w = fwidth(q.x) * 0.9;
+		vec2 u = id < 0.5 ? f : f.yx;
+		float s = id < 0.2 ? abs(length(u) - 0.20) : (id < 0.45 ? max(abs(abs(u.x) - 0.14), abs(u.y) - 0.26) : (id < 0.7 ? max(abs(u.y + 0.12 * sin(u.x * 14.0)), abs(u.x) - 0.32) : (id < 0.85 ? abs(abs(u.x) + abs(u.y) - 0.24) : min(length(u) - 0.05, abs(length(u) - 0.27)))));
+		float on_ = step(2.0, mod(row, 4.0)) * clamp(1.6 - w * 6.0, 0.0, 1.0);
+		float cut = (1.0 - smoothstep(0.03 - w, 0.045 + w, s)) * on_;
+		float line = max(1.0 - smoothstep(0.02, 0.05 + fwidth(y), min(y, 1.0 - y)), 0.0) * clamp(1.5 - fwidth(y) * 6.0, 0.0, 1.0);
+		c = mix(c, c * 0.45 + lapis * 0.35, cut * 0.85);
+		c *= 1.0 - 0.30 * line;
+	} else if (k > 0.15 && k < 0.18) { // ice and crystal: light caught inside
+		float a = texture(noise, wp.xy * 0.045 + wp.z * 0.03).r, b = texture(noise, wp.zy * 0.11 - wp.x * 0.05).r;
+		float crack = 1.0 - smoothstep(0.0, 0.03, abs(a - b));
+		vec3 r = mirror(v, a);
+		c = cc.rgb * 0.45;
+		e = (cc.rgb * (0.30 + 0.34 * smoothstep(0.35, 0.65, a)) + r * (0.10 + 0.55 * fres) + vec3(0.7, 0.9, 1.0) * crack * 0.16) * mix(1.0, 0.6, night);
+		e = mix(e, vec3(0.82, 0.88, 0.96), smoothstep(0.55, 0.85, n3.y) * snow);
+		ROUGHNESS = 0.15;
+		SPECULAR = 0.7;
 	} else if (k > 0.45 && k < 0.55) { // round tiles
 		float row = m.y / 0.42;
 		vec2 q = vec2(m.x / 0.46 + 0.5 * mod(floor(row), 2.0), fract(row));
@@ -150,6 +184,17 @@ void fragment() {
 		float lead = 1.0 - smoothstep(0.05, 0.05 + w, min(abs(fract(q.x) - 0.5), abs(fract(q.y) - 0.5)));
 		e = mix(cc.rgb, vec3(1.0, 0.86, 0.55), h1(floor(q + 0.5)) * 0.5) * (1.0 - 0.8 * lead * clamp(1.5 - w * 3.0, 0.0, 1.0)) * 0.95;
 		c = vec3(0.02);
+	}
+	if (snow > 0.0 && k < 0.95) {
+		float s = smoothstep(0.42, 0.62, n3.y + (texture(noise, wp.xz * 0.09).r - 0.5) * 0.35) * snow;
+		c = mix(c, vec3(0.66, 0.72, 0.82), s);
+		e *= 1.0 - s;
+		ROUGHNESS = mix(ROUGHNESS, 0.9, s);
+	}
+	if (caustic > 0.0) {
+		vec2 z = wp.xz + wp.y * 0.6;
+		float w = 1.0 - smoothstep(0.0, 0.05, abs(texture(noise, z * 0.045 + vec2(TIME * 0.010, TIME * 0.006)).r - texture(noise, z * 0.060 - vec2(TIME * 0.008, -TIME * 0.010)).r));
+		c *= 1.0 + w * caustic;
 	}
 	ALBEDO = c;
 	EMISSION = e;

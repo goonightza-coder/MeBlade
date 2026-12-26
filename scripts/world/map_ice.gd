@@ -1,277 +1,173 @@
-extends "res://scripts/world/map_land.gd"
-## Dungeon: a land of ice under northern lights. Six-sided pillars, a frozen lake, a wall of ice with a crack to walk through,
-## a sword as tall as a tower, and an army that froze where it stood. Three frost hearts keep the veil.
-const GATE := Vector3(0, 0, 114)
-const SUN := Vector3(-0.55, 0.62, -0.50)
-const LAKE := Vector3(34, 30, 19) # x, z, radius
-const ICE := Color(0.42, 0.72, 1.0)
-var frost := FastNoiseLite.new()
-var pillars: Array = []
-var spikes: Array = []
-var bergs: Array = []
-var men: Array = []
-var pines: Array = []
+extends "res://scripts/world/map_fair.gd"
+## Dungeon: the crystal kingdom. A village deep in snow, warm windows, a frozen lake, arches of ice over the way,
+## and on its white cliff the palace that grew instead of being built. Dawn never ends here. Three frost hearts keep the veil.
+const GATE := Vector3(0, 1.4, 112)
+const SUN := Vector3(-0.75, 0.62, 0.55)
+const LAKE := Vector3(42, 22, 21) # x, z, radius
+const PALACE := Vector2(0, -88)
+const HIGH := 24.0
+const ICE := Color(0.36, 0.66, 1.0)
+const LILAC := Color(0.66, 0.50, 1.0)
+const SNOW := Color(0.70, 0.76, 0.88)
 
 func _wild(x: float, z: float) -> float:
-	var r := Vector2(x, z).length()
-	var n := frost.get_noise_2d(x, z)
-	return snappedf(n * 11.0, 1.6) * 0.55 + n * 4.4 + 1.2 + smoothstep(112.0, 152.0, r) * 34.0
+	var r := Vector2(x, z).length() + hills.get_noise_2d(x * 1.6 + 60.0, z * 1.6) * 14.0
+	var y := 3.4 + hills.get_noise_2d(x, z) * 7.0 + 5.0 * smoothstep(30.0, -30.0, z)
+	y += 10.0 * exp(-Vector2(x + 78, z + 50).length_squared() / 900.0) + 9.0 * exp(-Vector2(x - 84, z + 40).length_squared() / 800.0)
+	y = lerpf(y, HIGH, 1.0 - smoothstep(25.0, 34.0, Vector2(x - PALACE.x, (z - PALACE.y) * 1.2).length() + hills.get_noise_2d(x * 3.0, z * 3.0) * 6.0))
+	return lerpf(y, -7.0, smoothstep(118.0, 134.0, r))
+
+func _taken(x: float, z: float, _room: float) -> bool:
+	return Vector2(x, z).length() > 104.0 or z < -4.0 or Vector2(x - LAKE.x, z - LAKE.y).length() < LAKE.z + 5.0
 
 func plan(s: Solids) -> void:
 	solids = s
 	rng.seed = 27
-	frost.seed = 15
-	frost.frequency = 0.012
-	frost.fractal_octaves = 2
-	limit = 126.0
-	sky_top = 74.0
+	hills.seed = 15
+	hills.frequency = 0.012
+	hills.fractal_octaves = 2
+	slim_rows = [[[1.5, 1.75, 12, 0.55, 1.7], [2.7, 1.45, 10, 0.5, 1.6], [3.9, 1.15, 9, 0.5, 1.45], [5.1, 0.82, 7, 0.45, 1.25], [6.2, 0.46, 5, 0.45, 1.0], [7.1, 0.12, 3, 0.4, 0.8]], [[2.0, 1.3, 4, 0.8, 2.8], [4.2, 0.8, 3, 0.8, 2.2], [6.2, 0.2, 2, 0.6, 1.6]]]
+	land_look = "res://shaders/world/meadow.gdshader"
+	limit = 122.0
+	sky_top = 96.0
 	ring = 15.0
 	hue = Color(0.45, 0.85, 1.0)
-	veil_hue = Vector3(0.18, 0.48, 0.90)
-	pale = Color(0.72, 0.84, 1.0)
-	slate = Color(0.16, 0.26, 0.46)
-	lit = Color(0.45, 0.85, 1.0)
-	paths = [[Vector2(0, 118), Vector2(-8, 82), 4.0], [Vector2(-8, 82), Vector2(0, 52), 4.0], [Vector2(0, 52), Vector2(0, -14), 5.0], [Vector2(-8, 82), Vector2(-54, 66), 2.8], [Vector2(-54, 66), Vector2(-72, 18), 2.8],
-		[Vector2(-72, 18), Vector2(0, 6), 2.8], [Vector2(0, 52), Vector2(34, 30), 3.4], [Vector2(34, 30), Vector2(78, 26), 2.8], [Vector2(78, 26), Vector2(70, -44), 2.8], [Vector2(-72, 18), Vector2(-60, -56), 2.8], [Vector2(0, -44), Vector2(0, -92), 5.0]]
-	level_ground = [[0, 106, 12, 1.0], [LAKE.x, LAKE.y, LAKE.z + 1.0, -1.4], [-54, 66, 11, 2.0], [80, 26, 12, 2.6], [-60, -60, 13, 3.0], [70, -46, 9, 3.4], [0, -34, 24, 0.6], [0, 10, 11, 0.6], [0, -96, 13, 2.2]]
+	veil_hue = Vector3(0.40, 0.72, 1.0)
+	white = Color(0.62, 0.68, 0.80)
+	golden = Color(0.72, 0.80, 0.95)
+	plaster = [Color(0.56, 0.36, 0.26), Color(0.48, 0.32, 0.26), Color(0.60, 0.54, 0.50), Color(0.40, 0.46, 0.56)]
+	tiles = [Color(0.18, 0.30, 0.48), Color(0.36, 0.22, 0.42), Color(0.50, 0.18, 0.18), Color(0.14, 0.34, 0.40)]
+	tones = [[Color(0.10, 0.26, 0.34), Color(0.80, 0.86, 0.96)], [Color(0.46, 0.44, 0.74), Color(0.92, 0.88, 1.0)]]
+	paths = [[Vector2(0, 116), Vector2(-6, 82), 3.8, 1.4, 2.4], [Vector2(-6, 82), Vector2(0, 50), 3.8, 2.4, 3.2], [Vector2(0, 50), Vector2(-4, 14), 3.8, 3.2, 5.0], [Vector2(-4, 14), Vector2(0, -14), 4.0, 5.0, 8.0],
+		[Vector2(-6, 82), Vector2(-50, 68), 2.8, 2.4, 3.4], [Vector2(-50, 68), Vector2(-76, 16), 2.8, 3.4, 6.0], [Vector2(-76, 16), Vector2(-4, 14), 2.6, 6.0, 5.0], [Vector2(0, 50), Vector2(24, 34), 2.8, 3.2, 0.6],
+		[Vector2(60, 16), Vector2(84, 20), 2.6, 0.6, 4.0], [Vector2(84, 20), Vector2(74, -40), 2.6, 4.0, 11.0], [Vector2(-76, 16), Vector2(-66, -50), 2.6, 6.0, 11.0]]
+	level_ground = [[0, 106, 11, 1.4, 0.8], [LAKE.x, LAKE.y, LAKE.z + 1.0, 0.5, 0.0], [-52, 68, 10, 3.4, 0.8], [86, 20, 11, 4.0, 0.8], [-66, -52, 12, 11.0, 0.8], [74, -42, 10, 11.0, 0.8], [0, -30, 20, 8.0, 0.9], [0, 50, 12, 3.2, 0.9], [-4, 14, 8, 5.0, 0.8]]
 	_raise()
-	lord = on(0, -34)
-	roots_at = [on(80, 26), on(-54, 66), on(-60, -60)]
-	_giants()
-	_ruin()
+	lord = on(0, -30)
+	roots_at = [on(86, 20), on(-52, 68), on(-66, -52)]
+	_palace()
+	_door(on(0, -43.0), 0.0, "vault", Color(0.45, 0.85, 1.0))
+	for q in [[-1.2, 92, 0.1, 10.0, 9.5], [-1.6, 28, 0.1, 10.0, 9.0], [-3.5, 1, -0.1, 11.0, 10.0], [-66, 40, 0.5, 8.0, 7.5], [80, -10, 0.2, 8.0, 7.5]]:
+		_ice_arch(on(q[0], q[1]), q[2], q[3], q[4])
+	for i in 13:
+		var a := TAU * (i + 0.5) / 13
+		_try_house(sin(a) * 19.0, 50 + cos(a) * 19.0, a + PI)
+	_rows(0.62)
+	_well(on(0, 50))
 	_fence()
 	_plan_seals(2.0, 4.4)
-	_door(on(0, -106.4), 0.0, "vault", Color(0.45, 0.85, 1.0))
-	_scenery()
-	foes = [on(-6, 80), on(0, 48), on(0, 14), on(34, 34), on(74, 22), on(-50, 60), on(-68, 20), on(-54, -54), on(68, -40), on(20, 4)]
-	stones = [[_spot(9, 100, 1.6), 2.6, "ปากทางน้ำแข็ง"], [_spot(-10, 18, 1.6), 0.4, "ลานกองทัพแช่แข็ง"], [_spot(-7, -92, 1.6), 0.6, "หลังแท่นดาบยักษ์"]]
-	finds = [[_spot(5, -98), 0.0, 2], [on(LAKE.x + 9.0, LAKE.y - 7.0), -0.8, 1], [_spot(88, 32), -2.2, 0], [_spot(-62, 74), 2.4, 0], [_spot(-68, -68), 0.8, 1], [_spot(76, -52), -0.6, 0], [_spot(-98, 34), 1.0, 0], [_spot(58, 82), -2.4, 0]]
+	_white_wood()
+	foes = [on(-5, 78), on(0, 42), on(-4, 14), on(36, 28), on(78, 18), on(-48, 62), on(-72, 20), on(-62, -44), on(72, -36), on(-30, 14)]
+	stones = [[_spot(9, 100, 1.6), 2.6, "ปากทางน้ำแข็ง"], [_spot(-9, 46, 1.6), 0.6, "หมู่บ้านหิมะ"], [_spot(60, -46, 1.6), 0.6, "เนินคริสตัล"]]
+	finds = [[_spot(82, -48), -0.8, 2], [on(LAKE.x + 11.0, LAKE.y - 8.0), -0.8, 1], [_spot(94, 26), -2.2, 0], [_spot(-60, 76), 2.4, 0], [_spot(-74, -58), 0.8, 1], [_spot(-98, 34), 1.0, 0], [_spot(58, 82), -2.4, 0]]
 
-## A bundle of six-sided pillars; tall in the middle.
-func _cluster(x: float, z: float, r: float, h: float, wall := true) -> void:
-	var n := int(r * 1.5) + 4
-	var mid := on(x, z).y
-	for i in n:
-		var d := sqrt((i + 0.4) / n) * r
-		var a := i * 2.4
-		var p := on(x + sin(a) * d, z + cos(a) * d)
-		if _on_road(p.x, p.z, 1.6):
-			continue
-		var w := rng.randf_range(1.0, 1.7) * lerpf(1.3, 0.8, d / r)
-		var t := h * lerpf(1.0, 0.28, pow(d / r, 0.8)) * rng.randf_range(0.8, 1.15)
-		var foot := minf(p.y, mid) - 3.0 # one bundle, one foot, also on a slope
-		t = maxf(mid + t, p.y + 1.5) - foot
-		pillars.append([Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(w, t, w)), Vector3(p.x, foot, p.z)), Color(1, 1, 1).lerp(Color(0.62, 0.80, 1.25), rng.randf())])
-		if wall:
-			solids.post(Vector3(p.x, foot, p.z), w * 0.94, t)
-
-func _giants() -> void:
-	for q in [[20, 74, 6, 17], [-26, 92, 6, 20], [26, 98, 5, 15], [-26, 40, 7, 22], [-40, 34, 5, 14], [16, 38, 4, 9], [58, 52, 7, 24], [62, 6, 6, 18], [44, -8, 6, 20], [-34, -8, 6, 19], [-50, 0, 5, 13], [92, -10, 7, 24], [-92, 0, 7, 26], [-94, 56, 7, 24], [40, -72, 7, 26], [-34, -84, 7, 25], [-88, -44, 7, 25], [94, 58, 7, 24], [20, 118, 5, 16], [-52, 108, 7, 24], [54, 104, 7, 23], [-24, -58, 5, 17], [26, -58, 5, 16], [96, -66, 7, 25]]:
-		_cluster(q[0], q[1], q[2], q[3])
-	for i in 30: # the rim of the land
-		var a := TAU * (i + 0.5) / 30
-		if absf(wrapf(a, -PI, PI)) < 0.1:
-			continue
-		_cluster(sin(a) * 151.0, cos(a) * 151.0, 8.0, rng.randf_range(14, 32), false) # on the crest, against the sky
-	for q in [[-14, 64, 0.5], [14, 66, -0.6]]: # two walls of ice lean over the road
-		for k in 5:
-			var p := on(q[0] + signf(q[0]) * (k * 0.6 - 1.0), q[1] - 10.0 + k * 5.0)
-			bergs.append([Transform3D(Basis(Vector3.UP, rng.randf() * TAU) * Basis(Vector3(0, 0, 1), q[2] * 0.55) * Basis.from_scale(Vector3(3.6, 11.0 + 3.0 * sin(k * 1.7), 3.6)), p - Vector3(0, 1.5, 0)), Color(1.5, 2.1, 2.9)])
-			solids.post(p - Vector3(0, 2, 0), 3.0, 9.0)
-
-func _ruin() -> void:
-	var o := on(0, -70)
-	var m := _part(o) # the sword that fell from the sky, stuck in the ice behind the lord
-	var xf := Transform3D(Basis(Vector3(0, 0, 1), 0.13) * Basis(Vector3.RIGHT, 0.10), o + Vector3(1.5, -3, 0))
-	var steel := Color(0.36, 0.46, 0.64)
-	for q in [1.0, -1.0]:
-		var b := xf * Transform3D(Basis(Vector3.UP, 0.0 if q > 0.0 else PI), Vector3.ZERO)
-		_quad(m, b * Vector3(-3.0, 0, 0), b * Vector3(-2.7, 30, 0), b * Vector3(0, 30, 0.75), b * Vector3(0, 0, 0.9), steel, STONE)
-		_quad(m, b * Vector3(0, 0, 0.9), b * Vector3(0, 30, 0.75), b * Vector3(2.7, 30, 0), b * Vector3(3.0, 0, 0), steel * 0.72, STONE)
-		_quad(m, b * Vector3(-0.22, 1, 0.95), b * Vector3(-0.16, 27, 0.80), b * Vector3(0.16, 27, 0.80), b * Vector3(0.22, 1, 0.95), ICE, LIGHT)
-	_plain(m, xf.translated_local(Vector3(0, 30, 0)), Vector3(12.0, 1.6, 2.2), Color(0.20, 0.24, 0.36))
+# ---------------------------------------------------------------- the palace that grew
+func _palace() -> void:
+	var c := Vector3(PALACE.x, HIGH, PALACE.y)
+	var m := _of(stone, c)
+	Form.loft(m, _at(c), [[-6.0, 17.0, 13.0, 3.0], [4.0, 15.5, 11.5, 3.0], [14.0, 14.0, 10.0, 3.0]], 26, white, Form.MASON, false)
+	Form.loft(m, _at(c), [[13.0, 14.1, 10.1, 3.0], [14.2, 15.4, 11.4, 3.0], [15.0, 15.4, 11.4, 3.0]], 26, SNOW, Form.PLAIN)
+	solids.add(c + Vector3(0, 7.0, 0), Vector3(29, 16.0, 21))
+	for q in [[0.0, 6.0, 12.4, 1.8, 7.0], [-6.5, 5.6, 11.4, 1.0, 5.0], [6.5, 5.6, 11.4, 1.0, 5.0]]:
+		var o := _at(c + Vector3(q[0], q[1], q[2]))
+		Form.quad(m, o * Vector3(-q[3], -q[4] * 0.5, 0), o * Vector3(-q[3], q[4] * 0.5, 0), o * Vector3(q[3], q[4] * 0.5, 0), o * Vector3(q[3], -q[4] * 0.5, 0), Color(0.50, 0.74, 1.0), Form.STAINED)
+		Form.quad(m, o * Vector3(-q[3], q[4] * 0.5, 0), o * Vector3(0, q[4] * 0.5 + q[3] * 2.0, 0), o * Vector3(0, q[4] * 0.5 + q[3] * 2.0, 0), o * Vector3(q[3], q[4] * 0.5, 0), Color(0.50, 0.74, 1.0), Form.STAINED)
+	# spires of crystal: three or four shards in each, the tallest in the middle
+	for q in [[0, -1, 7.0, 74], [-9, 2, 4.2, 46], [9, 2, 4.4, 50], [-15, -6, 3.8, 38], [15, -6, 3.8, 40], [-4.5, 7, 2.8, 32], [4.5, 7, 2.8, 32], [-21, 3, 3.0, 25], [21, 3, 3.0, 24], [-8, -9, 3.6, 54], [8, -9, 3.6, 58], [-25, -8, 2.4, 18], [25, -8, 2.4, 19]]:
+		var p := c + Vector3(q[0], -4.0, q[1])
+		for k in 4:
+			var a: float = k * 2.3 + q[0]
+			var u: float = 1.0 if k == 0 else 0.62 - 0.10 * k
+			var out: Vector3 = Vector3(sin(a), 0, cos(a)) * q[2] * (0.0 if k == 0 else 0.75)
+			_shard(m, Transform3D(Basis(Vector3(cos(a), 0, -sin(a)), 0.0 if k == 0 else 0.09) * Basis(Vector3.UP, a), p + out), q[2] * (0.80 if k == 0 else 0.52), (q[3] + 4.0) * u, ICE.lerp(LILAC, fposmod(q[0] * 0.13 + k * 0.4, 1.0) * 0.8))
+		solids.post(p, q[2] * 0.95, q[3] * 0.8)
+	var g := on(0, -46.6) # the gate house in the cliff
+	var n := _of(stone, g)
+	Form.loft(n, _at(g), [[-2.0, 8.0, 3.2, 6.0], [10.0, 7.6, 3.0, 6.0]], 22, white, Form.MASON, false)
+	Form.loft(n, _at(g), [[9.4, 7.7, 3.1, 6.0], [10.2, 8.7, 4.1, 6.0], [11.0, 8.7, 4.1, 6.0]], 22, SNOW, Form.PLAIN)
+	solids.add(g + Vector3(0, 4.6, 0), Vector3(15.4, 13.0, 6.2))
 	for q in [-1.0, 1.0]:
-		_plain(m, xf.translated_local(Vector3(6.4 * q, 29.2, 0)), Vector3(1.6, 3.2, 1.8), Color(0.16, 0.20, 0.31))
-	_plain(m, xf.translated_local(Vector3(0, 31.6, 0)), Vector3(1.3, 8.4, 1.3), Color(0.10, 0.12, 0.20))
-	_turn(m, xf * Vector3(0, 40, 0), [Vector2(0.4, 0), Vector2(1.5, 1.0), Vector2(1.5, 1.8), Vector2(0.02, 3.0)], 7, ICE, LIGHT)
-	solids.post(o - Vector3(0, 3, 0), 3.0, 33)
-	for i in 9:
-		var a := TAU * i / 9
-		var p := o + Vector3(sin(a) * 5.6, 0, cos(a) * 4.6)
-		if absf(p.x) < 1.0:
-			continue
-		spikes.append([Transform3D(Basis(Vector3.UP, a) * Basis(Vector3.RIGHT, 0.45) * Basis.from_scale(Vector3.ONE * rng.randf_range(2.0, 3.6)), p - Vector3(0, 0.4, 0)), Color(0.35, 0.72, 1.0, 0.75)])
-		solids.post(p, 0.9, 3.0)
-	# the gate posts of a kingdom that is no more
-	for q in [Vector2(8, 12), Vector2(-8, 12), Vector2(8.5, -12), Vector2(-8.5, -12), Vector2(7, 102), Vector2(-7, 102)]:
-		var p := on(q.x, q.y) - Vector3(0, 0.5, 0)
-		m = _part(p)
-		_turn(m, p, [Vector2(1.5, 0), Vector2(1.1, 0.8), Vector2(0.9, 6.0), Vector2(1.4, 6.6), Vector2(1.4, 7.2), Vector2(0.02, 9.6)], 6, pale * 0.62)
-		_box(m, _spin(p + Vector3(0, 3.0, 0), 0.0), Vector3(0.30, 2.0, 2.0), ICE * 0.9, [LIGHT, LIGHT, -1.0, -1.0], -1.0)
-		solids.post(p, 1.2, 9.0)
-	var w := on(0, -110.6) # the wall behind the sword with the hidden door
-	_box(_part(w), _spin(w - Vector3(0, 2, 0), 0.0), Vector3(16, 13, 8.2), pale * 0.6, [STONE, STONE, STONE, STONE], STONE)
-	solids.add(w + Vector3(0, 4.5, 0), Vector3(16, 13, 8.2))
-	for q in [-1.0, 1.0]:
-		_turn(_part(w), w + Vector3(8.6 * q, -2, 3.4), [Vector2(2.4, 0), Vector2(2.0, 1.4), Vector2(1.9, 13), Vector2(2.5, 14), Vector2(2.5, 15), Vector2(0.02, 20)], 8, pale * 0.66)
-		solids.post(w + Vector3(8.6 * q, -2, 3.4), 2.1, 17)
+		for k in 3:
+			_shard(n, Transform3D(Basis(Vector3(0, 0, 1), -0.10 * k * q), g + Vector3((8.4 + k * 1.7) * q, -1.5, 0.6)), 1.7 - k * 0.35, 19.0 - k * 5.0, ICE.lerp(LILAC, k * 0.4))
+		solids.post(g + Vector3(9.2 * q, -2, 0.6), 1.9, 14.0)
+		falls.append([Vector3(25.0 * q, HIGH - 0.5, -68.5), 5.0, HIGH - 9.0, 0.4 * q])
+	for i in 7:
+		_shard(n, Transform3D(Basis.IDENTITY, g + Vector3((i - 3) * 2.2, 10.8, 0.4)), 0.8, 7.5 - absf(i - 3) * 1.5, ICE.lerp(LILAC, 0.5 * (i % 2)))
 
-func _scenery() -> void:
-	for p in _scatter(260, 8, 122, 0.6, 0.9): # splinters of ice in the snow
-		var s := rng.randf_range(0.35, 1.3) * (2.2 if rng.randf() < 0.13 else 1.0)
-		spikes.append([Transform3D(Basis(Vector3.UP, rng.randf() * TAU) * Basis(Vector3.RIGHT, rng.randf_range(-0.3, 0.3)) * Basis.from_scale(Vector3.ONE * s), p - Vector3(0, 0.1, 0)), Color(0.32, 0.66, 1.0, rng.randf_range(0.25, 0.75)) if rng.randf() < 0.85 else Color(0.62, 0.40, 1.0, 0.8)])
-		if s > 1.2:
-			solids.post(p, 0.35 * s, 1.5 * s)
-	for p in _scatter(150, 24, 124, 2.0, 1.8):
-		var s := rng.randf_range(0.9, 2.1)
-		pines.append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(s, s * rng.randf_range(0.95, 1.25), s)), p - Vector3(0, 0.15, 0)))
-		solids.post(p, 0.5 * s, 4.0 * s)
-	for i in 54: # the army that froze
-		var x := rng.randf_range(-19, 19)
-		var z := rng.randf_range(-8, 34)
-		if absf(x) < 5.6 or Vector2(x - LAKE.x, z - LAKE.y).length() < LAKE.z + 2.0 or solids.blocked(x, height(x, z), z, 0.8):
+func _ice_arch(p: Vector3, yaw: float, w: float, h: float) -> void:
+	_arch(p, yaw, w, h, ICE.lerp(Color(0.8, 0.9, 1.0), 0.3), Form.ICE, 1.7, -1)
+	for i in 5: # icicles
+		var a := PI * (i + 1.0) / 6.0
+		_shard(_of(stone, p), Transform3D(Basis(Vector3(1, 0, 0), PI), _at(p, yaw) * Vector3(-cos(a) * w * 0.52, sin(a) * h + 0.4, 0)), 0.22, 1.2 + 0.8 * (i % 2), Color(0.70, 0.88, 1.0), Form.ICE, 5)
+	for q in [-1.0, 1.0]:
+		_crystals(_at(p, yaw) * Vector3(q * (w * 0.5 + 2.6), 0, 0.8), 1.5, ICE if q > 0 else LILAC, 5)
+
+func _well(c: Vector3) -> void: # a crystal star over a round basin in the middle of the village
+	var m := _of(stone, c)
+	Form.loft(m, _at(c), [[0.0, 4.4, 4.4], [0.9, 4.4, 4.4], [0.9, 3.7, 3.7], [0.5, 3.7, 3.7]], 24, white, Form.PLAIN, false)
+	Form.loft(m, _at(c), [[0.0, 3.7, 3.7], [0.55, 3.7, 3.7]], 24, Color(0.30, 0.62, 0.95), Form.LIGHT)
+	solids.post(c, 4.3, 0.9)
+	_crystals(c + Vector3(0, 0.4, 0), 3.4, ICE, 7)
+	glows.append(Transform3D(Basis.from_scale(Vector3.ONE * 14.0), c + Vector3(0, 5.0, 0)))
+
+func _white_wood() -> void:
+	for i in 430:
+		var a := rng.randf() * TAU
+		var r := sqrt(rng.randf()) * 118.0
+		var x := sin(a) * r
+		var z := cos(a) * r
+		if not _soil(x, z, 1.6, 2.2, 1.8) or Vector2(x - LAKE.x, z - LAKE.y).length() < LAKE.z + 3.0:
 			continue
 		var p := on(x, z)
-		men.append([Transform3D(Basis(Vector3.UP, PI + rng.randf_range(-0.6, 0.6)).scaled(Vector3.ONE * rng.randf_range(1.05, 1.3)), p), Color(0.20, 0.34, 0.55, 0.30)])
-		solids.post(p, 0.4, 2.0)
-
-## Pines under snow, islands of ice with frozen falls, and a palace of crystal on the horizon.
-func _wonders(cm: ShaderMaterial) -> void:
-	var st := _start()
-	var c := CylinderMesh.new()
-	c.radial_segments = 7
-	c.rings = 0
-	c.top_radius = 0.0
-	c.bottom_radius = 0.5
-	c.height = 1.0
-	_cube(st, Vector3(0, 0.6, 0), Vector3(0.28, 1.4, 0.28), Color(0.16, 0.11, 0.12, 0.0))
-	for i in 4:
-		var w := 3.0 - i * 0.62
-		var y := 1.1 + i * 1.05
-		_prim(st, c, Transform3D(Basis(Vector3.UP, i * 0.5) * Basis.from_scale(Vector3(w, 1.9, w)), Vector3(0, y + 0.95, 0)), Color(0.06, 0.17, 0.22, 0.0))
-		_prim(st, c, Transform3D(Basis(Vector3.UP, i * 0.5 + 0.2) * Basis.from_scale(Vector3(w * 0.80, 1.55, w * 0.80)), Vector3(0, y + 1.20, 0)), Color(0.80, 0.86, 0.98, 0.0))
-	var by := {}
-	for x in pines:
-		_put(by, x.origin, x)
-	var me := _end(st)
-	for k in by:
-		_ranged(_many(me, by[k]), 0.0, 210.0, true)
-	var D = load(Decor)
-	var l := []
-	var water := []
-	for i in 9:
-		var a := TAU * i / 9 + rng.randf_range(-0.15, 0.15)
-		var r := rng.randf_range(170, 290)
-		var s := rng.randf_range(14, 30)
-		var p := Vector3(sin(a) * r, rng.randf_range(48, 120), cos(a) * r)
-		l.append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(s, s, s)), p))
-		if i % 2 == 0:
-			water.append([p - Vector3(sin(a), 0, cos(a)) * s * 0.97, s * 0.36, s * 2.6, a + PI])
-	_scenery_of(D.isle(9, Color(0.70, 0.78, 0.95), Color(0.90, 0.93, 1.0), Color(0.16, 0.26, 0.48), Color(0.40, 0.56, 0.82), Color(0.60, 0.72, 0.92, 0), Color(0.92, 0.95, 1.0, 0), 4), l)
-	_cascades(water, Vector3(0.62, 0.82, 1.0))
-	l = []
-	for i in 15: # the palace: a crown of crystals behind the last hills
-		var x := (i - 7) * 11.0
-		var s := 26.0 * exp(-pow((i - 7) / 4.2, 2.0)) + 9.0 + 4.0 * sin(i * 2.7)
-		l.append([Transform3D(Basis(Vector3.UP, i * 1.3).scaled(Vector3(s * 1.1, s * 2.3, s * 1.1)), Vector3(x, 18.0 - absf(i - 7) * 1.5, -205.0 - 7.0 * cos(i * 2.0))), Color(0.40, 0.66, 1.0, 0.55) if i % 3 else Color(0.70, 0.52, 1.0, 0.6)])
-	var n := _many(_crystal_mesh(5), l, cm)
-	n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(n)
-	_ranged(_many(QuadMesh.new(), [Transform3D(Basis.from_scale(Vector3(230, 150, 1)), Vector3(0, 50, -212))], halo, Color(0.45, 0.62, 1.0, 0.30)), 0.0, 900.0, false)
+		if i % 9 == 0:
+			_crystals(p, rng.randf_range(1.0, 2.8), ICE.lerp(LILAC, rng.randf()), 6)
+			continue
+		var s := rng.randf_range(0.85, 1.6)
+		_put(blossom if i % 7 == 1 else slim, p, Transform3D(Basis(Vector3.UP, a).scaled(Vector3.ONE * s), p))
+		solids.post(p - Vector3(0, 1, 0), 0.5 * s, 4.0)
+	for q in [[96, -14, 5.0], [-104, -10, 5.5], [60, 66, 4.0], [-92, 66, 4.4], [104, 46, 4.2], [-34, -44, 3.6], [38, -50, 3.6], [22, 10, 2.0]]: # great growths
+		_crystals(on(q[0], q[1]), q[2], ICE.lerp(LILAC, rng.randf()), 9)
 
 # ---------------------------------------------------------------- building it
 func build() -> void:
-	_materials()
-	var noise: Texture2D = load("res://assets/world/fx_noise.png")
-	_stone_material(noise)
-	mat.set_shader_parameter("bright", 1.35)
-	_earth(noise)
-	land.set_shader_parameter("one", Vector3(0.30, 0.42, 0.66))
-	land.set_shader_parameter("two", Vector3(0.58, 0.70, 0.90))
-	land.set_shader_parameter("path", Vector3(0.40, 0.52, 0.72))
-	land.set_shader_parameter("ripple", 0.5)
-	land.set_shader_parameter("frost", 1.0)
+	var noise := _begin(Vector3(1.0, 0.84, 0.88), Vector3(0.30, 0.46, 0.92))
+	fm.set_shader_parameter("snow", 1.0)
+	fm.set_shader_parameter("mossy", Vector3(SNOW.r, SNOW.g, SNOW.b))
+	for q in [["one", Vector3(0.40, 0.48, 0.66)], ["two", Vector3(0.56, 0.62, 0.75)], ["path", Vector3(0.34, 0.38, 0.52)], ["rock", Vector3(0.26, 0.36, 0.56)], ["sand", Vector3(0.62, 0.68, 0.80)], ["bloom_a", Vector3(0.80, 0.86, 1.0)], ["bloom_b", Vector3(0.78, 0.76, 0.98)]]:
+		land.set_shader_parameter(q[0], q[1])
 	await get_tree().process_frame
-	for k in hard:
-		_commit(hard[k], mat, true)
-	hard.clear()
-	_hang_doors(Color(0.24, 0.32, 0.48, 0.0))
-	var basalt := ShaderMaterial.new()
-	basalt.shader = load("res://shaders/world/basalt.gdshader")
-	basalt.set_shader_parameter("noise", noise)
-	_sow(_pillar_mesh(), pillars, basalt, 330.0, true)
+	var leaf := _leaf_material(Vector3(0.90, 0.88, 1.0), 0.08)
+	await _raise_walls(leaf)
+	_groves(slim, leaf, 0, Color(0.035, 0.17, 0.22), Color(0.74, 0.82, 0.94), Color(0.26, 0.20, 0.20), true)
+	_groves(blossom, leaf, 1, Color(0.36, 0.38, 0.66), Color(0.86, 0.86, 1.0), Color(0.34, 0.28, 0.34))
 	await get_tree().process_frame
-	var cm := ShaderMaterial.new()
-	cm.shader = load("res://shaders/world/crystal.gdshader")
-	_sow(_crystal_mesh(5), spikes, cm, 120.0)
-	_sow(_berg(), bergs, basalt, 260.0, true)
-	_sow(_man(), men, cm, 90.0, true)
-	var g := {}
-	for q in spikes:
-		var s: float = q[0].basis.x.length()
-		if s > 1.6:
-			_put(g, q[0].origin, Transform3D(Basis.from_scale(Vector3.ONE * s * 3.6), q[0].origin + Vector3(0, s * 0.8, 0)))
-	for k in g:
-		_ranged(_many(QuadMesh.new(), g[k], halo, Color(0.25, 0.60, 1.0, 0.22)), 0.0, 130.0, false)
 	_lake(noise)
 	_lights(noise)
-	_wonders(cm)
+	_hang_doors(Color(0.56, 0.64, 0.78, 0.0))
 	for i in roots_at.size():
-		_seal(i, _frost_heart(cm), 2.4, 0.75)
+		_seal(i, _circle(ICE, Form.ICE, 4.6, white), 2.6, 0.7)
 	_curtain(noise)
-	_shafts([[on(0, 60), 60.0, 10.0], [on(0, 8), 62.0, 15.0], [on(80, 26), 60.0, 11.0], [on(-54, 66), 60.0, 11.0], [on(-60, -60), 60.0, 11.0], [on(3, -36), 64.0, 16.0], [on(-3, -70), 64.0, 12.0]], Color(0.07, 0.15, 0.27))
-	_air(90, Color(0.80, 0.92, 1.0, 0.9), 0.13, Vector3(0.5, -0.9, 0.2), 0.8, 7.0)
+	_sheet(Vector3.ZERO, Vector2(2200, 2200), Vector3(0.22, 0.56, 0.72), Vector3(0.10, 0.26, 0.56), Vector3(0.92, 0.80, 0.92), Vector3(1.0, 0.84, 0.80))
+	_ridges(fm, -4.0, [Color(0.34, 0.44, 0.66), Color(0.44, 0.48, 0.74), Color(0.62, 0.56, 0.80)], [Color(0.72, 0.78, 0.92), Color(0.78, 0.80, 0.94), Color(0.92, 0.80, 0.90)])
+	_cascades(falls, Vector3(0.84, 0.92, 1.0))
+	_isles(leaf, 6, Color(0.36, 0.44, 0.62), SNOW, true)
+	_lit(Color(0.50, 0.78, 1.0, 0.30))
+	_shafts([[on(0, 50), 56.0, 11.0], [on(LAKE.x, LAKE.y), 58.0, 15.0], [on(-54, 66), 56.0, 10.0], [on(3, -30), 60.0, 16.0]], Color(0.20, 0.17, 0.20))
+	_air(90, Color(0.95, 0.97, 1.0, 0.9), 0.13, Vector3(0.5, -0.9, 0.2), 0.8, 7.0)
+	petals.queue_free()
 
-static func _pillar_mesh() -> Mesh:
-	var st := _start()
-	for j in 6:
-		var u := Vector3(sin(j * PI / 3), 0, cos(j * PI / 3))
-		var v := Vector3(sin((j + 1) * PI / 3), 0, cos((j + 1) * PI / 3))
-		var n := (u + v).normalized()
-		for q in [[u, 0.0], [u, 1.0], [v, 1.0], [u, 0.0], [v, 1.0], [v, 0.0]]:
-			st.set_normal(n)
-			st.set_uv(Vector2(0.0 if q[0] == u else 1.0, q[1]))
-			st.add_vertex(q[0] + Vector3(0, q[1], 0))
-		for q in [Vector3.ZERO, v, u]:
-			st.set_normal(Vector3.UP)
-			st.set_uv(Vector2(0.5 if q == Vector3.ZERO else 0.0, 1.0))
-			st.add_vertex(q + Vector3(0, 1, 0))
-	return _end(st)
+func turf(_x: float, _z: float) -> float:
+	return 0.0
 
-static func _tri(st: SurfaceTool, l: Array, y: Array) -> void:
-	var n: Vector3 = (l[2] - l[0]).cross(l[1] - l[0]).normalized()
-	for k in 3:
-		st.set_normal(n)
-		st.set_uv(Vector2(0, y[k]))
-		st.add_vertex(l[k])
+func focus(p: Vector3, _v: Vector3) -> void:
+	motes.global_position = p + Vector3(0, 5, 0)
 
-## A leaning tooth of clear ice.
-static func _berg() -> Mesh:
-	var st := _start()
-	var rows := [[1.0, 0.0], [0.86, 0.42], [0.55, 0.78], [0.0, 1.0]]
-	for i in 3:
-		for j in 6:
-			var a := func(k: int, r: int) -> Vector3:
-				var t := TAU * k / 6 + 0.3 * r
-				var w: float = rows[r][0] * (1.0 + 0.22 * sin(k % 6 * 2.7 + r))
-				return Vector3(sin(t) * w, rows[r][1], cos(t) * w)
-			_tri(st, [a.call(j, i), a.call(j, i + 1), a.call(j + 1, i + 1)], [rows[i][1], rows[i + 1][1], rows[i + 1][1]])
-			_tri(st, [a.call(j, i), a.call(j + 1, i + 1), a.call(j + 1, i)], [rows[i][1], rows[i + 1][1], rows[i][1]])
-	return _end(st)
-
-## A soldier under a coat of ice, with a spear.
-static func _man() -> Mesh:
-	var st := _start()
-	for q in [[Vector3(-0.13, 0.45, 0), Vector3(0.22, 0.9, 0.26)], [Vector3(0.13, 0.45, 0.06), Vector3(0.22, 0.9, 0.26)], [Vector3(0, 1.2, 0), Vector3(0.62, 0.72, 0.38)], [Vector3(-0.42, 1.2, -0.08), Vector3(0.20, 0.72, 0.24)], [Vector3(0.44, 1.25, -0.16), Vector3(0.20, 0.55, 0.40)], [Vector3(0, 1.74, 0), Vector3(0.30, 0.34, 0.32)], [Vector3(0, 1.98, 0.02), Vector3(0.08, 0.26, 0.36)], [Vector3(0.52, 1.3, -0.36), Vector3(0.06, 2.9, 0.06)], [Vector3(0.52, 2.9, -0.36), Vector3(0.16, 0.42, 0.05)], [Vector3(-0.55, 1.1, -0.20), Vector3(0.08, 0.9, 0.62)]]:
-		var b := BoxMesh.new()
-		var a := b.get_mesh_arrays()
-		var xf := Transform3D(Basis(Vector3.UP, 0.12).scaled(q[1]), q[0])
-		for i in a[Mesh.ARRAY_INDEX]:
-			var p: Vector3 = xf * (a[Mesh.ARRAY_VERTEX][i] as Vector3)
-			st.set_normal((xf.basis.inverse().transposed() * a[Mesh.ARRAY_NORMAL][i]).normalized())
-			st.set_uv(Vector2(0, clampf(p.y / 2.0, 0, 1)))
-			st.add_vertex(p)
-	return _end(st)
+func set_quality(level: int) -> void:
+	for q in rich:
+		q[0].visible = level > 0
+		q[1].visibility_range_begin = 66.0 if level > 0 else 0.0
+	motes.emitting = level > 0
+	motes.visible = level > 0
 
 func _lake(noise: Texture2D) -> void:
 	var m := MeshInstance3D.new()
@@ -312,18 +208,6 @@ func _lights(noise: Texture2D) -> void:
 		m.material_override = am
 		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(m)
-
-func _frost_heart(cm: ShaderMaterial) -> Node3D:
-	var o := Node3D.new()
-	var m := _lists()
-	_turn(m, Vector3(0, -0.5, 0), [Vector2(3.0, 0), Vector2(2.6, 0.8), Vector2(1.6, 1.0), Vector2(0.01, 1.0)], 6, pale * 0.6)
-	_commit(m, mat, true).reparent(o, false)
-	var l := []
-	for i in 8:
-		var a := TAU * i / 8
-		l.append([Transform3D(Basis(Vector3.UP, a) * Basis(Vector3.RIGHT, 0.42) * Basis.from_scale(Vector3.ONE * (1.7 + 0.6 * (i % 2))), Vector3(sin(a) * 1.5, 0.2, cos(a) * 1.5)), Color(0.35, 0.72, 1.0, 0.9)])
-	o.add_child(_many(_crystal_mesh(3), l, cm))
-	return o
 
 func chart_ground(p: Vector3) -> Color:
 	if Vector2(p.x - LAKE.x, p.z - LAKE.y).length() < LAKE.z:

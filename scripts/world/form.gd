@@ -2,6 +2,10 @@ extends RefCounted
 ## Smooth shapes for the newer worlds: rings joined into towers, domes and hulls, tubes along a line, crowns of leaves.
 ## m = [vertices, normals, colours, uv, uv2, index], the same lists that map_stone gathers.
 const PLAIN := 0.0
+const BARK := 0.031
+const ROCK := 0.055
+const CARVED := 0.133
+const ICE := 0.161
 const MASON := 0.1
 const GLASS := 0.2
 const GARDEN := 0.3
@@ -65,7 +69,7 @@ static func loft(m: Array, xf: Transform3D, rings: Array, seg: int, col: Color, 
 			var k := at + i * (seg + 1) + j
 			m[5].append_array(PackedInt32Array([k, k + seg + 1, k + 1, k + 1, k + seg + 1, k + seg + 2]))
 	if cap:
-		disc(m, xf, pts[pts.size() - 1], col)
+		disc(m, xf, pts[pts.size() - 1], col, kind if kind > 0.55 and kind < 0.65 or kind > 0.85 else PLAIN)
 
 static func disc(m: Array, xf: Transform3D, rim: PackedVector3Array, col: Color, kind := PLAIN) -> void:
 	var o := Vector3.ZERO

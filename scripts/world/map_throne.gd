@@ -10,7 +10,8 @@ var lamps3: Array = []
 
 func plan(s: Solids) -> void:
 	solids = s
-	pale = Color(0.92, 0.70, 0.78)
+	soft = true
+	pale = Color(0.36, 0.25, 0.32)
 	slate = Color(0.10, 0.05, 0.07)
 	lit = Color(1.0, 0.05, 0.05)
 	var dark := pale * 0.45

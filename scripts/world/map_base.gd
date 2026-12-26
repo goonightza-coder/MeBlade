@@ -14,6 +14,8 @@ const Grass = preload("res://scripts/world/grass.gd")
 const Shapes = preload("res://scripts/world/form.gd")
 var grass: Grass # a carpet that follows the hero, where a map wants one
 var rich: Array = [] # [tree with leaves, plain tree] of one square
+## A slim tree, near and far: [height, radius, cards, half height, size of a card].
+var slim_rows := [[[1.9, 0.95, 9, 1.2, 1.5], [3.4, 1.05, 10, 1.2, 1.5], [5.0, 0.92, 9, 1.2, 1.5], [6.6, 0.68, 8, 1.2, 1.5], [8.0, 0.40, 6, 1.2, 1.5]], [[2.6, 0.9, 4, 1.2, 2.5], [5.0, 0.8, 4, 1.2, 2.5], [7.3, 0.45, 3, 1.2, 2.5]]]
 var ranged: Array = [] # things that show from afar only on good phones
 var _t := 0.0
 var called := "" # the name it was loaded by; one script may build several places
@@ -24,21 +26,6 @@ func _materials() -> void:
 	prop.shader = load("res://shaders/world/prop.gdshader")
 	halo.shader = load("res://shaders/world/halo.gdshader")
 	halo.set_shader_parameter("glow", load("res://assets/world/glow.png"))
-
-func _grow(bark: Color, c1: Color, c2: Color) -> void:
-	var t_near := _tree_mesh(3, 6, 3, bark, c1, c2)
-	var t_far := _tree_mesh(1, 5, 2, bark, c1.lerp(c2, 0.4), c2)
-	var t_close := _leafy_tree(bark, c1, c2)
-	var fine := {} # smaller squares, so the rich trees stay close by
-	for c in trees:
-		for x in trees[c]:
-			var k := Vector2i(floori(x.origin.x / 46.0), floori(x.origin.z / 46.0))
-			if not fine.has(k):
-				fine[k] = []
-			fine[k].append(x)
-	for c in fine:
-		rich.append([_ranged(_many(t_close, fine[c]), 0.0, 66.0, true), _ranged(_many(t_near, fine[c]), 66.0, 105.0, true)])
-		_ranged(_many(t_far, fine[c]), 105.0, 330.0, false)
 
 ## The stuff of crowns, shrubs and ivy.
 func _leaf_material(bloom: Vector3, shine := 0.06) -> ShaderMaterial:
@@ -82,8 +69,8 @@ func _soft_tree(leaf: Material, tile: int, c1: Color, c2: Color, bark: Color, fi
 	var me := Shapes.mesh(m, mt)
 	var g := Shapes.lists()
 	if slim: # a tall flame of leaves
-		for q in ([[1.9, 0.95, 9], [3.4, 1.05, 10], [5.0, 0.92, 9], [6.6, 0.68, 8], [8.0, 0.40, 6]] if fine else [[2.6, 0.9, 4], [5.0, 0.8, 4], [7.3, 0.45, 3]]):
-			Shapes.puff(g, Vector3(0, q[0], 0), Vector3(q[1], 1.2, q[1]), q[2], 1.5 if fine else 2.5, tile, c1, c2, 0.3)
+		for q in (slim_rows[0 if fine else 1]):
+			Shapes.puff(g, Vector3(0, q[0], 0), Vector3(q[1], q[3], q[1]), q[2], q[4], tile, c1, c2, 0.3)
 	elif fine:
 		for q in [[Vector3(0, 5.5, 0), Vector3(1.9, 1.35, 1.8), 18], [Vector3(-1.7, 4.5, 0.6), Vector3(1.35, 0.95, 1.3), 12], [Vector3(1.7, 4.6, -0.5), Vector3(1.4, 1.0, 1.3), 12], [Vector3(0.3, 4.2, 1.5), Vector3(1.2, 0.85, 1.1), 10], [Vector3(-0.2, 4.3, -1.5), Vector3(1.2, 0.85, 1.1), 10]]:
 			Shapes.puff(g, q[0], q[1], q[2], 1.95, tile, c1, c2, 0.6)
@@ -141,7 +128,8 @@ func _ranged(n: GeometryInstance3D, from: float, to: float, shade: bool) -> Geom
 	if not shade:
 		n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	n.set_meta("to", to)
-	add_child(n)
+	if n.get_parent() == null:
+		add_child(n)
 	if from == 0.0 and to != 105.0 and to != 66.0:
 		ranged.append(n)
 	return n
@@ -165,70 +153,6 @@ static func _start() -> SurfaceTool:
 static func _end(st: SurfaceTool) -> Mesh:
 	st.index()
 	return st.commit()
-
-static func _tree_mesh(blobs: int, seg: int, rings: int, bark: Color, c1: Color, c2: Color) -> Mesh:
-	var st := _start()
-	var t := CylinderMesh.new()
-	t.radial_segments = 5 if blobs > 1 else 3
-	t.rings = 0
-	t.cap_top = false
-	t.cap_bottom = false
-	t.top_radius = 0.16
-	t.bottom_radius = 0.30
-	t.height = 3.6
-	_prim(st, t, Transform3D(Basis.IDENTITY, Vector3(0, 1.8, 0)), bark)
-	var b := SphereMesh.new()
-	b.radial_segments = seg
-	b.rings = rings
-	for q in blobs:
-		var a := q * 2.1
-		var u := Vector3(sin(a) * 0.95, 4.5 + (q % 2) * 0.9, cos(a) * 0.95) if blobs > 1 else Vector3(0, 4.7, 0)
-		var z := Vector3(2.7, 2.4, 2.7) if blobs > 1 else Vector3(3.9, 3.5, 3.9)
-		_prim(st, b, Transform3D(Basis(Vector3.UP, a).scaled(z), u), c1.lerp(c2, 0.5 * q))
-	return _end(st)
-
-## A crown of loose leaves: many small ragged patches round a dark core. Light falls on it as on one soft ball.
-static func _leaves(st: SurfaceTool, at: Vector3, r: Vector3, n: int, c1: Color, c2: Color, size := 0.62) -> void:
-	var core := SphereMesh.new()
-	core.radial_segments = 7
-	core.rings = 3
-	_prim(st, core, Transform3D(Basis.from_scale(r * 1.62), at), Color(c1.r * 0.55, c1.g * 0.55, c1.b * 0.55, c1.a))
-	for i in n:
-		var y := 1.0 - 2.0 * (i + 0.5) / n
-		var a := i * 2.39996
-		var u := Vector3(cos(a) * sqrt(1.0 - y * y), y, sin(a) * sqrt(1.0 - y * y))
-		var p := at + u * r * (0.86 + 0.20 * fposmod(sin(i * 12.9) * 43758.5, 1.0))
-		var t := u.cross(Vector3(0.3, 0.9, 0.2)).normalized().rotated(u, i * 1.7)
-		var b := u.cross(t)
-		var tilt := u * 0.45 * sin(i * 3.1)
-		var c := c1.lerp(c2, clampf(0.5 + 0.55 * y + 0.22 * sin(i * 5.7), 0.0, 1.0))
-		for q in 4: # a leaf with four uneven points
-			var e0 := q * PI / 2
-			var w := size * r.x * (0.52 + 0.16 * sin(i * 2.0 + q * 2.6))
-			for v in [p, p + (t * cos(e0 + 1.1) + b * sin(e0 + 1.1) + tilt * cos(e0 + 1.1)) * w * 0.86, p + (t * cos(e0) + b * sin(e0) + tilt * cos(e0)) * w * 1.06]:
-				st.set_color(c)
-				st.set_uv(Vector2.ZERO)
-				st.set_normal((u + Vector3(0, 0.25, 0)).normalized())
-				st.add_vertex(v)
-
-static func _leafy_tree(bark: Color, c1: Color, c2: Color) -> Mesh:
-	var st := _start()
-	var t := CylinderMesh.new()
-	t.radial_segments = 6
-	t.rings = 0
-	t.cap_top = false
-	t.cap_bottom = false
-	t.top_radius = 0.5
-	t.bottom_radius = 0.8
-	t.height = 1.0
-	for q in [[Vector3(0, -0.1, 0), Vector3(0.10, 2.4, 0.05), 0.42], [Vector3(0.10, 2.3, 0.05), Vector3(-0.75, 4.1, 0.35), 0.25], [Vector3(0.10, 2.3, 0.05), Vector3(0.95, 4.0, -0.35), 0.22]]:
-		var d: Vector3 = q[1] - q[0]
-		var y := d.normalized()
-		var x := y.cross(Vector3(0, 0, 1)).normalized()
-		_prim(st, t, Transform3D(Basis(x * q[2], d, x.cross(y) * q[2]), (q[0] + q[1]) * 0.5), bark)
-	for q in [[Vector3(0.0, 5.3, 0.0), Vector3(1.55, 1.25, 1.5), 52], [Vector3(-1.15, 4.35, 0.55), Vector3(1.25, 0.95, 1.2), 34], [Vector3(1.2, 4.3, -0.5), Vector3(1.3, 0.98, 1.2), 34]]:
-		_leaves(st, q[0], q[1], q[2], c1, c2, 0.46)
-	return _end(st)
 
 static func _lamp_mesh() -> Mesh:
 	var st := _start()
