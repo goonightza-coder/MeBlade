@@ -4,36 +4,37 @@ extends RefCounted
 const Rig = preload("res://scripts/body/rig.gd")
 const Clips = preload("res://scripts/body/clips.gd")
 ## hip: place. pelvis, chest, head: [turned to the right, bent forward, to the side]. feet, right and left: [place, toes to the right, toes down, knee].
-## arms, right and left: [upper arm, forearm], or [place of the hand, elbow, true] when it lies on something
+## arms, right and left, as a shoulder and an elbow can go: [swung forward, away from the body, turned inward, elbow bent, palm turned back] seen from the chest,
+## or [place of the hand, elbow, true] when it lies on something
 const POSE := {
 	"board": [ # upright on the blade with a hand behind the back; at speed low over bent knees, the arms trailing
 		{"hip": Vector3(0.025, 0.885, 0.06), "pelvis": [0.36, 0.02, 0.07], "chest": [0.16, -0.05, -0.05], "head": [-0.10, 0.04, 0.03],
 			"feet": [[Vector3(0.06, 0.075, 0.20), 0.70, 0.0, Vector3(0.45, 0.0, -1.0)], [Vector3(-0.045, 0.075, -0.19), -0.06, 0.0, Vector3(-0.14, 0.0, -1.0)]],
-			"arms": [[Vector3(0.0, 0.98, 0.21), Vector3(0.8, -0.35, 0.5), true], [Vector3(-0.46, -0.88, 0.02), Vector3(-0.40, -0.78, -0.42)]]},
+			"arms": [[Vector3(-0.03, 1.045, 0.215), Vector3(0.9, -0.45, 0.25), true], [-0.10, 0.28, 0.0, 0.32, 0.5]]},
 		{"hip": Vector3(0.0, 0.745, 0.10), "pelvis": [0.42, 0.34, 0.0], "chest": [0.16, 0.62, 0.0], "head": [0.0, 0.06, 0.0],
 			"feet": [[Vector3(0.07, 0.075, 0.36), 0.62, 0.0, Vector3(0.40, 0.0, -1.0)], [Vector3(-0.05, 0.075, -0.25), -0.04, 0.0, Vector3(-0.10, 0.0, -1.0)]],
-			"arms": [[Vector3(0.52, -0.34, 0.78), Vector3(0.30, -0.10, 0.95)], [Vector3(-0.78, -0.50, 0.38), Vector3(-0.66, -0.16, 0.72)]]}],
+			"arms": [[-0.40, 0.72, 0.05, 0.46, 0.7], [0.02, 0.85, 0.05, 0.55, 0.8]]}],
 	"skate": [ # a blade under each foot: loose and upright; at speed a runner who never touches the ground
 		{"hip": Vector3(0.015, 0.905, 0.0), "pelvis": [0.06, 0.0, 0.03], "chest": [-0.04, -0.03, -0.03], "head": [0.0, 0.02, 0.02],
 			"feet": [[Vector3(0.13, 0.075, 0.10), 0.24, 0.0, Vector3(0.20, 0.0, -1.0)], [Vector3(-0.12, 0.075, -0.09), -0.08, 0.0, Vector3(-0.14, 0.0, -1.0)]],
-			"arms": [[Vector3(0.46, -0.88, 0.10), Vector3(0.40, -0.84, -0.30)], [Vector3(-0.50, -0.86, 0.06), Vector3(-0.42, -0.80, -0.36)]]},
+			"arms": [[-0.10, 0.34, -0.05, 0.34, 0.4], [-0.04, 0.38, -0.10, 0.46, 0.4]]},
 		{"hip": Vector3(0.0, 0.70, 0.10), "pelvis": [0.10, 0.52, 0.0], "chest": [0.0, 0.88, 0.0], "head": [0.0, 0.12, 0.0],
 			"feet": [[Vector3(0.12, 0.075, 0.56), 0.10, 0.0, Vector3(0.25, 0.0, -1.0)], [Vector3(-0.11, 0.075, -0.24), -0.04, 0.0, Vector3(-0.16, 0.0, -1.0)]],
-			"arms": [[Vector3(0.34, -0.10, 0.94), Vector3(0.20, 0.10, 0.97)], [Vector3(-0.34, -0.16, 0.92), Vector3(-0.24, 0.04, 0.97)]]}],
+			"arms": [[-0.62, 0.42, 0.15, 0.26, 0.9], [-0.46, 0.50, 0.15, 0.36, 0.9]]}],
 	"seat": [ # sideways on the staff as on a swing, the ankles crossed
 		{"hip": Vector3(0.0, 0.66, 0.06), "pelvis": [1.25, -0.06, 0.0], "chest": [0.80, 0.0, 0.04], "head": [0.25, 0.04, 0.08],
 			"feet": [[Vector3(0.50, 0.20, 0.06), 1.30, 0.55, Vector3(0.6, 1.0, 0.0)], [Vector3(0.44, 0.15, 0.13), 1.15, 0.60, Vector3(0.6, 1.0, -0.1)]],
-			"arms": [[Vector3(0.10, 0.665, 0.38), Vector3(0.2, -0.5, 0.8), true], [Vector3(0.02, 0.665, -0.38), Vector3(0.3, -0.6, -0.5), true]]},
+			"arms": [[Vector3(0.27, 0.80, 0.04), Vector3(0.1, -0.5, 1.0), true], [Vector3(0.0, 0.715, -0.25), Vector3(-0.5, -0.3, -0.5), true]]},
 		{"hip": Vector3(0.0, 0.66, 0.06), "pelvis": [1.10, 0.06, 0.0], "chest": [0.56, 0.24, 0.0], "head": [0.06, 0.02, 0.0],
 			"feet": [[Vector3(0.40, 0.22, 0.30), 1.20, 0.65, Vector3(0.6, 1.0, 0.0)], [Vector3(0.36, 0.16, 0.36), 1.05, 0.70, Vector3(0.6, 1.0, -0.1)]],
-			"arms": [[Vector3(0.10, 0.665, 0.40), Vector3(0.2, -0.5, 0.8), true], [Vector3(0.0, 0.665, -0.46), Vector3(0.3, -0.6, -0.5), true]]}],
+			"arms": [[Vector3(0.24, 0.80, 0.10), Vector3(0.1, -0.5, 1.0), true], [Vector3(0.0, 0.715, -0.29), Vector3(-0.5, -0.3, -0.5), true]]}],
 	"wing": [ # hanging from the wings, one knee drawn up; at speed stretched out, the back hollow, the arms along the wind
 		{"hip": Vector3(0.0, 0.98, 0.0), "pelvis": [0.10, 0.06, 0.0], "chest": [0.0, -0.10, 0.0], "head": [0.0, 0.10, 0.0],
 			"feet": [[Vector3(0.10, 0.36, 0.20), 0.05, 0.95, Vector3(0.18, 0.0, -1.0)], [Vector3(-0.07, 0.11, 0.10), -0.05, 1.00, Vector3(-0.10, 0.0, -1.0)]],
-			"arms": [[Vector3(0.52, -0.84, 0.14), Vector3(0.50, -0.80, -0.28)], [Vector3(-0.52, -0.84, 0.14), Vector3(-0.50, -0.80, -0.28)]]},
+			"arms": [[-0.10, 0.50, -0.05, 0.36, 0.4], [-0.02, 0.48, -0.05, 0.44, 0.4]]},
 		{"hip": Vector3(0.0, 0.98, 0.0), "pelvis": [0.0, 0.10, 0.0], "chest": [0.0, -0.26, 0.0], "head": [0.0, -0.95, 0.0],
 			"feet": [[Vector3(0.08, 0.32, 0.46), 0.0, 1.25, Vector3(0.12, 0.0, -1.0)], [Vector3(-0.07, 0.13, 0.20), 0.0, 1.20, Vector3(-0.10, 0.0, -1.0)]],
-			"arms": [[Vector3(0.50, -0.82, 0.26), Vector3(0.38, -0.88, 0.30)], [Vector3(-0.50, -0.82, 0.26), Vector3(-0.38, -0.88, 0.30)]]}]}
+			"arms": [[-0.26, 0.46, 0.05, 0.22, 0.8], [-0.20, 0.42, 0.05, 0.28, 0.8]]}]}
 ## how far the coat is blown up: hovering, racing
 const BLOW := {"board": [0.26, 0.85], "skate": [0.26, 0.60], "seat": [0.12, 0.42], "wing": [0.20, 0.20]}
 var kind := ""
@@ -59,11 +60,6 @@ func tick(dt: float, on: bool, speed: float, curve: float, up: float) -> void:
 
 static func turned(yaw: float, pitch := 0.0, roll := 0.0) -> Basis: # yaw to the right, then bent forward and to the side as seen along the flight
 	return Basis(Vector3.FORWARD, roll) * Basis(Vector3.UP, -yaw) * Basis(Vector3.RIGHT, -pitch)
-
-static func hand(dir: Vector3, up := Vector3.UP) -> Basis:
-	var x := dir.normalized()
-	var y := (up - x * up.dot(x)).normalized()
-	return Basis(x, y, x.cross(y))
 
 func bend(o: Dictionary, sh_w: float, fa: float) -> void:
 	gust = Vector4.ZERO
@@ -101,16 +97,10 @@ func bend(o: Dictionary, sh_w: float, fa: float) -> void:
 		B[N[4]] = Rig.along(Vector3.ZERO, r[0] - r[1], knee if kind != "seat" else Vector3(1, 0, 0)).basis
 		B[N[5]] = turned(lerpf(f[1], g[1], u), lerpf(f[2], g[2], u))
 		var s := chest * Vector3((sh_w - 0.19) * sg, 0.40, -0.07)
-		var a := _arm(P.arms[k], s, fa)
-		var c := _arm(Q.arms[k], s, fa)
-		var d1: Vector3 = (a[0] as Vector3).slerp(c[0], ul)
-		var d2: Vector3 = (a[1] as Vector3).slerp(c[1], ul)
-		if (P.arms[k] as Array).size() < 3 or ul > 0.5: # free arms float on the breath and against the curve
-			d1 = (d1 + Vector3(0.05 * sg * b2 + 0.10 * _late, 0.03 * b2 + 0.16 * _late * sg - 0.12 * rise, shake * 3.0) * (1.0 if kind != "seat" else 0.0)).normalized()
-			d2 = (d2 + Vector3(0.06 * sg * b3, 0.05 * b3 + 0.18 * _late * sg - 0.16 * rise, shake * 5.0) * (1.0 if kind != "seat" else 0.0)).normalized()
-		B[N[0]] = Rig.along(Vector3.ZERO, -d1, d2 + Vector3(0.01, 0, 0.02)).basis
-		B[N[1]] = Rig.along(Vector3.ZERO, -d2, -d1 + d2.normalized() * d1.dot(d2.normalized()) + Vector3(0, 0.02, 0)).basis
-		B[N[2]] = hand(d2, Vector3(0.0, 0.35, -1.0) if kind != "seat" else Vector3(0, 0, -1))
+		var loose := Vector3(0.05 * b2 + shake * 3.0, 0.03 * b3 - 0.10 * rise + 0.16 * _late * sg, 0.05 * b2) # swing, away, elbow: breath, curve and wind
+		var a := _arm(P.arms[k], s, fa, B.chest, sg, loose)
+		var c := _arm(Q.arms[k], s, fa, B.chest, sg, loose)
+		for j in 3: B[N[j]] = Basis((a[j] as Quaternion).slerp(c[j], ul))
 	var v := smoothstep(0.0, 1.0, w)
 	if _ix.is_empty():
 		for i in Clips.order.size(): _ix[Clips.order[i]] = i
@@ -123,10 +113,28 @@ func bend(o: Dictionary, sh_w: float, fa: float) -> void:
 
 static func _mix(a: Array, b: Array, u: float, yaw: float, pitch: float, roll: float) -> Basis:
 	return turned(lerpf(a[0], b[0], u) + yaw, lerpf(a[1], b[1], u) + pitch, lerpf(a[2], b[2], u) + roll)
-static func _arm(a: Array, s: Vector3, fa: float) -> Array:
-	if a.size() < 3: return [(a[0] as Vector3).normalized(), (a[1] as Vector3).normalized()]
-	var q := Rig.ik(s, a[0], 0.30, fa, a[1])
-	return [(q[0] - s).normalized(), (q[1] - q[0]).normalized()]
+## An arm as the bones of the clips have it: y up along the bone, z to where the elbow bends; the hand x along the fingers, y to the thumb.
+static func _arm(a: Array, s: Vector3, fa: float, chest: Basis, sg: float, loose: Vector3) -> Array:
+	var ua: Basis
+	var fo: Basis
+	var palm := 0.4
+	if a.size() == 3:
+		var q := Rig.ik(s, a[0], 0.30, fa, a[1])
+		var d1: Vector3 = (q[0] - s).normalized()
+		var d2: Vector3 = (q[1] - q[0]).normalized()
+		var z := (d2 - d1 * d2.dot(d1)).normalized()
+		ua = Basis((-d1).cross(z), -d1, z)
+		z = (d2 * d1.dot(d2) - d1).normalized()
+		fo = Basis((-d2).cross(z), -d2, z)
+		palm = 1.3
+	else:
+		var hang := chest * Basis(Vector3.UP, PI) # hanging down, z ahead
+		ua = hang * Basis(Vector3.BACK, -sg * (a[1] + loose.y)) * Basis(Vector3.RIGHT, -(a[0] + loose.x)) * Basis(Vector3.UP, sg * a[2])
+		fo = ua * Basis(Vector3.RIGHT, -(a[3] + loose.z))
+		palm = a[4]
+	var x := -fo.y
+	var y := fo.z.rotated(x, -sg * palm)
+	return [ua.orthonormalized().get_rotation_quaternion(), fo.orthonormalized().get_rotation_quaternion(), Basis(x, y, x.cross(y)).orthonormalized().get_rotation_quaternion()]
 
 ## The wind for everything that is worn: coats hang from the hips, hair from the head.
 func blow(rig: Node3D) -> void:
