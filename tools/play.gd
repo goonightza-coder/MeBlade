@@ -107,6 +107,8 @@ func look() -> void:
 	await tap("who")
 	await frames(3)
 	check("the page opens", g.hud.page == "who")
+	await tap("one_0")
+	await frames(2)
 	await tap("looks")
 	await frames(2)
 	for w in People.WHO:
@@ -704,6 +706,14 @@ func person() -> void:
 	check("gifts count", pf.crew[1].st.vit == 10 and pf.points(1) == 2 and g.battle.heroes[1].hp_max > hp * 1.05)
 	await tap("play"); await frames(3)
 	check("is played", pf.cur == 1 and g.battle.me.cls == "mage")
+	await tap("all"); await frames(2)
+	await tap("play_0"); await frames(3)
+	check("played from the licence", pf.cur == 0)
+	await tap("dress_1"); await frames(2)
+	check("the things of the other", g.hud.page == "gear" and g.hud.sel == 1)
+	await tap("fset"); await frames(2)
+	check("only pieces of sets", g.hud.bag().all(func(t): return Pf.Sets.of(t) != "")); await tap("fset")
+	await tap("tab_who"); await frames(2); await tap("play_1"); await frames(3)
 	for s in ["shield", "ear", "brace"]:
 		var t: Dictionary = pf.add(pf.thing(s, 3, 9))
 		g.hud.sel = 0
@@ -812,10 +822,10 @@ func pages() -> void:
 		g.hud.open(p)
 		await frames(4)
 		if p == "gear": await tap("asgod"); await frames(8)
-		if p == "who": RenderingServer.render_loop_enabled = true; await frames(24)
+		if p in ["who", "gear"]: RenderingServer.render_loop_enabled = true; await frames(24)
 		await snap("p_" + p)
 		if p == "who":
-			await tap("sel_2"); await tap("looks"); await frames(10); await snap("p_make"); await tap("near"); await frames(4); await snap("p_make2"); g.hud.open("who")
+			await tap("one_2"); await frames(10); await snap("p_one"); await tap("looks"); await frames(10); await snap("p_make"); await tap("near"); await frames(4); await snap("p_make2"); g.hud.open("who")
 		if p == "shop": await tap("shelf_god"); await frames(3); await snap("p_shop2")
 	g.hud.close()
 

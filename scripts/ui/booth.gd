@@ -77,6 +77,16 @@ func _build(q: Dictionary, god: Dictionary, armed: bool) -> void:
 	act = Actor.new(r, q.cls)
 	act.arm(armed, true)
 
+## The picture of somebody down to the waist in what is worn, null until it is taken.
+func bust_of(q: Dictionary) -> Texture2D:
+	var s := "bust" + str(q)
+	if not faces.has(s) and not _wait.any(func(w): return w[0] == s) and DisplayServer.get_name() != "headless":
+		if _busts.size() > 11: faces.erase(_busts.pop_front())
+		_busts.append(s)
+		_wait.append([s, q])
+	return faces.get(s)
+var _busts: Array = []
+
 ## The picture of a face, null until it is taken.
 func face_of(q: Dictionary) -> Texture2D:
 	var s: String = q.who + str(q.me) + q.cls
@@ -91,11 +101,14 @@ func tick(dt: float) -> void:
 		_shot += 1
 		if _shot == 1:
 			_sign = ""
+			var bust: bool = w[0].begins_with("bust")
 			_build(w[1], {}, false)
 			act.rig.play_clip("Idle_Loop", true)
 			for i in 6: act.tick(0.05, Vector2.ZERO, PI - 0.28)
-			size = Vector2i(200, 200)
-			_place(true, act.rig.scale.y / (1.03 if People.WHO[w[1].who][0] == "m" else 0.98))
+			size = Vector2i(200, 200) if not bust else Vector2i(400, 400)
+			var tall: float = act.rig.scale.y / (1.03 if People.WHO[w[1].who][0] == "m" else 0.98)
+			_place(true, tall)
+			if bust: cam.look_at_from_position(Vector3(0.0, 1.56 * tall, 2.3), Vector3(0, 1.45 * tall, 0))
 			render_target_update_mode = SubViewport.UPDATE_ALWAYS
 		elif _shot == 4:
 			var im := get_texture().get_image()
@@ -109,6 +122,7 @@ func tick(dt: float) -> void:
 	render_target_update_mode = SubViewport.UPDATE_ALWAYS if on else SubViewport.UPDATE_DISABLED
 	if on and act:
 		_place(near, act.rig.scale.y)
+		if near: cam.position += Vector3(-0.07, 0, 0.30)
 		act.lock = maxf(act.lock, 0.0)
 		act.tick(dt, Vector2.ZERO, PI - turn)
 		if not mount.is_empty():

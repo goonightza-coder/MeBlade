@@ -92,11 +92,11 @@ func tick(dt: float) -> void:
 	var s := safe()
 	if map.has_method("show_at"):
 		var big := page in ["map", "warp"]
-		map.visible = page == "" or big
+		map.visible = page == "" or big and area.size.y > 0.0
 		map.big = big
 		if big:
-			map.position = Vector2(s.position.x, s.position.y + 62)
-			map.size = Vector2.ONE * (s.size.y - 66)
+			map.position = area.position
+			map.size = Vector2.ONE * area.size.y
 		else:
 			map.size = Vector2(150, 150)
 			map.position = Vector2(s.end.x - 152, s.position.y + 2)
