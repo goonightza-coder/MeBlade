@@ -643,7 +643,7 @@ func _gear() -> void:
 	var mine: bool = pf.owner_of(t) == sel
 	var dp: int = Pf.power(t) - Pf.power(now)
 	if not mine: txt(R.position + Vector2(R.size.x - 14, 122), "%s%d" % ["▲" if dp >= 0 else "▼", absi(dp)], 19, GOOD if dp >= 0 else BAD, 2)
-	var arts: Array = Pf.Sets.ARTS.get(t.pic, [])
+	var arts: Array = Pf.Sets.arts(t)
 	var rel := Pf.relic(t)
 	var set_id: String = Pf.Sets.of(t)
 	var T := [["", "ค่า"]] + ([["arts", "สกิล"]] if not arts.is_empty() or rel != "" else []) + ([["set", "เซ็ต"]] if set_id != "" else []) + [["up", "ตีบวก"]]
@@ -817,7 +817,7 @@ func _shop_sets(a: Rect2) -> void:
 	txt(B.position + Vector2(14, B.size.y - 14), "ดรอปบ่อยสุดที่ %s  หรือซื้อที่นี่" % main.place.name_of(q.from), 15, Color(PALE, 0.6))
 	txt(C.position + Vector2(14, 26), "ท่าเฉพาะอาวุธ  สาย%s" % Sk.CLASS[_set_cls()].name, 18, c, 0, ft)
 	i = 0
-	for id in Pf.Sets.ARTS[L[0].pic]:
+	for id in Pf.Sets.arts(L[0]):
 		if Pf.Sets.own(id):
 			ic(id, C.position + Vector2(32, 60 + i * 56), 18, c)
 			line_(C.position + Vector2(62, 56 + i * 56), Sk.SKILL[id].name, 18, C.size.x - 72, PALE, 0, ft)

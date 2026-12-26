@@ -724,6 +724,7 @@ func lesson() -> void:
 			L = g.lesson.i
 			if L >= 0: await snap("t_%d" % L)
 	check("all lessons done", not g.lesson.on() and g.prof.taught.has("start"))
+	check("the lesson gave a weapon that flies", not g.prof.flyer().is_empty() and g.prof.worn_in("weapon").g == 1)
 
 func master() -> void:
 	g.hud.open("master"); await frames(2)
@@ -904,6 +905,18 @@ func sets() -> void:
 			var h = g.battle.me
 			var hand: Array = h.hand()
 			check("%s for %s is whole, %s" % [id, c, hand], h.whole == id and hand.size() == 4 and hand.slice(0, 1) == Sets.ARTS[pf.worn_in("weapon").pic].slice(0, 1))
+			check("  one key stays free", pf.arts().size() == 3 and hand[3] == pf.kit()[3] or pf.kit()[3] in hand.slice(0, 3))
+			var fl: Array = pf.flyers().filter(func(f): return f.key in ["weapon", "shield"])
+			var rides: bool = fl.size() == (2 if c == "tank" else 1)
+			for f in fl:
+				pf.crew[pf.cur].fly = f.key
+				var base := Node3D.new()
+				add_child(base)
+				for m in g.show_.Flyer.put(f, g.show_.hero.rig, base):
+					rides = rides and m.mesh != null
+					m.queue_free()
+				base.queue_free()
+			check("  what it flies with: %s" % str(fl.map(func(f): return f.get("mesh", f.get("wing", "")))), rides)
 			for k in hand:
 				if not Sets.own(k): continue
 				g.battle.clear()

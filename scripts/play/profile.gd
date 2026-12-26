@@ -261,7 +261,7 @@ func whole(i := cur, c := "") -> String:
 	return ""
 ## The skills the weapon brings; how well it knows them grows with every third +.
 func arts(i := cur, c := "") -> Array:
-	return Sets.ARTS.get(worn_in("weapon", c, i).get("pic", ""), [])
+	return Sets.arts(worn_in("weapon", c, i))
 func art_lv(i := cur, c := "") -> int:
 	return mini(10, 1 + int(worn_in("weapon", c, i).get("up", 0)) / 3)
 ## What lies under the four keys: first the skills of the weapon, then those chosen from the book.
@@ -356,8 +356,8 @@ func flyers(i := cur) -> Array:
 		var f := {"key": s, "item": t}
 		var back: String = S.RELIC[relic(t)][1].get("back", "") if relic(t) != "" else ""
 		if back != "": f.merge({"kind": "wing", "wing": back})
-		elif s == "weapon" and t.g < 4: f.merge({"kind": {"tank": "blade", "great": "blade", "swift": "twin", "mage": "staff"}[c], "mesh": "w_%s_%s" % [{"tank": "sword", "great": "great", "swift": "dagger", "mage": "staff"}[c], GRADE[t.g]]})
-		elif s == "shield": f.merge({"kind": "shield", "mesh": "w_shield_%s" % GRADE[t.g]})
+		elif s == "weapon": f.merge({"kind": {"tank": "blade", "great": "blade", "swift": "twin", "mage": "staff"}[c], "mesh": t.pic if t.pic.begins_with("w_") else "w_%s_%s" % [{"tank": "sword", "great": "great", "swift": "dagger", "mage": "staff"}[c], GRADE[t.g]]})
+		elif s == "shield": f.merge({"kind": "shield", "mesh": t.pic if t.pic.begins_with("w_") else "w_shield_%s" % GRADE[t.g]})
 		else: continue
 		o.append(f)
 	return o

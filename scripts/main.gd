@@ -265,7 +265,7 @@ func press(key: String) -> void:
 			elif prof.flyer().is_empty():
 				hud.say("ยังไม่มีของที่บินได้ สวมอาวุธหรือโล่เกรดหายากขึ้นไป หรือของเทพที่มีปีก")
 			elif battle.me.alive() and not me.mount(place.world):
-				hud.say("ที่นี่เพดานต่ำ ขี่ดาบไม่ได้")
+				hud.say("ที่นี่เพดานต่ำ บินไม่ได้")
 		"hold": battle.hold(true)
 		"super":
 			if not battle.finisher(): hud.say("เกจไม้ตายยังไม่เต็ม" if battle.me.super_m < 100.0 else "ยังใช้ไม่ได้")

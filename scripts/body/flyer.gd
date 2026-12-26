@@ -25,7 +25,7 @@ static func put(f: Dictionary, r: Node3D, under: Node3D) -> Array:
 	for i in (2 if f.kind == "twin" else 1):
 		var b: Array = People.info.box[f.mesh]
 		var own: bool = b.size() > 2
-		var m := People._part("res://assets/%s/%s.res" % ["gods" if own else "arms", f.mesh], [People._mat("body", {"pal": People._pal_of(f.mesh, b[2]) if own else People._pal}, 0.0014)])
+		var m := People._part("res://assets/%s/%s.res" % [b[3] if b.size() > 3 else ("gods" if own else "arms"), f.mesh], [People._mat("body", {"pal": People._pal_of(f.mesh, b[2]) if own else People._pal}, 0.0014)])
 		var mid: Vector3 = (b[0] + b[1]) * 0.5
 		var long: float = b[1].y - b[0].y
 		var z: float

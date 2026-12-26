@@ -23,7 +23,7 @@ const PERK_FROM := {"weapon": 2, "armor": 2, "neck": 3, "ring": 3, "shield": 3, 
 
 # ---------------------------------------------------------------- the skills of the weapons
 ## how many of the four keys the weapon takes; the others are free for the skill book
-const KEYS := [1, 2, 3, 4, 4]
+const KEYS := [1, 2, 3, 3, 3]
 const ARTS := {"tank_w_c": ["bash"], "tank_w_r": ["charge", "judge"], "tank_w_l": ["judge", "wall", "chain"], "tank_w_n": ["judge", "banner", "rock", "quake"],
 	"swift_w_c": ["pierce"], "swift_w_r": ["storm", "knives"], "swift_w_l": ["rain", "step", "poison"], "swift_w_n": ["step", "disc", "mark", "clone"],
 	"mage_w_c": ["fire"], "mage_w_r": ["ice", "bolt"], "mage_w_l": ["tornado", "ray", "barrier"], "mage_w_n": ["hole", "chainbolt", "meteor", "slow"],
@@ -32,6 +32,9 @@ const ARTS := {"tank_w_c": ["bash"], "tank_w_r": ["charge", "judge"], "tank_w_l"
 	"w_tort": ["w_tort1", "w_tort2", "quake", "banner"], "w_bird": ["w_bird1", "w_bird2", "disc", "drain"], "w_drag": ["w_drag1", "w_drag2", "chainbolt", "slow"], "w_tiger": ["w_tiger1", "w_tiger2", "execute", "rage"],
 	"spear_z": ["w_spear", "judge", "chain", "banner"], "great_w_g": ["w_sea", "pull", "spin", "rage"], "swift_w_g": ["w_khop", "rain", "smoke", "mark"], "w_wand": ["w_wand1", "firewall", "hole", "barrier"],
 	"tank_w_g": ["w_hamm", "quake", "rock", "charge"], "gungnir": ["w_gung", "stab", "execute", "shout"], "mage_w_g": ["w_reap", "hole", "meteor", "slow"], "w_fang": ["w_fang1", "step", "drain", "clone"]}
+## The skills a weapon brings, as many as KEYS lets it.
+static func arts(t: Dictionary) -> Array:
+	return ARTS.get(t.get("pic", ""), []).slice(0, KEYS[t.get("g", 0)])
 ## the skill only this weapon has
 static func own(id: String) -> bool: return id.begins_with("w_")
 
