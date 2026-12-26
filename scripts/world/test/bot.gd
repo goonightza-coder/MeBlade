@@ -149,6 +149,29 @@ func _finds(w: World) -> void:
 			var o: Vector3 = e.out.origin
 			check("door to %s can be used both ways" % e.to, w.exit_at(e.pos + Vector3(0, 0.1, 0.65).rotated(Vector3.UP, e.yaw)) == e.to and w.exit_at(o) == "" and not w.blocked(o.x, o.y, o.z, 0.45) and absf(w.floor_at(o.x, o.y + 0.3, o.z) - o.y) < 0.6)
 
+## Every shop of the city: one walks in from the square, reaches all it offers, and walks out again. No other map is loaded.
+func _shops(w: World) -> void:
+	w.drill = true
+	check("seven shops are open", w.map.rooms.size() == 7)
+	for r in w.map.rooms:
+		var d: Vector3 = r.door_at()
+		var out: Vector3 = d + r.transform.basis.z * 2.6
+		out.y = w.floor_at(out.x, out.y + 0.3, out.z)
+		var mid: Vector3 = d - r.transform.basis.z * 3.4
+		var p := _walk(w, out, mid)
+		check("%s: one walks in" % r.called, p.distance_to(mid) < 0.5 and r.holds(p) and absf(p.y - r.position.y) < 0.1)
+		w.focus(p, Vector3.ZERO)
+		check("%s: the roof is low inside" % r.called, w.ceiling() < d.y + 10.0)
+		check("%s: a look out of the door is free, through the wall it is not" % r.called, w.ray(mid + Vector3(0, 1.5, 0), out + Vector3(0, 1.5, 0)) >= 1.0 and w.ray(mid + Vector3(0, 1.5, 0), mid + Vector3(0, 1.5, 0) + r.transform.basis.x * 20.0) < 1.0)
+		for q in r.places:
+			var at: Vector3 = r.transform * q[0]
+			check("%s: %s can be reached and is offered" % [r.called, q[1]], not w.blocked(at.x, at.y, at.z, 0.45) and _reach(w, out, at) and w.spots().any(func(s): return s.name == q[1] and s.pos.distance_to(at) < 0.01))
+		check("%s: and out again" % r.called, _reach(w, mid, out))
+		check("%s: it leads nowhere else" % r.called, w.exit_at(d) == "" and w.exit_at(p) == "")
+		w.focus(out, Vector3.ZERO)
+		check("%s: outside the sky is high" % r.called, w.ceiling() > 100.0)
+	w.focus(w.spawn().origin, Vector3.ZERO)
+
 ## Seals first, then the way to the lord, on foot along the paths.
 func _seals(w: World) -> void:
 	var boss := w.boss_pos()
@@ -206,6 +229,7 @@ func _reach(w: World, a: Vector3, b: Vector3) -> bool:
 	return false
 
 func _city(w: World) -> void:
+	_shops(w)
 	var c = w.map.crowd
 	w.focus(Vector3(0, 0, 25), Vector3.ZERO)
 	var t := Time.get_ticks_usec()

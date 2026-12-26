@@ -58,9 +58,22 @@ func _ready() -> void:
 		await wait(1)
 	await wait(30)
 	await snap("metro")
-	for r in ["guild", "forge", "dojo"]:
-		await through(r)
-		await through("metro")
+	for r in w.map.rooms: # the shops of the city are rooms one walks into
+		var z: Vector3 = r.transform.basis.z
+		g.me.put(r.door_at() + z * 1.6, atan2(z.x, z.z))
+		g.eye.behind(g.me)
+		await wait(5)
+		g.me.put(r.door_at() - z * 3.0, atan2(z.x, z.z))
+		await wait(10)
+		check("in the %s the city goes on" % r.called, w.map_name == "metro" and g.ready_to_walk and r.holds(g.me.position))
+		await snap(r.called)
+		for q in w.spots():
+			if r.holds(q.pos):
+				g.me.put(q.pos, 0.0)
+				await wait(4)
+				check("  one can use: %s" % q.name, g.near.get("word", "") == q.name)
+	g.me.put(w.spawn().origin, 0.0)
+	await wait(5)
 	for d in World.DUNGEONS:
 		w.set_gate(true, d)
 		await through(d)

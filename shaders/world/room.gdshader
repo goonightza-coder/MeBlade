@@ -3,6 +3,7 @@ shader_type spatial;
 // UV = 0..1 over the face, UV2 = its size in metres. Corners are darkened here, so few lamps are needed.
 #include "res://shaders/world/soft.gdshaderinc"
 uniform sampler2D noise : repeat_enable, filter_linear_mipmap;
+uniform vec3 own = vec3(0.0); // light that fills a room of the city by itself, whatever the hour outside
 varying vec4 cc;
 
 float ln(float x, float w) {
@@ -83,4 +84,5 @@ void fragment() {
 		}
 	}
 	ALBEDO = c;
+	EMISSION += c * own;
 }

@@ -131,6 +131,7 @@ func _ready() -> void:
 	add_child(we)
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
 	add_child(sun)
+	sun.light_cull_mask = 0xFFFFF & ~4 # not into the rooms of the city
 	sun.look_at_from_position(Vector3(-0.85, 0.75, 0.42), Vector3.ZERO)
 	fill.light_cull_mask = 2
 	fill.light_color = Color(0.72, 0.80, 1.0)
@@ -171,6 +172,8 @@ func load_map(n: String) -> void:
 	map = MAPS[n].new()
 	map.called = n
 	map.back = came_from
+	if "drill" in map:
+		map.drill = drill
 	add_child(map)
 	map.plan(solids)
 	finds.plan(map, n if n != "vault" else "vault." + came_from, solids) # every dungeon has its own hidden room
@@ -379,6 +382,8 @@ func arrival() -> Transform3D:
 		if e.to == came_from and e.has("out"):
 			map.focus(e.out.origin, Vector3.ZERO) # the ceiling there may differ
 			return e.out
+	if map and map.has_method("step_out"):
+		return map.step_out(came_from)
 	return spawn()
 
 # ---------------------------------------------------------------- gate and dungeons
@@ -450,6 +455,13 @@ func spawn_at(n: int) -> Transform3D:
 ## Floating rocks round the castle, good for chests.
 func isles() -> Array:
 	return map.isles() if map and map.has_method("isles") else []
+
+## Set it to true when the game knows the training ground in the city (see WORLD.md).
+var drill := false:
+	set(v):
+		drill = v
+		if map and "drill" in map:
+			map.drill = v
 
 ## Places inside a building where the game can offer something: [{pos, name}].
 func spots() -> Array:
@@ -533,6 +545,9 @@ func marks() -> Array:
 	for e in exits():
 		if e.has("w"):
 			o.append({"pos": e.pos, "kind": "door", "name": NAMES.get(e.to, "")})
+	if map.has_method("shops"):
+		for q in map.shops():
+			o.append({"pos": q.pos, "kind": "door", "name": q.name})
 	for i in roots().size():
 		if root_alive(i):
 			o.append({"pos": roots()[i], "kind": "root", "name": ""})
