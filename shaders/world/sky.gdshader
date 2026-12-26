@@ -10,6 +10,8 @@ uniform vec3 sun = vec3(1.0, 0.45, 0.15);
 uniform vec4 moon = vec4(0.0, 0.4, -1.0, 0.0); // where it hangs and how big it is; 0 = none
 uniform vec3 moon_tint = vec3(1.0, 0.22, 0.10);
 uniform float stars = 0.0;
+uniform float heap = 0.0; // clouds piled up on the horizon, 0 = none
+uniform float tidy = 0.0;
 uniform float wound = 0.0;
 uniform vec3 wound_tint = vec3(1.0, 1.0, 1.0);
 
@@ -23,8 +25,35 @@ void sky() {
 	c = mix(c, high, smoothstep(0.14, 0.6, y));
 	vec3 bad = mix(vec3(0.27, 0.060, 0.045), vec3(0.055, 0.028, 0.085), smoothstep(-0.02, 0.30, y));
 	bad = mix(bad, vec3(0.010, 0.010, 0.040), smoothstep(0.2, 0.7, y));
-	float n = fb(EYEDIR.xz / (max(y, 0.0) + 0.16) * 0.075 + 0.13);
-	c = mix(c, mix(cloud_lit, cloud_dark, smoothstep(0.45, 0.66, n)), smoothstep(0.46, 0.66, n) * smoothstep(0.0, 0.10, y) * 0.8);
+	vec2 cp = EYEDIR.xz / (max(y, 0.0) + 0.16) * 0.075 + 0.13;
+	float n = fb(cp);
+	if (tidy > 0.5) { // small bright clouds with crisp upper rims
+		float big = texture(noise, cp * 0.55 + 0.2).r;
+		float m = big * 0.55 + texture(noise, cp * 1.9).r * 0.30 + texture(noise, cp * 5.3 + 0.6).r * 0.15;
+		float t = texture(noise, (cp + vec2(-0.02, -0.014)) * 1.9).r * 0.30 + texture(noise, (cp + vec2(-0.02, -0.014)) * 5.3 + 0.6).r * 0.15 + texture(noise, (cp + vec2(-0.02, -0.014)) * 0.55 + 0.2).r * 0.55;
+		vec3 cl = mix(cloud_dark, cloud_lit, clamp(0.72 + (m - t) * 8.0, 0.0, 1.0));
+		c = mix(c, cl, smoothstep(0.545, 0.60, m) * smoothstep(0.05, 0.25, y) * 0.92);
+	} else {
+		float toward = fb(cp + vec2(-0.012, -0.009)); // the same cloud a step nearer to the sun
+		vec3 cl = mix(cloud_dark, cloud_lit, clamp(0.62 + (n - toward) * 9.0 - smoothstep(0.55, 0.75, n) * 0.35, 0.0, 1.0));
+		c = mix(c, cl, smoothstep(0.50, 0.56, n) * smoothstep(0.02, 0.16, y) * 0.88);
+	}
+	if (heap > 0.0 && y < heap * 1.35) {
+		float az = atan(EYEDIR.x, EYEDIR.z) / 6.2831853;
+		for (int i = 0; i < 2; i++) { // the far row first
+			float k = float(i);
+			float puff = texture(noise, vec2(az * (13.0 + 5.0 * k), y * 2.2 + 0.4 * k)).r;
+			float fine = texture(noise, vec2(az * (31.0 + 8.0 * k), y * 7.0 - 0.2)).r;
+			float an = az * 6.2831853;
+			float hill = 0.46 + 0.25 * sin(an * 3.0 + 1.0 + k * 2.1) + 0.17 * sin(an * 7.0 + 2.3 - k) + 0.13 * sin(an * 13.0 + k * 4.0);
+			float rise = heap * (1.0 - 0.45 * k) * clamp(hill, 0.0, 1.0);
+			float d = rise + (puff - 0.5) * 0.26 * smoothstep(0.0, 0.12, rise) + (fine - 0.5) * 0.030 - y;
+			float m = smoothstep(0.0, 0.010, d) * step(0.02, rise);
+			vec3 body = mix(cloud_lit * (1.06 - 0.10 * k), cloud_dark, smoothstep(0.03, 0.16, d + (puff - 0.5) * 0.12));
+			body = mix(body, low, smoothstep(0.10, -0.01, y) * 0.75);
+			c = mix(c, body, m * 0.94);
+		}
+	}
 	bad = mix(bad, mix(vec3(0.26, 0.05, 0.04), vec3(0.016, 0.012, 0.028), smoothstep(0.48, 0.68, n)), smoothstep(0.38, 0.6, n) * smoothstep(0.0, 0.12, y) * 0.9);
 	float a = acos(clamp(dot(EYEDIR, normalize(vec3(-0.75, 0.32, -0.55))), -1.0, 1.0));
 	if (stars > 0.0 && y > 0.02) {

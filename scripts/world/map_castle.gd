@@ -35,6 +35,7 @@ var follow := Vector3.ZERO
 
 func plan(s: Solids) -> void:
 	solids = s
+	soft = true
 	rng.seed = 7
 	for i in 6:
 		_use(i)
@@ -65,6 +66,7 @@ func plan(s: Solids) -> void:
 	_isles()
 	for i in 6:
 		_camp(i)
+	_woods()
 	stones = [[_spot(6.0, 185, 1.4, 4.0), -PI / 2, "ปลายสะพาน"]]
 	for i in range(1, 6):
 		var o := spawn_at(i).origin
@@ -79,8 +81,8 @@ func plan(s: Solids) -> void:
 
 func _use(i: int) -> void:
 	cur = i
-	pale = TINT[i]
-	slate = TILE[i]
+	pale = TINT[i] * Color(0.150, 0.120, 0.195)
+	slate = TILE[i].lerp(COL[i] * 0.30, 0.45)
 	lit = COL[i].lerp(Color(1.0, 0.75, 0.45), 0.25)
 
 func _part(p: Vector3) -> Array:
@@ -262,23 +264,64 @@ func _houses(i: int) -> void:
 		elif _free(p, 5.4):
 			_chapel(p, a + rng.randf_range(-0.4, 0.4), rng.randf_range(5, 6.6), rng.randf_range(5, 7.4), rng.randf_range(6.5, 9))
 
+## A black tower: it leans in, swells into a crown of claws, and ends in a bent needle.
+func _tower(p: Vector3, r: float, h: float, spire: float, seg := 10) -> void:
+	var m := _part(p)
+	var xf := _spin(p, p.x * 0.7)
+	seg = clampi(seg + 4, 12, 18)
+	Shapes.loft(m, xf, [[0.0, r * 1.32, r * 1.32], [h * 0.14, r * 1.02, r * 1.02], [h * 0.55, r * 0.86, r * 0.86], [h * 0.80, r * 0.92, r * 0.92], [h * 0.92, r * 1.32, r * 1.32], [h, r * 1.38, r * 1.38]], seg, pale, Shapes.MASON)
+	Shapes.loft(m, xf, [[h * 0.77, r * 0.96, r * 0.96], [h * 0.77 + 0.14 + r * 0.05, r * 0.97, r * 0.97]], seg, lit, Shapes.LIGHT, false)
+	for i in 6:
+		var a := TAU * i / 6
+		var u := Vector3(sin(a), 0, cos(a))
+		Shapes.sweep(m, [xf * (u * r * 1.22 + Vector3(0, h * 0.88, 0)), xf * (u * r * 1.72 + Vector3(0, h + r * 0.35, 0)), xf * (u * r * 1.45 + Vector3(0, h + r * 1.25, 0))], [Vector2.ONE * r * 0.42, Vector2.ONE * r * 0.28, Vector2.ONE * 0.03], xf.basis * u, pale * 0.8, Shapes.PLAIN, 4, 2.0)
+	var bend := r * 0.55
+	Shapes.loft(m, xf.translated_local(Vector3(0, h, 0)), [[0.1, r * 1.30, r * 1.30], [spire * 0.14, r * 0.92, r * 0.92], [spire * 0.34, r * 0.60, r * 0.60, 2.0, 0.0, bend * 0.1], [spire * 0.58, r * 0.34, r * 0.34, 2.0, 0.0, bend * 0.35], [spire * 0.80, r * 0.15, r * 0.15, 2.0, 0.0, bend * 0.7], [spire, 0.02, 0.02, 2.0, 0.0, bend * 1.3]], seg, slate, Shapes.TILE, false)
+	for i in 5:
+		var a := TAU * i / 5 + 0.3
+		for y in [0.36, 0.62]:
+			var o := _spin(p + Vector3(sin(a) * r * 0.90, h * y, cos(a) * r * 0.90), a)
+			var w: float = clampf(r * 0.13, 0.16, 0.7)
+			Shapes.quad(m, o * Vector3(-w, 0, 0.12), o * Vector3(-w, w * 3.4, 0.02), o * Vector3(w, w * 3.4, 0.02), o * Vector3(w, 0, 0.12), lit, Shapes.LIGHT)
+			Shapes.quad(m, o * Vector3(-w, w * 3.4, 0.02), o * Vector3(0, w * 5.4, 0.0), o * Vector3(0, w * 5.4, 0.0), o * Vector3(w, w * 3.4, 0.02), lit, Shapes.LIGHT)
+	solids.post(p, r * 1.08, h)
+
+## A dark house with a steep sweeping roof and tall burning windows.
 func _chapel(p: Vector3, a: float, w: float, h: float, d: float) -> void:
 	var m := _part(p)
 	var xf := _spin(p, a)
-	_box(m, xf, Vector3(w, h, d), pale * 0.8, [STONE, STONE, STONE, STONE], -1.0)
-	var x := w * 0.5 + 0.5
-	var z := d * 0.5 + 0.5
-	var g := w * 0.95
-	_quad(m, xf * Vector3(x, h - 0.4, z), xf * Vector3(0, h + g, z), xf * Vector3(0, h + g, -z), xf * Vector3(x, h - 0.4, -z), slate, ROOF)
-	_quad(m, xf * Vector3(-x, h - 0.4, -z), xf * Vector3(0, h + g, -z), xf * Vector3(0, h + g, z), xf * Vector3(-x, h - 0.4, z), slate, ROOF)
-	for q in [1.0, -1.0]:
-		_quad(m, xf * Vector3(-w * 0.5 * q, h, d * 0.5 * q), xf * Vector3(0, h + g - 0.5, d * 0.5 * q), xf * Vector3(0, h + g - 0.5, d * 0.5 * q), xf * Vector3(w * 0.5 * q, h, d * 0.5 * q), pale * 0.8, STONE)
-	for f in [[0.0, h * 0.62, 0.16, 0.5], [-0.28, h * 0.32, 0.10, 0.42], [0.28, h * 0.32, 0.10, 0.42]]:
-		_box(m, xf.translated_local(Vector3(w * f[0], f[1], d * 0.5)), Vector3(w * f[2], h * f[3], 0.1), lit, [LIGHT, -1.0, -1.0, -1.0], -1.0)
+	var x := w * 0.5
+	var z := d * 0.5
+	var g := w * 1.15
+	Shapes.loft(m, xf, [[0.0, x + 0.25, z + 0.25, 7.0], [0.8, x, z, 7.0], [h, x - 0.05, z - 0.05, 7.0]], 16, pale, Shapes.MASON, false)
+	Shapes.loft(m, xf.translated_local(Vector3(0, h, 0)), [[-0.6, x + 0.95, z + 0.95, 6.0], [-0.3, x + 0.9, z + 0.9, 6.0], [g * 0.22, x * 0.80, z * 0.90, 4.0], [g * 0.55, x * 0.36, z * 0.72, 3.0], [g * 0.88, x * 0.10, z * 0.56, 2.4], [g, 0.02, z * 0.50, 2.0]], 16, slate, Shapes.TILE, false)
+	Shapes.loft(m, xf.translated_local(Vector3(0, h, 0)), [[-0.65, x + 0.1, z + 0.1, 6.0], [-0.61, x + 0.95, z + 0.95, 6.0]], 16, slate * 0.5, Shapes.PLAIN, false)
 	for q in [-1.0, 1.0]:
-		for e in 2:
-			_box(m, xf * Transform3D(Basis(Vector3.UP, PI / 2 * q), Vector3(w * 0.5 * q, h * 0.3, (e - 0.5) * d * 0.45)), Vector3(0.8, h * 0.4, 0.1), lit, [LIGHT, -1.0, -1.0, -1.0], -1.0)
-	solids.add(p + Vector3(0, h * 0.5, 0), Vector3(w, h, d), a, g)
+		var e := xf * Vector3(0, h + g * 0.98, z * 0.50 * q)
+		Shapes.sweep(m, [e - Vector3(0, 0.6, 0), e + xf.basis * Vector3(0, 0.9, 0.5 * q), e + xf.basis * Vector3(0, 2.4, 0.2 * q)], [Vector2(0.4, 0.4), Vector2(0.24, 0.24), Vector2(0.03, 0.03)], Vector3(1, 0, 0.1), slate * 0.8, Shapes.PLAIN, 4, 2.0)
+	for f in [[0.0, h * 0.24, 0.10, 0.44, 0], [-0.30, h * 0.30, 0.055, 0.32, 0], [0.30, h * 0.30, 0.055, 0.32, 0], [0.0, h * 0.28, 0.055, 0.36, 1], [0.0, h * 0.28, 0.055, 0.36, 2]]:
+		var o := xf * (Transform3D(Basis.IDENTITY, Vector3(w * f[0], f[1], z + 0.04)) if f[4] == 0 else Transform3D(Basis(Vector3.UP, PI / 2 * (1.0 if f[4] == 1 else -1.0)), Vector3((x + 0.04) * (1.0 if f[4] == 1 else -1.0), f[1], 0)))
+		var ww: float = w * f[2]
+		var hh: float = h * f[3]
+		Shapes.quad(m, o * Vector3(-ww, 0, 0), o * Vector3(-ww, hh, 0), o * Vector3(ww, hh, 0), o * Vector3(ww, 0, 0), lit, Shapes.STAINED)
+		Shapes.quad(m, o * Vector3(-ww, hh, 0), o * Vector3(0, hh + ww * 2.2, 0), o * Vector3(0, hh + ww * 2.2, 0), o * Vector3(ww, hh, 0), lit, Shapes.STAINED)
+	solids.add(p + Vector3(0, h * 0.5, 0), Vector3(w, h, d), a, g * 0.9)
+
+## Woods of burning leaves, a colour for every floor.
+var woods := [{}, {}, {}, {}, {}, {}]
+func _woods() -> void:
+	for i in 5:
+		for j in [64, 46, 36, 24, 14][i]:
+			var a := rng.randf() * TAU - PI
+			var g0: float = T[i + 1][0] + 6.5
+			var g1: float = T[i][0] - 4.2
+			var q := rng.randf_range(0.04, 0.96)
+			var p := Vector3(sin(a) * lerpf(g0, g1, q), T[i][1], cos(a) * lerpf(g0, g1, q) + lerpf(T[i + 1][2], T[i][2], q))
+			if absf(wrapf(a - gate_a(i), -PI, PI)) * T[i][0] < 13.0 or absf(wrapf(a - gate_a(i + 1), -PI, PI)) * T[i][0] < 30.0 and i < 5 or not _free(p, 1.6) or posts[i].any(func(o): return o.distance_to(p) < 4.0) or stones.any(func(o): return o[0].distance_to(p) < 4.0) or finds.any(func(o): return o[0].distance_to(p) < 3.4):
+				continue
+			var s := rng.randf_range(0.85, 1.35)
+			_put(woods[i], p, Transform3D(Basis(Vector3.UP, a).scaled(Vector3.ONE * s), p))
+			solids.post(p, 0.34, 4.0)
 
 func _prop(i: int, p: Vector3) -> void:
 	if solids.blocked(p.x, p.y, p.z, 1.6):
@@ -286,7 +329,9 @@ func _prop(i: int, p: Vector3) -> void:
 	match i:
 		0: # burnt trees and a fire
 			for q in 2:
-				_tree(p + Vector3(rng.randf_range(-2.5, 2.5), 0, rng.randf_range(-2.0, 2.0)), rng.randf_range(0.9, 1.4))
+				var o := p + Vector3(rng.randf_range(-2.5, 2.5), 0, rng.randf_range(-2.0, 2.0))
+				_put(woods[0], o, Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * rng.randf_range(0.9, 1.4)), o))
+				solids.post(o, 0.34, 4.0)
 			_flame(0, p + Vector3(0, 0.7, 0), 0.9)
 		1: # furnaces
 			var m := _part(p)
@@ -334,13 +379,13 @@ func _isles() -> void:
 		var r: float = q[1]
 		_use(q[2])
 		var m := _part(p)
-		var rock := Color(0.30, 0.27, 0.33).lerp(COL[q[2]], 0.10)
+		var rock := Color(0.17, 0.14, 0.22).lerp(COL[q[2]], 0.05)
 		for g in 6: # hanging spikes
 			var a := g * 2.4
 			var d := Vector3(sin(a), 0, cos(a)) * r * (0.0 if g == 0 else 0.50)
 			var gr := r * (0.70 if g == 0 else rng.randf_range(0.40, 0.52))
 			var gh := r * (1.9 if g == 0 else rng.randf_range(0.8, 1.3))
-			_turn(m, p + d, [Vector2(0.02, -gh), Vector2(gr * 0.24, -gh * 0.8), Vector2(gr * 0.70, -gh * 0.34), Vector2(gr * 1.04, -gr * 0.25), Vector2(gr, 0), Vector2(0.02, 0.02)], 8, rock)
+			_turn(m, p + d, [Vector2(0.02, -gh), Vector2(gr * 0.24, -gh * 0.8), Vector2(gr * 0.70, -gh * 0.34), Vector2(gr * 1.04, -gr * 0.25), Vector2(gr, 0), Vector2(0.02, 0.02)], 8, rock, Shapes.ROCK)
 		solids.post(p - Vector3(0, r * 1.0, 0), r * 0.92, r * 1.0)
 		_tower(p + Vector3(-r * 0.38, 0, -r * 0.3), r * 0.15, r * 0.9, r * 0.75, 8)
 		_chapel(p + Vector3(r * 0.25, 0, -r * 0.2), 0.3, r * 0.32, r * 0.30, r * 0.42)
@@ -378,6 +423,7 @@ func build() -> void:
 	_stone_material(noise)
 	thorn.albedo_color = Color(0.10, 0.075, 0.085)
 	thorn.roughness = 0.5
+	mat.set_shader_parameter("mossy", Vector3(0.10, 0.07, 0.14))
 	_mountain(noise)
 	await get_tree().process_frame
 	for k in hard:
@@ -393,6 +439,26 @@ func build() -> void:
 	_veils(noise)
 	_hang_doors(Color(0.12, 0.09, 0.12, 0.0))
 	_ash()
+	_crown()
+
+## Two great rings of iron and fire that turn over the keep.
+var hoops: Array = []
+func _crown() -> void:
+	for i in 2:
+		var m := Shapes.lists()
+		var pts := []
+		for k in 49:
+			var a := TAU * k / 48
+			pts.append(Vector3(sin(a), 0, cos(a)) * (30.0 + i * 11.0))
+		Shapes.sweep(m, pts, [Vector2(2.2, 0.8)], Vector3.UP, Color(0.10, 0.07, 0.11), Shapes.PLAIN, 6, 3.0)
+		Shapes.sweep(m, pts, [Vector2(0.5, 1.0)], Vector3.UP, Color(1.0, 0.24, 0.12), Shapes.LIGHT, 4, 3.0)
+		for k in 12:
+			var a := TAU * k / 12
+			var u := Vector3(sin(a), 0, cos(a))
+			Shapes.sweep(m, [u * (30.5 + i * 11.0), u * (33.5 + i * 11.0) + Vector3(0, 1.2, 0), u * (34.5 + i * 11.0) + Vector3(0, 4.6, 0)], [Vector2(1.5, 1.1), Vector2(1.0, 0.8), Vector2(0.05, 0.05)], Vector3.UP + u * 0.1, Color(0.12, 0.08, 0.13), Shapes.PLAIN, 4, 2.0)
+		var n := _show(Shapes.mesh(m, mat), false)
+		n.position = Vector3(0, T[5][1] + 62.0, T[5][2] - 6.0)
+		hoops.append(n)
 
 func _mountain(noise: Texture2D) -> void:
 	var m := ShaderMaterial.new()
@@ -525,24 +591,10 @@ func _small_things() -> void:
 			h.append(Transform3D(Basis.from_scale(Vector3.ONE * 6.5 * f[1]), f[0]))
 		_ranged(_many(fm, l), 0.0, 420.0, false)
 		_ranged(_many(quad, h, halo, Color(COL[i], 0.42)), 0.0, 420.0, false)
+	for i in 5:
+		var c: Array = [[Color(0.26, 0.04, 0.02), Color(0.94, 0.34, 0.07)], [Color(0.24, 0.015, 0.03), Color(0.86, 0.09, 0.08)], [Color(0.02, 0.18, 0.15), Color(0.36, 0.92, 0.62)], [Color(0.03, 0.08, 0.32), Color(0.34, 0.62, 1.0)], [Color(0.16, 0.03, 0.30), Color(0.78, 0.36, 1.0)]][i]
+		_groves(woods[i], _leaf_material(Vector3(1, 1, 1), 0.32), 0, c[0], c[1], Color(0.12, 0.09, 0.12))
 	var st := _start()
-	var trunk := Color(0.045, 0.035, 0.035, 0)
-	for q in [[Vector3(0, 0, 0), Vector3(0.3, 5.4, 0.2), 0.34], [Vector3(0.1, 2.4, 0), Vector3(2.0, 5.0, 0.6), 0.16], [Vector3(0.15, 3.0, 0), Vector3(-1.6, 5.4, -0.9), 0.15], [Vector3(0.1, 3.6, 0), Vector3(0.5, 5.6, 1.7), 0.12], [Vector3(0.1, 1.9, 0), Vector3(-1.3, 3.6, 1.2), 0.12]]:
-		var c := CylinderMesh.new()
-		c.radial_segments = 4
-		c.rings = 0
-		c.top_radius = 0.02
-		c.bottom_radius = q[2]
-		c.height = q[0].distance_to(q[1])
-		c.cap_top = false
-		c.cap_bottom = false
-		var d: Vector3 = (q[1] - q[0]).normalized()
-		var x := d.cross(Vector3(0.2, 0.1, 1.0)).normalized()
-		_prim(st, c, Transform3D(Basis(x, d, x.cross(d)), (q[0] + q[1]) * 0.5), trunk)
-	var tm := _end(st)
-	for k in trees:
-		_ranged(_many(tm, trees[k]), 0.0, 260.0, true)
-	st = _start()
 	_cube(st, Vector3(0, 0.75, 0), Vector3(0.95, 1.7, 0.28), Color(0.20, 0.27, 0.25, 0))
 	_cube(st, Vector3(0, 0.1, 0.3), Vector3(1.2, 0.24, 1.0), Color(0.15, 0.20, 0.19, 0))
 	if not graves.is_empty():
@@ -627,6 +679,8 @@ func _ash() -> void:
 # ---------------------------------------------------------------- living in it
 func tick(dt: float) -> void:
 	_t += dt
+	for i in hoops.size():
+		hoops[i].basis = Basis(Vector3(1, 0, 0.3).normalized(), [0.30, -0.24][i]) * Basis(Vector3.UP, _t * [0.10, -0.07][i])
 	for i in range(1, gates.size()):
 		var g: Array = gates[i]
 		if i <= opened and g[3] > 0.0 and g[1]:

@@ -2,7 +2,7 @@ class_name WorldMinimap
 extends Control
 ## A round map for the corner of the screen, or the whole map when big is true.
 ## Give it the World and, every frame, the place and the yaw of the player (and of the camera).
-const TINT := {"gate": Color(1.0, 0.25, 0.75), "door": Color(0.40, 0.85, 1.0), "root": Color(1.0, 0.45, 0.65), "boss": Color(1.0, 0.18, 0.12), "chest": Color(1.0, 0.80, 0.30), "warp": Color(0.35, 0.80, 1.0), "warp_off": Color(0.55, 0.55, 0.60), "fire": Color(1.0, 0.50, 0.10)}
+const TINT := {"gate": Color(1.0, 0.25, 0.75), "door": Color(0.40, 0.85, 1.0), "root": Color(1.0, 0.45, 0.65), "boss": Color(1.0, 0.18, 0.12), "guard": Color(1.0, 0.55, 0.16), "chest": Color(1.0, 0.80, 0.30), "warp": Color(0.35, 0.80, 1.0), "warp_off": Color(0.55, 0.55, 0.60), "fire": Color(1.0, 0.50, 0.10)}
 var world: World
 var at := Vector3.ZERO
 var yaw := 0.0 # where the person looks
@@ -61,7 +61,7 @@ func _mark(p: Vector2, kind: String, s: float) -> void:
 	var c: Color = TINT.get(kind, Color.WHITE)
 	match kind:
 		"chest": draw_rect(Rect2(p - Vector2(s, s * 0.7), Vector2(s * 2, s * 1.4)), c)
-		"boss", "root", "warp", "warp_off":
+		"boss", "guard", "root", "warp", "warp_off":
 			draw_colored_polygon(PackedVector2Array([p + Vector2(0, -s * 1.3), p + Vector2(s, 0), p + Vector2(0, s * 1.3), p + Vector2(-s, 0)]), c)
 		_: draw_circle(p, s, c)
 

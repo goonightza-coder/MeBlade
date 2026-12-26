@@ -1,7 +1,7 @@
 shader_type spatial;
 render_mode cull_disabled;
 // Fish and jellyfish that move by themselves. INSTANCE_CUSTOM: r = part of the round, g = metres round, b = height swing, a = 1 for jellyfish.
-#include "res://shaders/world/toon.gdshaderinc"
+#include "res://shaders/world/soft.gdshaderinc"
 uniform float speed = 0.35;
 varying vec4 cc;
 

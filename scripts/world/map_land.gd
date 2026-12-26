@@ -25,6 +25,7 @@ var finds: Array = []
 var stones: Array = []
 var motes := GPUParticles3D.new()
 var land := ShaderMaterial.new()
+var land_look := "res://shaders/world/land.gdshader"
 var _h := PackedFloat32Array()
 var _road := PackedFloat32Array()
 
@@ -72,6 +73,11 @@ func height(x: float, z: float) -> float:
 		return _h[k] + (_h[k + 1] - _h[k]) * u + (_h[k + n] - _h[k]) * v
 	return _h[k + n + 1] + (_h[k + n] - _h[k + n + 1]) * (1.0 - u) + (_h[k + 1] - _h[k + n + 1]) * (1.0 - v)
 
+## 0 = wild ground, 1 = trodden.
+func _path(x: float, z: float) -> float:
+	var n := HALF * 2 + 1
+	return _road[clampi(roundi(z / CELL) + HALF, 0, n - 1) * n + clampi(roundi(x / CELL) + HALF, 0, n - 1)]
+
 func on(x: float, z: float) -> Vector3:
 	return Vector3(x, height(x, z), z)
 
@@ -85,7 +91,7 @@ func _on_road(x: float, z: float, more := 0.0) -> bool:
 	return false
 
 func _earth(noise: Texture2D) -> void:
-	land.shader = load("res://shaders/world/land.gdshader")
+	land.shader = load(land_look)
 	land.set_shader_parameter("noise", noise)
 	land.set_shader_parameter("stone", load("res://assets/world/stone_a.png"))
 	var n := HALF * 2 + 1

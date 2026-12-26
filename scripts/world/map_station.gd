@@ -427,6 +427,48 @@ func _growth() -> void:
 	for i in 12: # some hang from the ceiling
 		put.call(Vector3(rng.randf_range(-12, 12), -0.75, rng.randf_range(-62, 8)), rng.randf_range(0.4, 1.0), MANA, PI, rng.randf() * TAU)
 
+## Since people left, a garden of light has grown in: along the walls, down from the ceilings, and a wood in the hole.
+var garden := {}
+func _overgrown() -> void:
+	var tone := [[Color(0.02, 0.16, 0.16), Color(0.16, 0.62, 0.42)], [Color(0.10, 0.10, 0.42), Color(0.46, 0.62, 1.0)], [Color(0.22, 0.08, 0.40), Color(0.80, 0.52, 1.0)]]
+	var leaf := _leaf_material(Vector3(0.45, 0.85, 1.0), 0.55)
+	var parts := {}
+	var of := func(p: Vector3) -> Array:
+		var k := Vector2i(floori((p.x + 14.0) / 28.0), floori(p.z / 18.0))
+		if not parts.has(k):
+			parts[k] = Shapes.lists()
+		return parts[k]
+	for i in 1500:
+		var x := rng.randf_range(-41.0, 63.0)
+		var z := rng.randf_range(-128.0, 91.0)
+		var y: float = [Y0, Y1, Y2][i % 3]
+		if absf(solids.floor_at(x, y + 0.2, z, Y2) - y) > 0.05 or solids.blocked(x, y, z, 0.45) or not solids.blocked(x, y, z, 1.25):
+			continue
+		if foes.any(func(o): return o.distance_to(Vector3(x, y, z)) < 3.0) or doors.any(func(o): return o.pos.distance_to(Vector3(x, y, z)) < 5.0) or rng.randf() < 0.45:
+			continue
+		var p := Vector3(x, y, z)
+		var s := rng.randf_range(0.7, 1.3)
+		var t: int = [0, 0, 1, 2][i % 4]
+		Shapes.puff(of.call(p), p + Vector3(0, 0.35 * s, 0), Vector3(0.9, 0.5, 0.9) * s, 7, 1.4 * s, [0, 2, 1, 1][i % 4], tone[t][0], tone[t][1], 0.10)
+	for i in 34: # ivy from the ceiling of the platform and the hall
+		var low := i % 2 == 0
+		var p := Vector3(rng.randf_range(-13.0, 13.0), -1.2, rng.randf_range(-62.0, 8.0)) if low else Vector3(rng.randf_range(-17.0, 17.0), 9.0, rng.randf_range(38.0, 90.0))
+		if words.any(func(w): return Vector2(w[0].x - p.x, w[0].z - p.z).length() < 7.0):
+			continue
+		Shapes.puff(of.call(p), p, Vector3(1.2, 0.2, 0.7), 5, 2.4, 3, tone[0][0], tone[0][1], 0.35)
+	for k in parts:
+		_ranged(_show(Shapes.mesh(parts[k], leaf), false), 0.0, 95.0, false)
+	for i in 26: # the wood round the ring of the lord, where the daylight falls in
+		var a := TAU * i / 26 + 0.1
+		if absf(wrapf(a, -PI, PI)) < 0.65:
+			continue
+		var r := rng.randf_range(R - 11.0, R - 4.0)
+		var p := HOLE + Vector3(sin(a) * r, 0, cos(a) * r)
+		if solids.blocked(p.x, p.y, p.z, 0.8):
+			continue
+		_put(garden, p, Transform3D(Basis(Vector3.UP, a * 3.0).scaled(Vector3.ONE * rng.randf_range(0.9, 1.7)), p))
+	_groves(garden, _leaf_material(Vector3(0.52, 0.66, 1.0), 0.40), 1, Color(0.10, 0.12, 0.46), Color(0.50, 0.66, 1.0), Color(0.16, 0.16, 0.24))
+
 # ---------------------------------------------------------------- building it
 func build() -> void:
 	_materials()
@@ -439,6 +481,7 @@ func build() -> void:
 	hard.clear()
 	await get_tree().process_frame
 	_hang_doors()
+	_overgrown()
 	var cm := ShaderMaterial.new()
 	cm.shader = load("res://shaders/world/crystal.gdshader")
 	_sow(_crystal_mesh(), gems, cm, 130.0)

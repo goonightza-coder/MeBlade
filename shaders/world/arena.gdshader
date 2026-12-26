@@ -1,6 +1,6 @@
 shader_type spatial;
 // The ring where a lord waits: old stone with a star of light cut into it.
-#include "res://shaders/world/toon.gdshaderinc"
+#include "res://shaders/world/soft.gdshaderinc"
 uniform sampler2D stone : source_color, repeat_enable, filter_linear_mipmap;
 uniform vec3 hue = vec3(1.0, 0.4, 0.1);
 uniform float size = 9.0;

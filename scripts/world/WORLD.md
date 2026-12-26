@@ -41,8 +41,9 @@ metro (เมืองหลัก) | ดันเจี้ยน `World.DUNGEON
 เล่นเพลงบอสที่ไหนก็ได้ด้วย `w.sound.scene("throne")` กลับด้วย `w.sound.scene(w.map_name)`
 
 ## แนวภาพ
-แสงเงาแบบอนิเมะอยู่ใน `shaders/world/toon.gdshaderinc` ใช้กับ shader ของตัวละครและศัตรูได้ด้วยบรรทัดเดียว
-`#include "res://shaders/world/toon.gdshaderinc"`
+แสงนุ่มของฉากอยู่ใน `shaders/world/soft.gdshaderinc` ใช้กับ shader ของตัวละครและศัตรูได้ด้วยบรรทัดเดียว
+`#include "res://shaders/world/soft.gdshaderinc"` (ของเดิมที่ขอบเงาคมคือ `toon.gdshaderinc` ยังใช้ได้)
+ทรงโค้งทั้งหมดสร้างด้วย `form.gd` + `form.gdshader`, ใบไม้ `foliage.gdshader`, ของที่ดันเจี้ยนกลางแจ้งใช้ร่วมกันอยู่ใน `map_fair.gd`
 
 ## ระดับภาพ
 `set_quality(0..2)` เบา กลาง สวย
