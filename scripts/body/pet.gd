@@ -92,6 +92,29 @@ func _dress(n: String) -> void:
 	rest()
 	solve(0.0)
 
+## A lighter mesh for the one that only follows: the second or third step the importer made of it, about half the triangles.
+static var _light := {}
+static func light(n: String) -> Mesh:
+	if not _light.has(n):
+		var m: Mesh = load("res://assets/beasts/%s.res" % n)
+		var o := ArrayMesh.new()
+		var raw: Array = m.get("_surfaces")
+		for i in m.get_surface_count():
+			var a := m.surface_get_arrays(i)
+			var whole: int = a[Mesh.ARRAY_INDEX].size()
+			var wide: int = 4 if a[Mesh.ARRAY_VERTEX].size() > 65535 else 2
+			var best := PackedInt32Array()
+			for d in raw[i].get("lods", []): # how far, the corners, how far, the corners ...
+				if not d is PackedByteArray: continue
+				if d.size() / wide < whole * 0.42: break
+				best.resize(d.size() / wide)
+				for k in best.size(): best[k] = d.decode_u16(k * 2) if wide == 2 else d.decode_u32(k * 4)
+				if best.size() < whole * 0.56: break
+			if not best.is_empty(): a[Mesh.ARRAY_INDEX] = best
+			o.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a)
+		_light[n] = o
+	return _light[n]
+
 func rest() -> void:
 	turn_.resize(at.size())
 	shift.resize(at.size())

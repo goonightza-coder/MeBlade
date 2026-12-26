@@ -131,6 +131,7 @@ func _taken() -> void:
 	keep()
 
 func settings() -> void:
+	get_viewport().mesh_lod_threshold = maxf(1.0, DisplayServer.window_get_size().x / 1280.0) # finer screens have smaller dots, not more triangles
 	var q: Dictionary = prof.set_
 	place.world.set_quality(int(q.quality))
 	place.world.sound.music_level = q.music

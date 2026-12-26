@@ -152,6 +152,7 @@ func _beast(dt: float) -> void:
 		r.visible = true
 		r.scale = Vector3.ONE
 		People.plain(r, false)
+		_fine(r, true)
 		r.tick(dt, Vector2(v.x, -v.z), me.yaw)
 		_sit(r)
 		return
@@ -168,8 +169,16 @@ func _beast(dt: float) -> void:
 	r.visible = Vector2(to.x - main.eye.position.x, to.z - main.eye.position.z).length() > 2.2 # never in front of the lens
 	r.scale = Vector3.ONE * z
 	People.plain(r, r.position.distance_to(main.eye.position) > 14.0)
+	_fine(r, false)
 	var v: Vector3 = p.body.vel.rotated(Vector3.UP, -p.body.yaw)
 	r.tick(t, Vector2(v.x, -v.z) if not p.body.dashing() else Vector2.ZERO, p.body.yaw)
+
+## With four people, a lord and a beast every triangle counts: the fine fur is for the one who rides.
+func _fine(r, on: bool) -> void:
+	if r.get_meta("fine", true) == on: return
+	r.set_meta("fine", on)
+	var x: MeshInstance3D = r.get_meta("parts")[0]
+	x.mesh = load("res://assets/beasts/%s.res" % r.name_) if on else r.light(r.name_)
 
 ## The rider goes where the back of the beast goes.
 func _sit(r) -> void:
