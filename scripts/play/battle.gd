@@ -51,8 +51,8 @@ class Hero:
 	var hold_cd := 0.0
 	var guard := 100.0
 	var god := {} # what he can turn into
-	var god_t := 0.0
-	var god_m := 0.0 # filled up to 100
+	var god_t := 0.0 # 1 in the shape of a god; it lasts until one wants to go back
+	var turn := false # wants to change shape as soon as the feet are down
 	var super_m := 0.0
 	var cdmg := 0.0 # what a lucky blow does on top
 	var boss := 0.0
@@ -247,7 +247,7 @@ func add_foe(kind: String, at: Vector3, lv := 1) -> Foe:
 	_n += 1
 	f.id = _n
 	f.kind = kind
-	f.k = S.FOE[kind]
+	f.k = S.FOE[kind] if S.FOE.has(kind) else preload("res://scripts/world/foes.gd").GUARD[kind]
 	f.lv = lv
 	f.boss = f.k.has("boss")
 	f.still = f.k.has("still")
@@ -440,20 +440,28 @@ func finisher(h: Hero = me) -> bool:
 				_strike(h, f, S.SUPER_DMG, {"stun": 1.2, "push": 3.0, "stop": 0.16, "poise": 14.0, "quiet": true}, h.body.position)])
 	return true
 
-## Into the shape of a god: strong for a while, with other skills under the thumb.
+## Into the shape of a god and back again, whenever one likes, on the ground or in the air: other skills under the thumb and more strength.
+## The gifts of the change (life, a moment of safety, the blow around) only come again after GOD_REST, or changing to and fro would heal without end.
 func ascend(h: Hero = me) -> bool:
-	if h.god.is_empty() or h.god_m < 100.0 or h.god_t > 0.0 or not h.alive() or h.body.riding or h.body.leaping():
+	if h.god.is_empty() or not h.alive() or h.wait.get("turn", 0.0) > 0.0:
 		return false
-	h.god_m = 0.0
-	h.god_t = S.GOD_T
-	h.safe = 1.4
-	h.busy = 0.8
+	if h.body.leaping():
+		h.turn = true
+		return true
+	h.turn = false
+	h.wait.turn = 0.7
 	h.hold = false
+	if h.god_t > 0.0:
+		_mortal(h)
+		return true
+	h.god_t = 1.0
 	h.calm = 0.0
-	h.hp = minf(h.hp_max, h.hp + h.hp_max * 0.35)
-	for id in h.god.skills:
-		h.cd[id] = 0.0
+	if not h.body.riding: h.busy = maxf(h.busy, 0.5)
 	happened.emit("god", {"by": h, "on": true})
+	if h.wait.get("gift", 0.0) > 0.0: return true
+	h.wait.gift = S.GOD_REST
+	h.safe = maxf(h.safe, 1.4)
+	h.hp = minf(h.hp_max, h.hp + h.hp_max * 0.35)
 	later.append([0.42, func():
 		for f in foes:
 			if f.alive() and not f.locked and not f.still and flat(f.pos, h.body.position) < 6.0 and absf(f.pos.y - h.body.position.y) < 3.0:
@@ -774,8 +782,6 @@ func _strike(h: Hero, f: Foe, mult: float, s: Dictionary, from: Vector3) -> void
 		if not s.has("quiet"):
 			var fill := (100.0 if rule.get("meter", false) else 1.0) * (1.0 if not h.ai else 0.7) * h.gauge
 			h.super_m = minf(100.0, h.super_m + (0.7 + 0.45 * minf(mult, 6.0)) * fill)
-			if h.god_t <= 0.0 and not h.god.is_empty():
-				h.god_m = minf(100.0, h.god_m + (0.5 + 0.32 * minf(mult, 6.0)) * fill)
 	var away := f.pos - from
 	away.y = 0
 	if not f.still and not s.has("tick"):
@@ -923,12 +929,9 @@ func _live(h: Hero, dt: float) -> void:
 			if h.guard <= 0.0: hold(false, h)
 	else:
 		h.guard = minf(100.0, h.guard + 15.0 * dt)
-	if h.god_t > 0.0:
-		h.god_t -= dt
-		if h.god_t <= 0.0: _mortal(h)
+	if h.turn and not h.body.leaping(): ascend(h)
 	if rule.get("meter", false):
 		h.super_m = 100.0
-		if h.god_t <= 0.0: h.god_m = 100.0
 	if h.alive():
 		h.hp = minf(h.hp_max, h.hp + h.hp_max * ((0.05 if h.calm > 5.0 else 0.0) + h.regen) * dt)
 	if h.down > 0.0:

@@ -72,7 +72,7 @@ func _ready() -> void:
 	await start(true)
 	if arg.has("store"): check("the version to give away starts small", g.prof.gold == 3000 and g.prof.stones == 20 and g.battle.rule.is_empty())
 	var only: String = arg.get("only", "all")
-	for q in [["look", look], ["bag", bag], ["fight", fight], ["fly", fly], ["raid", raid], ["lords", lords], ["story", story], ["book", book], ["gods", gods], ["sets", sets], ["hold", hold], ["mates", mates], ["person", person], ["lesson", lesson], ["master", master], ["keep", keep]]:
+	for q in [["look", look], ["bag", bag], ["fight", fight], ["fly", fly], ["raid", raid], ["lords", lords], ["guards", guards], ["story", story], ["book", book], ["gods", gods], ["sets", sets], ["hold", hold], ["mates", mates], ["person", person], ["lesson", lesson], ["master", master], ["keep", keep]]:
 		if only == "all" or q[0] in only.split(","):
 			print("== ", q[0])
 			await q[1].call()
@@ -107,6 +107,8 @@ func look() -> void:
 	await tap("who")
 	await frames(3)
 	check("the page opens", g.hud.page == "who")
+	await tap("one_0")
+	await frames(2)
 	await tap("looks")
 	await frames(2)
 	for w in People.WHO:
@@ -414,6 +416,30 @@ func lords() -> void:
 			if g.hud.page == "result": await tap("take")
 			await frames(3)
 
+## The first lords on the way: all are there, fall by hand, leave a thing, and the dungeon goes on.
+func guards() -> void:
+	var G = load("res://scripts/world/foes.gd").GUARD
+	var met := {}
+	for t in g.prof.items.duplicate(): # the bag may be full by now
+		if g.prof.owner_of(t) < 0: g.prof.items.erase(t)
+	g.prof.lv = 40
+	g.prof.arm_best(g.prof.cur); g.changed()
+	for d in ["station", "tale", "forest", "ice", "desert", "sea", "castle"]:
+		await go(d)
+		var here: Array = g.battle.foes.filter(func(f): return f.k.has("guard"))
+		check("guardians on the small map of " + d, g.place.world.guards.size() == here.size() and here.size() > 0)
+		for f in here:
+			met[f.kind] = true
+			f.hp = 5.0
+			var n: int = g.prof.items.size()
+			beside(f, 3.0)
+			var ok: bool = await hunt(40.0, func(): return not f.alive(), "guard")
+			await frames(4)
+			check("%s falls and leaves a thing" % f.kind, ok and g.prof.items.size() > n)
+			check("%s leaves the map" % f.kind, not g.place.world.guards.has(f.home))
+			check("the dungeon goes on after " + f.kind, g.hud.page == "" and not g.prof.cleared.has(d) and g.battle.foes.any(func(q): return q.boss and q.alive() and not q.k.has("guard")))
+	check("every guardian is met", met.size() == G.size())
+
 ## From the gate through a dungeon and back: seals, lord, a chest, the next gate.
 func story() -> void:
 	g.prof.cleared = {}; g.prof.round_ = 0; g.prof.lv = 8
@@ -523,7 +549,7 @@ func gods() -> void:
 		three(Vector3(0, 0, -3), 12)
 		g.me.put(Vector3(0.6, 0, 1.0), 0.0); g.eye.behind(g.me)
 		seen = {}
-		g.battle.me.god_m = 100.0; g.battle.me.busy = 0.0
+		g.battle.me.wait.clear(); g.battle.me.busy = 0.0
 		await frames(3)
 		var was: int = g.show_.hero.rig.get_meta("parts").size()
 		await tap("god")
@@ -533,9 +559,39 @@ func gods() -> void:
 		for i in Sk.RELIC[n][2].size():
 			g.battle.me.busy = 0.0
 			await tap("s%d" % i); await frames(16); await snap("g_%s_%d" % [n, i]); await frames(14)
-		g.battle.me.god_t = 0.1
 		await frames(8)
-		if g.show_.hero.rig.get_meta("parts").size() != was: check("turns back " + n, false)
+		await tap("god")
+		await frames(8)
+		if g.battle.me.god_t > 0.0 or g.show_.hero.rig.get_meta("parts").size() != was: check("turns back " + n, false)
+	# whenever one likes, for as long as one likes
+	g.battle.clear()
+	g.become("leon", "great")
+	pf.wear(pf.add(Pf.holy("gungnir", 12)))
+	g.changed()
+	var me = g.battle.me
+	me.wait.clear(); me.busy = 0.0; me.hp = me.hp_max * 0.3
+	await frames(3)
+	await tap("god")
+	check("the first change heals", me.god_t > 0.0 and me.hp > me.hp_max * 0.6)
+	await frames(30)
+	me.hp = me.hp_max * 0.3
+	await tap("god"); await frames(30); await tap("god")
+	check("to and fro does not heal again", me.god_t > 0.0 and me.hp < me.hp_max * 0.45)
+	await frames(30 * 45)
+	check("it does not run out", me.god_t > 0.0 and me.hand()[0] == Sk.RELIC.gungnir[2][0])
+	await go("metro")
+	check("and stays on the way to another place", me.god_t > 0.0)
+	g.story.t = 999.0
+	pf.crew[pf.cur].fly = "weapon"
+	await tap("fly"); await frames(30)
+	check("a god flies on his own wings", g.me.riding and g.show_.mount.is_empty() and g.show_.wings.size() == 1)
+	await tap("god"); await frames(25)
+	check("back again in the air", g.me.riding and me.god_t == 0.0 and g.show_.mount.size() == 1)
+	await tap("god"); await frames(25)
+	check("and once more", g.me.riding and me.god_t > 0.0)
+	await snap("god_air")
+	g.me.dismount()
+	await frames(40)
 	g.battle.clear()
 
 ## The big key of every class, the finishing move, strokes in the middle of the screen, the other hand.
@@ -674,6 +730,14 @@ func person() -> void:
 	check("gifts count", pf.crew[1].st.vit == 10 and pf.points(1) == 2 and g.battle.heroes[1].hp_max > hp * 1.05)
 	await tap("play"); await frames(3)
 	check("is played", pf.cur == 1 and g.battle.me.cls == "mage")
+	await tap("all"); await frames(2)
+	await tap("play_0"); await frames(3)
+	check("played from the licence", pf.cur == 0)
+	await tap("dress_1"); await frames(2)
+	check("the things of the other", g.hud.page == "gear" and g.hud.sel == 1)
+	await tap("fset"); await frames(2)
+	check("only pieces of sets", g.hud.bag().all(func(t): return Pf.Sets.of(t) != "")); await tap("fset")
+	await tap("tab_who"); await frames(2); await tap("play_1"); await frames(3)
 	for s in ["shield", "ear", "brace"]:
 		var t: Dictionary = pf.add(pf.thing(s, 3, 9))
 		g.hud.sel = 0
@@ -782,10 +846,10 @@ func pages() -> void:
 		g.hud.open(p)
 		await frames(4)
 		if p == "gear": await tap("asgod"); await frames(8)
-		if p == "who": RenderingServer.render_loop_enabled = true; await frames(24)
+		if p in ["who", "gear"]: RenderingServer.render_loop_enabled = true; await frames(24)
 		await snap("p_" + p)
 		if p == "who":
-			await tap("sel_2"); await tap("looks"); await frames(10); await snap("p_make"); await tap("near"); await frames(4); await snap("p_make2"); g.hud.open("who")
+			await tap("one_2"); await frames(10); await snap("p_one"); await tap("looks"); await frames(10); await snap("p_make"); await tap("near"); await frames(4); await snap("p_make2"); g.hud.open("who")
 		if p == "shop": await tap("shelf_god"); await frames(3); await snap("p_shop2")
 	g.hud.close()
 

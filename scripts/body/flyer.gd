@@ -3,11 +3,11 @@ extends RefCounted
 const People = preload("res://scripts/body/people.gd")
 ## kind: name, how the body holds itself (stance.gd), how much the whole of it tips forward at full speed, metres a second, how fast it turns, how fast it climbs, what is said about it
 const KIND := {
-	"blade": {"name": "ขี่ดาบ", "pose": "board", "tip": 0.05, "speed": 17.0, "turn": 3.2, "climb": 9.0, "txt": "สมดุลทุกด้าน"},
+	"blade": {"name": "ขี่ดาบ", "pose": "sword", "tip": 0.05, "speed": 17.0, "turn": 3.2, "climb": 9.0, "txt": "สมดุลทุกด้าน"},
 	"shield": {"name": "โต้โล่", "pose": "board", "tip": 0.05, "speed": 14.5, "turn": 5.0, "climb": 8.0, "txt": "นิ่งที่สุด เลี้ยวง่าย"},
 	"staff": {"name": "ขี่ไม้เท้า", "pose": "seat", "tip": 0.04, "speed": 16.0, "turn": 3.4, "climb": 13.0, "txt": "ขึ้นลงเร็ว"},
 	"twin": {"name": "เหยียบมีดคู่", "pose": "skate", "tip": 0.06, "speed": 20.0, "turn": 4.2, "climb": 8.0, "txt": "พุ่งเร็ว"},
-	"wing": {"name": "กางปีก", "pose": "wing", "tip": 1.0, "speed": 19.0, "turn": 3.8, "climb": 14.0, "txt": "บินขึ้นเร็ว มือว่าง"}}
+	"wing": {"name": "กางปีก", "pose": "wing", "tip": 0.55, "speed": 19.0, "turn": 3.8, "climb": 14.0, "txt": "บินขึ้นเร็ว มือว่าง"}}
 const WINGS := {"zeus": "ปีกสายฟ้า", "sea": "ครีบวารี", "isis": "ปีกฟาโรห์", "raven": "ปีกอีกา", "storm": "ปีกอัสนี", "bone": "ปีกกระดูก"}
 
 ## Hangs it under the feet or on the back. Gives back what has to be freed again.
@@ -36,7 +36,7 @@ static func put(f: Dictionary, r: Node3D, under: Node3D) -> Array:
 				m.position = -(m.basis * mid) + Vector3(0, -0.05, -0.02)
 			"twin":
 				z = 1.35
-				m.transform = Transform3D(Basis(Vector3.UP, [0.05, -0.05][i]) * Basis(Vector3.RIGHT, -PI / 2) * Basis.from_scale(Vector3(z * 1.5, z, z)), Vector3([-0.15, 0.15][i], -0.02, [0.42, 0.60][i]))
+				m.transform = Transform3D(Basis(Vector3.UP, [0.05, -0.05][i]) * Basis(Vector3.RIGHT, -PI / 2) * Basis.from_scale(Vector3(z * 1.5, z, z)), Vector3([-0.12, 0.13][i], -0.02, [0.38, 0.57][i]))
 			"staff":
 				z = 2.3 / long
 				m.transform = Transform3D(Basis(Vector3.RIGHT, -PI / 2) * Basis.from_scale(Vector3(z * 1.2, z, z * 1.2)), Vector3.ZERO)
@@ -45,9 +45,16 @@ static func put(f: Dictionary, r: Node3D, under: Node3D) -> Array:
 				z = 2.0 / long
 				m.transform = Transform3D(Basis(Vector3.RIGHT, -PI / 2) * Basis.from_scale(Vector3(z * 1.75, z, z)), Vector3(0.02, -0.055, 0.0))
 				m.position.z = (b[0].y + long * 0.5) * z
+		if f.kind == "twin": m.set_meta("foot", [1, 0][i])
+		m.set_meta("rest", m.position)
 		under.add_child(m)
 		o.append(m)
 	return o
+
+## What is under the feet goes where they go.
+static func follow(L: Array, stance) -> void:
+	for m in L:
+		if is_instance_valid(m) and m.has_meta("foot"): m.position = m.get_meta("rest") + stance.foot[m.get_meta("foot")] * stance.w
 
 ## Wings beat: they open and fold a little about the spine.
 static func beat(x: MeshInstance3D, t: float, k: float) -> void:

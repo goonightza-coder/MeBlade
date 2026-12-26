@@ -1,102 +1,187 @@
 extends RefCounted
-## How one stands, sits or hangs in the air. Worked out anew every frame, so that knees, arms and chest answer to speed, curves and climbing
-## instead of playing the same clip over and over. In the space of the figure: -z is where one flies to, x is to the right.
+## How one stands, sits or hangs in the air: upright and at ease, whatever the speed. The breath, the chest and the free arms come from recorded people
+## (CLIP); only the legs, the lean and a hand that rests somewhere are laid over it. Everything follows on springs: hips first, then chest, head, arms and cloth.
+## In the space of the figure: -z is where one flies to, x is to the right.
 const Rig = preload("res://scripts/body/rig.gd")
 const Clips = preload("res://scripts/body/clips.gd")
+const CLIP := {"sword": "Swim_Idle_Loop", "board": "Idle_Loop", "skate": "Swim_Idle_Loop", "seat": "Sitting_Idle_Loop", "wing": "Swim_Idle_Loop"}
+## Resting in the air and racing. hip: place. pelvis, chest, head: [turned to the right, bent forward, to the side]. feet, right and left: [place, toes to the right, toes down, knee].
+## arms, right and left: how far the recorded arm is moved, seen from the chest: [swung forward, away from the body], or [place of the hand, elbow, true] when it lies on something
+const POSE := {
+	"sword": [
+		{"hip": Vector3(0.03, 0.918, 0.03), "pelvis": [0.42, 0.0, 0.07], "chest": [0.20, -0.07, -0.045], "head": [-0.02, -0.02, 0.02],
+			"feet": [[Vector3(0.055, 0.075, 0.155), 0.80, 0.0, Vector3(0.55, 0.0, -1.0)], [Vector3(-0.035, 0.075, -0.135), 0.02, 0.0, Vector3(-0.10, 0.0, -1.0)]],
+			"arms": [[0.02, -0.70], [0.02, -0.66]]},
+		{"hip": Vector3(0.02, 0.892, -0.05), "pelvis": [0.40, 0.13, 0.05], "chest": [0.18, 0.12, -0.03], "head": [-0.02, 0.0, 0.0],
+			"feet": [[Vector3(0.055, 0.075, 0.185), 0.75, 0.0, Vector3(0.50, 0.0, -1.0)], [Vector3(-0.035, 0.075, -0.155), 0.02, 0.0, Vector3(-0.10, 0.0, -1.0)]],
+			"arms": [[-0.34, -0.62], [-0.28, -0.58]]}],
+	"board": [
+		{"hip": Vector3(0.03, 0.918, 0.03), "pelvis": [0.42, 0.0, 0.07], "chest": [0.20, -0.07, -0.045], "head": [-0.02, -0.02, 0.02],
+			"feet": [[Vector3(0.055, 0.075, 0.155), 0.80, 0.0, Vector3(0.55, 0.0, -1.0)], [Vector3(-0.035, 0.075, -0.135), 0.02, 0.0, Vector3(-0.10, 0.0, -1.0)]],
+			"arms": [[Vector3(-0.045, 1.075, 0.188), Vector3(0.9, -0.45, 0.25), true], [0.0, -0.06]]},
+		{"hip": Vector3(0.02, 0.892, -0.05), "pelvis": [0.40, 0.13, 0.05], "chest": [0.18, 0.12, -0.03], "head": [-0.02, 0.0, 0.0],
+			"feet": [[Vector3(0.055, 0.075, 0.185), 0.75, 0.0, Vector3(0.50, 0.0, -1.0)], [Vector3(-0.035, 0.075, -0.155), 0.02, 0.0, Vector3(-0.10, 0.0, -1.0)]],
+			"arms": [[Vector3(-0.045, 1.045, 0.070), Vector3(0.9, -0.45, 0.25), true], [-0.30, 0.10]]}],
+	"skate": [
+		{"hip": Vector3(0.02, 0.915, 0.01), "pelvis": [0.20, 0.0, 0.06], "chest": [0.08, -0.06, -0.04], "head": [0.0, 0.0, 0.03],
+			"feet": [[Vector3(0.115, 0.075, 0.085), 0.40, 0.0, Vector3(0.30, 0.0, -1.0)], [Vector3(-0.10, 0.075, -0.075), -0.05, 0.0, Vector3(-0.10, 0.0, -1.0)]],
+			"arms": [[0.02, -0.64], [0.02, -0.68]]},
+		{"hip": Vector3(0.01, 0.875, -0.05), "pelvis": [0.18, 0.15, 0.04], "chest": [0.08, 0.15, -0.02], "head": [0.0, 0.02, 0.0],
+			"feet": [[Vector3(0.115, 0.075, 0.170), 0.34, 0.0, Vector3(0.30, 0.0, -1.0)], [Vector3(-0.10, 0.075, -0.125), -0.05, 0.0, Vector3(-0.10, 0.0, -1.0)]],
+			"arms": [[-0.40, -0.58], [-0.34, -0.62]]}],
+	"seat": [
+		{"hip": Vector3(0.0, 0.66, 0.06), "pelvis": [1.15, -0.04, 0.0], "chest": [0.92, -0.02, 0.03], "head": [0.36, 0.05, 0.06],
+			"feet": [[Vector3(0.415, 0.245, -0.045), 1.10, 0.75, Vector3(0.6, 1.0, -0.2)], [Vector3(0.325, 0.185, 0.005), 1.00, 0.85, Vector3(0.6, 1.0, -0.2)]],
+			"arms": [[0.0, 0.0], [Vector3(-0.01, 0.720, -0.25), Vector3(-0.6, -0.2, 0.3), true]]},
+		{"hip": Vector3(0.0, 0.66, 0.06), "pelvis": [1.05, 0.02, 0.0], "chest": [0.78, 0.06, 0.0], "head": [0.16, 0.02, 0.0],
+			"feet": [[Vector3(0.395, 0.250, 0.045), 1.05, 0.85, Vector3(0.6, 1.0, -0.2)], [Vector3(0.305, 0.195, 0.100), 0.95, 0.95, Vector3(0.6, 1.0, -0.2)]],
+			"arms": [[0.0, 0.0], [Vector3(-0.01, 0.720, -0.28), Vector3(-0.6, -0.2, 0.3), true]]}],
+	"wing": [
+		{"hip": Vector3(0.0, 0.98, 0.0), "pelvis": [0.14, 0.02, 0.05], "chest": [0.04, -0.08, -0.03], "head": [0.0, 0.10, 0.02],
+			"feet": [[Vector3(0.045, 0.40, 0.13), 0.35, 1.05, Vector3(0.62, 0.0, -0.80)], [Vector3(-0.050, 0.095, 0.065), -0.05, 1.10, Vector3(-0.08, 0.0, -1.0)]],
+			"arms": [[0.05, -0.62], [0.05, -0.62]]},
+		{"hip": Vector3(0.0, 0.98, 0.0), "pelvis": [0.08, 0.06, 0.0], "chest": [0.0, -0.14, 0.0], "head": [0.0, -0.40, 0.0],
+			"feet": [[Vector3(0.055, 0.30, 0.30), 0.25, 1.20, Vector3(0.42, 0.0, -0.90)], [Vector3(-0.050, 0.110, 0.140), -0.05, 1.20, Vector3(-0.08, 0.0, -1.0)]],
+			"arms": [[-0.45, -0.72], [-0.45, -0.72]]}]}
+## how far the coat is blown up: hovering, racing
+const BLOW := {"sword": [0.24, 0.62], "board": [0.24, 0.62], "skate": [0.24, 0.56], "seat": [0.12, 0.36], "wing": [0.20, 0.24]}
+const UPPER := [["ua_r", "fa_r", "hd_r"], ["ua_l", "fa_l", "hd_l"]]
 var kind := ""
 var w := 0.0 # how much of the pose is ours, the rest is the clip
-var rush := 0.0 # 0 hovering .. 1 full speed
-var bank := 0.0 # the curve, right is positive
-var rise := 0.0
-var _late := 0.0 # the arms follow the curve a little later than the hips
+var gust := Vector4.ZERO # for the cloth, see shaders/people/flow.gdshaderinc
+var foot := [Vector3.ZERO, Vector3.ZERO] # how far the feet are from where they rest: what is under them goes along
 var _t := 0.0
 var _ix := {}
+## springs: [value, speed]. The later ones are softer and swing a little past the end
+var _hip := [Vector3.ZERO, Vector3.ZERO] # speed 0..1, curve, climbing
+var _chest := [Vector3.ZERO, Vector3.ZERO]
+var _arms := [Vector3.ZERO, Vector3.ZERO]
+var _cloth := [Vector3.ZERO, Vector3.ZERO]
+
+static func _spring(s: Array, to: Vector3, f: float, damp: float, dt: float) -> void: # f: swings a second
+	var k := f * TAU
+	var n := maxi(1, ceili(dt / 0.02))
+	for i in n:
+		s[1] += ((to - s[0]) * k * k - s[1] * 2.0 * damp * k) * dt / n
+		s[0] += s[1] * dt / n
 
 func tick(dt: float, on: bool, speed: float, curve: float, up: float) -> void:
 	_t += dt
-	w = move_toward(w, 1.0 if on else 0.0, dt * 4.5)
-	rush = lerpf(rush, clampf(speed, 0.0, 1.2), 1.0 - exp(-dt * 3.0))
-	bank = lerpf(bank, clampf(curve, -1.0, 1.0), 1.0 - exp(-dt * 6.0))
-	_late = lerpf(_late, bank, 1.0 - exp(-dt * 3.0))
-	rise = lerpf(rise, clampf(up, -1.0, 1.0), 1.0 - exp(-dt * 4.0))
+	w = move_toward(w, 1.0 if on else 0.0, dt * 2.8)
+	var to := Vector3(clampf(speed, 0.0, 1.0), clampf(curve, -1.0, 1.0), clampf(up, -1.0, 1.0))
+	_spring(_hip, to, 0.75, 0.85, dt)
+	_spring(_chest, _hip[0], 0.90, 0.60, dt)
+	_spring(_arms, _chest[0], 0.80, 0.50, dt)
+	_spring(_cloth, to, 0.85, 0.42, dt)
 
 static func turned(yaw: float, pitch := 0.0, roll := 0.0) -> Basis: # yaw to the right, then bent forward and to the side as seen along the flight
 	return Basis(Vector3.FORWARD, roll) * Basis(Vector3.UP, -yaw) * Basis(Vector3.RIGHT, -pitch)
 
-static func hand(dir: Vector3, up := Vector3.UP) -> Basis:
-	var x := dir.normalized()
-	var y := (up - x * up.dot(x)).normalized()
-	return Basis(x, y, x.cross(y))
-
 func bend(o: Dictionary, sh_w: float, fa: float) -> void:
-	if w <= 0.0 or kind == "":
+	gust = Vector4.ZERO
+	if w <= 0.0 or not POSE.has(kind):
 		return
+	if _ix.is_empty():
+		for i in Clips.order.size(): _ix[Clips.order[i]] = i
+	var P: Dictionary = POSE[kind][0]
+	var Q: Dictionary = POSE[kind][1]
+	var h: Vector3 = _hip[0]
+	var c: Vector3 = _chest[0]
+	var a: Vector3 = _arms[0]
+	var b1 := sin(_t * 1.15) # a slow drift, as on water
+	var b2 := sin(_t * 1.15 - 1.1)
+	var b3 := sin(_t * 0.73 + 2.0)
+	var hip: Vector3 = (P.hip as Vector3).lerp(Q.hip, h.x)
+	hip += Vector3(0.035 * h.y + 0.012 * b3, 0.010 * b1 - 0.025 * absf(h.y) - 0.03 * h.z, 0.010 * b2)
 	var B := {}
-	var hip := Vector3.ZERO
-	var b1 := sin(_t * 1.9)
-	var b2 := sin(_t * 1.27 + 1.0)
-	var feet := [] # right, left: [place, way the toes point, knee]
-	var reach := [[], []] # right, left: [upper arm, forearm] or [place of the hand, pole]
-	match kind:
-		"board": # sideways on the blade, left foot ahead, knees soft, arms open for balance
-			var low := 0.055 * rush + 0.035 * absf(bank) - 0.03 * rise + 0.008 * b1
-			hip = Vector3(0.035 + 0.03 * bank, 0.865 - low, 0.03 - 0.03 * rush)
-			B.pelvis = turned(1.12, 0.10 + 0.06 * rush, 0.10 * bank)
-			B.chest = turned(0.66 - 0.12 * _late, 0.10 + 0.16 * rush - 0.10 * rise, -0.16 * _late + 0.015 * b2)
-			B.head = turned(0.10 + 0.25 * _late, 0.02 + 0.05 * rush - 0.18 * rise, 0.05 * _late)
-			feet = [[Vector3(0.03, 0.075, 0.27), 1.38, Vector3(1.0, 0.0, 0.35)], [Vector3(-0.01, 0.075, -0.25), 0.86, Vector3(0.80, 0.0, -0.62)]]
-			reach = [[Vector3(0.10, -0.80 + 0.22 * rush + 0.10 * _late, 0.58 + 0.10 * rush), Vector3(0.50, -0.42 + 0.20 * rush + 0.05 * b1, 0.70)],
-				[Vector3(0.16, -0.86 + 0.16 * rush - 0.10 * _late, -0.52), Vector3(0.42, -0.40 + 0.10 * rush + 0.05 * b2, -0.84)]]
-		"skate": # a blade under each foot: ahead with bent knees like on skis, the arms swept back
-			hip = Vector3(0.05 * bank, 0.84 - 0.09 * rush + 0.008 * b1, 0.10 + 0.05 * rush)
-			B.pelvis = turned(0.0, 0.18 + 0.20 * rush, 0.10 * bank)
-			B.chest = turned(0.10 * _late, 0.22 + 0.36 * rush - 0.12 * rise, -0.12 * _late)
-			B.head = turned(0.22 * _late, 0.02 + 0.06 * rush - 0.18 * rise, 0.0)
-			feet = [[Vector3(0.15, 0.075, 0.10), 0.10, Vector3(0.22, 0.0, -1.0)], [Vector3(-0.15, 0.075, -0.08), -0.10, Vector3(-0.22, 0.0, -1.0)]]
-			reach = [[Vector3(0.52, -0.80, 0.34 + 0.30 * rush), Vector3(0.40, -0.55 + 0.10 * b1 * 0.5, 0.30 + 0.62 * rush)], [Vector3(-0.52, -0.80, 0.34 + 0.30 * rush), Vector3(-0.40, -0.55 + 0.10 * b2 * 0.5, 0.30 + 0.62 * rush)]]
-		"seat": # sideways on the staff as on a swing, one hand on it, the legs hang
-			hip = Vector3(0.0, 0.66 + 0.012 * b1, 0.06)
-			B.pelvis = turned(1.30, -0.06, 0.06 * bank)
-			B.chest = turned(0.78 - 0.08 * _late, 0.04 + 0.10 * rush, -0.10 * _late + 0.015 * b2)
-			B.head = turned(0.12 + 0.25 * _late, 0.02 - 0.15 * rise, 0.06)
-			var swing := 0.10 * rush + 0.02 * b2
-			feet = [[Vector3(0.50, 0.17, 0.17 + swing), 1.35, Vector3(0.6, 1.0, 0.0)], [Vector3(0.46, 0.13, 0.05 + swing), 1.25, Vector3(0.6, 1.0, -0.1)]]
-			reach = [[Vector3(0.13, 0.665, 0.36), Vector3(0.2, -0.5, 0.8), true], [Vector3(0.0, 0.665, -0.40), Vector3(0.3, -0.6, -0.5), true]]
-		"wing": # stretched out in the wind, legs together, arms open under the wings
-			hip = Vector3(0.0, 0.95 + 0.03 * b1, 0.0)
-			B.pelvis = turned(0.0, 0.10, 0.0)
-			B.chest = turned(0.10 * _late, 0.02 - 0.10 * rush, -0.08 * _late)
-			B.head = turned(0.25 * _late, -0.10 - 0.62 * rush - 0.10 * rise, 0.0)
-			var kick := 0.05 * sin(_t * 2.6)
-			feet = [[Vector3(0.085, 0.16 + 0.05 * rush, 0.24 + kick), 0.0, Vector3(0.1, 0.0, -1.0)], [Vector3(-0.085, 0.06 + 0.02 * rush, 0.10 - kick), 0.0, Vector3(-0.1, 0.0, -1.0)]]
-			reach = [[Vector3(0.66, -0.70 + 0.12 * b1, 0.10 + 0.30 * rush), Vector3(0.52, -0.78, -0.06 + 0.30 * rush)], [Vector3(-0.66, -0.70 + 0.12 * b1, 0.10 + 0.30 * rush), Vector3(-0.52, -0.78, -0.06 + 0.30 * rush)]]
+	B.pelvis = _mix(P.pelvis, Q.pelvis, h.x, 0.14 * h.y + 0.02 * b3, 0.012 * b1, 0.10 * h.y + 0.018 * b1)
+	var chest := _mix(P.chest, Q.chest, c.x, 0.16 * c.y + 0.03 * b2, 0.018 * b2 - 0.08 * c.z, -0.06 * c.y - 0.020 * b1)
+	var head := _mix(P.head, Q.head, a.x, 0.26 * h.y + 0.04 * b3, 0.02 * b3 - 0.16 * c.z, -0.05 * a.y)
+	# what the recorded person does on top of standing still
+	var was: Basis = Basis(o.q[_ix.chest] as Quaternion)
+	var face: Basis = Basis(o.q[_ix.head] as Quaternion)
+	B.chest = chest * _rest(was, _mean.get(kind, [Basis(), Basis()])[0], 1.6)
+	B.head = head * _rest(face, _mean.get(kind, [Basis(), Basis()])[1], 1.2)
 	var root := Transform3D(B.pelvis, hip)
-	var chest := Transform3D(B.chest, hip + (B.pelvis as Basis).slerp(B.chest, 0.4) * Vector3(0, 0.15, 0))
+	var body := Transform3D(B.chest, hip + (B.pelvis as Basis).slerp((B.chest as Basis).orthonormalized(), 0.4) * Vector3(0, 0.15, 0))
+	var back := was.inverse()
 	for k in 2:
 		var N: Array = Rig.LIMB[k]
 		var sg := 1.0 if k == 0 else -1.0
 		var hj := root * Vector3(0.105 * sg, -0.05, 0)
-		var f: Array = feet[k]
-		var r := Rig.ik(hj, f[0], 0.44, 0.44, f[2])
-		B[N[3]] = Rig.along(Vector3.ZERO, hj - r[0], f[2] + Vector3(0, 0.001, 0)).basis
-		B[N[4]] = Rig.along(Vector3.ZERO, r[0] - r[1], f[2] if kind != "seat" else Vector3(1, 0, 0)).basis
-		B[N[5]] = turned(f[1], (0.55 if k == 0 else 0.45) if kind == "seat" else (0.95 if kind == "wing" else 0.0))
-		var s := chest * Vector3((sh_w - 0.19) * sg, 0.40, -0.07)
-		var a: Array = reach[k]
-		var d1: Vector3 = a[0]
-		var d2: Vector3 = a[1]
-		if a.size() > 2: # the hand lies on something
-			var q := Rig.ik(s, a[0], 0.30, fa, a[1])
-			d1 = q[0] - s
-			d2 = q[1] - q[0]
-		B[N[0]] = Rig.along(Vector3.ZERO, -d1, d2 + Vector3(0.01, 0, 0.02)).basis
-		B[N[1]] = Rig.along(Vector3.ZERO, -d2, -d1 + d2.normalized() * d1.dot(d2.normalized()) + Vector3(0, 0.02, 0)).basis
-		B[N[2]] = hand(d2, Vector3(0.0, 0.35, -1.0) if kind != "seat" else Vector3(0, 0, -1))
-	var u := smoothstep(0.0, 1.0, w)
-	if _ix.is_empty():
-		for i in Clips.order.size(): _ix[Clips.order[i]] = i
+		var f: Array = P.feet[k]
+		var g: Array = Q.feet[k]
+		var at: Vector3 = (f[0] as Vector3).lerp(g[0], h.x)
+		if kind in ["seat", "wing"]: at += Vector3(0.020 * b3, 0.012 * b2 * sg, 0.030 * sin(_t * 1.4 + sg) + 0.05 * (a.x - h.x)) # nothing under them
+		foot[k] = at - f[0]
+		var knee: Vector3 = (f[3] as Vector3).lerp(g[3], h.x)
+		var r := Rig.ik(hj, at, 0.44, 0.44, knee)
+		B[N[3]] = Rig.along(Vector3.ZERO, hj - r[0], knee + Vector3(0, 0.001, 0)).basis
+		B[N[4]] = Rig.along(Vector3.ZERO, r[0] - r[1], knee if kind != "seat" else Vector3(1, 0, 0)).basis
+		B[N[5]] = turned(lerpf(f[1], g[1], h.x), lerpf(f[2], g[2], h.x))
+		if (P.arms[k] as Array).size() == 3:
+			var s := body * Vector3((sh_w - 0.19) * sg, 0.40, -0.07)
+			var place: Vector3 = (P.arms[k][0] as Vector3).lerp(Q.arms[k][0], c.x) + (body.origin - Vector3(0, 0.15, 0) - (P.hip as Vector3).lerp(Q.hip, c.x)) * (1.0 if kind == "board" else 0.0)
+			var L := _on(place, P.arms[k][1], s, fa, sg)
+			for j in 3: B[N[j]] = L[j]
+		else: # the recorded arm goes along with the chest, a little later than it
+			var m := lerpf(P.arms[k][0], Q.arms[k][0], a.x) - 0.10 * a.z + 0.05 * b2
+			var out := lerpf(P.arms[k][1], Q.arms[k][1], a.x) + 0.10 * a.y * sg + 0.05 * absf(a.z) + 0.025 * b1
+			if kind == "seat": # it lies in the lap
+				m *= 0.0
+				out *= 0.0
+			var late := (B.chest as Basis) * Basis(Vector3.BACK, sg * out) * Basis(Vector3.RIGHT, m)
+			for j in 3: B[N[j]] = late * back * Basis(o.q[_ix[N[j]]] as Quaternion)
+	var v := smoothstep(0.0, 1.0, w)
 	for n in B:
-		if _ix.has(n):
-			o.q[_ix[n]] = (o.q[_ix[n]] as Quaternion).slerp((B[n] as Basis).orthonormalized().get_rotation_quaternion(), u)
-	o.v[0] = (o.v[0] as Vector3).lerp(hip, u)
-	for i in 2: o.v[1 + i] = (o.v[1 + i] as Vector3).lerp(Vector3.ZERO, u)
+		if _ix.has(n): o.q[_ix[n]] = (o.q[_ix[n]] as Quaternion).slerp((B[n] as Basis).orthonormalized().get_rotation_quaternion(), v)
+	o.v[0] = (o.v[0] as Vector3).lerp(hip, v)
+	for i in 2:
+		if (P.arms[i] as Array).size() == 3: o.v[1 + i] = (o.v[1 + i] as Vector3).lerp(Vector3.ZERO, v)
+	var d: Vector3 = _cloth[0]
+	gust = Vector4(maxf(lerpf(BLOW[kind][0], BLOW[kind][1], d.x) - 0.10 * d.z, 0.05) * v, lerpf(P.pelvis[0], Q.pelvis[0], h.x) - 0.6 * d.y, hip.y + 0.10, hip.z)
+
+## The middle of what a clip does with chest and head, so that only its small movements are taken.
+static var _mean := {}
+static func learn() -> void:
+	if not _mean.is_empty(): return
+	Clips.ready()
+	for k in CLIP:
+		var q := []
+		for n in ["chest", "head"]:
+			var sum := Quaternion(0, 0, 0, 0)
+			var one := Quaternion.IDENTITY
+			for i in 12:
+				var x: Quaternion = Clips.sample(CLIP[k], Clips.length(CLIP[k]) * i / 12.0, true).q[Clips.order.find(n)]
+				if i == 0: one = x
+				if x.dot(one) < 0.0: x = -x
+				sum += x
+			q.append(Basis(sum.normalized()))
+		_mean[k] = q
+static func _rest(now: Basis, mean: Basis, k: float) -> Basis:
+	var q := (mean.inverse() * now).get_rotation_quaternion()
+	if q.w < 0.0: q = -q
+	var a := q.get_angle()
+	return Basis(q.get_axis(), clampf(a * k, 0.0, 0.35)) if a > 0.0001 else Basis()
+
+static func _mix(a: Array, b: Array, u: float, yaw: float, pitch: float, roll: float) -> Basis:
+	return turned(lerpf(a[0], b[0], u) + yaw, lerpf(a[1], b[1], u) + pitch, lerpf(a[2], b[2], u) + roll)
+
+## An arm whose hand lies on something, as the bones of the clips have it: y up along the bone, z to where the elbow bends; the hand x along the fingers, y to the thumb.
+static func _on(at: Vector3, pole: Vector3, s: Vector3, fa: float, sg: float) -> Array:
+	var q := Rig.ik(s, at, 0.30, fa, pole)
+	var d1: Vector3 = (q[0] - s).normalized()
+	var d2: Vector3 = (q[1] - q[0]).normalized()
+	var z := (d2 - d1 * d2.dot(d1)).normalized()
+	var ua := Basis((-d1).cross(z), -d1, z)
+	z = (d2 * d1.dot(d2) - d1).normalized()
+	var fo := Basis((-d2).cross(z), -d2, z)
+	var y := z.rotated(d2, -sg * 1.3)
+	return [ua, fo, Basis(d2, y, d2.cross(y))]
+
+## The wind for everything that is worn: coats hang from the hips, hair from the head.
+func blow(rig: Node3D) -> void:
+	var head: Vector3 = rig.b["head"].position
+	for p in rig.get_meta("parts", []):
+		if p.has_meta("hair"): p.set_instance_shader_parameter("gust", Vector4(gust.x * 1.35, 0.0, head.y + 0.10, head.z + 0.05))
+		else: p.set_instance_shader_parameter("gust", gust)

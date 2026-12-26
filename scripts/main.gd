@@ -169,7 +169,7 @@ func _process(real: float) -> void:
 			battle.tick(dt)
 			lesson.tick(dt)
 			if not lesson.on(): story.tick(dt)
-		eye.want = Eye.FAR
+		eye.want = Eye.FAR if not me.riding else 4.5 # one races ahead of it anyway
 		for f in battle.foes:
 			if f.boss and f.alive() and not f.st in [Battle.IDLE, Battle.HOME] and f.pos.distance_to(me.position) < 26.0:
 				eye.want = 6.4 + 0.45 * f.k.tall
@@ -270,7 +270,7 @@ func press(key: String) -> void:
 		"super":
 			if not battle.finisher(): hud.say("เกจไม้ตายยังไม่เต็ม" if battle.me.super_m < 100.0 else "ยังใช้ไม่ได้")
 		"god":
-			if not battle.ascend() and battle.me.god_t <= 0.0: hud.say("เกจร่างเทพยังไม่เต็ม ตีศัตรูเพื่อเติม" if battle.me.god_m < 100.0 else "ยังใช้ไม่ได้")
+			battle.ascend()
 		"skip": lesson.finish(false)
 		"who": hud.open("who")
 		"menu": hud.open("gear")

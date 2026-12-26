@@ -14,8 +14,27 @@ var lit := Color(1.0, 0.55, 0.24)
 var hard := {} # part of the map -> mesh lists
 var mat := ShaderMaterial.new()
 var thorn := StandardMaterial3D.new()
+var soft := false # smooth shapes and gentle light for this map
+
+## The painter's numbers of the old shader in the words of the new one.
+static func _kind(k: float) -> float:
+	if k > 0.9:
+		return Shapes.LIGHT
+	if k > 0.75:
+		return Shapes.CARVED
+	if k > 0.6:
+		return Shapes.WOOD
+	if k > 0.5:
+		return Shapes.TILE
+	if k > 0.04 and k < 0.07:
+		return Shapes.ROCK
+	return Shapes.MASON if k < 0.1 else Shapes.PLAIN
 
 func _stone_material(noise: Texture2D) -> void:
+	if soft:
+		mat.shader = load("res://shaders/world/form.gdshader")
+		mat.set_shader_parameter("noise", noise)
+		return
 	mat.shader = load("res://shaders/world/tale.gdshader")
 	mat.set_shader_parameter("stone", load("res://assets/world/stone_a.png"))
 	mat.set_shader_parameter("noise", noise)
@@ -32,6 +51,9 @@ func _part(_p: Vector3) -> Array:
 ## Corners as seen from outside: bottom left, top left, top right, bottom right.
 ## from = metres already drawn to the left, so that a wall of many narrow faces shows one pattern.
 func _quad(m: Array, a: Vector3, b: Vector3, c: Vector3, d: Vector3, col: Color, kind: float, from := 0.0) -> void:
+	if soft:
+		Shapes.quad(m, a, b, c, d, col, _kind(kind))
+		return
 	var n := (c - a).cross(b - d).normalized()
 	col = Color(minf(col.r, 1.0), minf(col.g, 1.0), minf(col.b, 1.0), kind)
 	var size := Vector2(maxf(a.distance_to(d), b.distance_to(c)), (a.distance_to(b) + d.distance_to(c)) * 0.5)
@@ -62,6 +84,16 @@ func _plain(m: Array, xf: Transform3D, s: Vector3, col: Color, kind := STONE) ->
 
 ## A profile of (radius, height) turned round an upright axis.
 func _turn(m: Array, p: Vector3, prof: Array, seg: int, col: Color, kind := STONE) -> void:
+	if soft: # one smooth skin from edge to edge; a sharp bend begins a new one
+		var run := []
+		for i in prof.size():
+			run.append([prof[i].y, prof[i].x, prof[i].x])
+			var last := i == prof.size() - 1
+			if last or i > 0 and absf((prof[i] - prof[i - 1]).angle_to(prof[i + 1] - prof[i])) > 0.75:
+				if run.size() > 1:
+					Shapes.loft(m, _spin(p, 0.0), run, maxi(seg, 12), col, _kind(kind), false)
+				run = [[prof[i].y, prof[i].x, prof[i].x]]
+		return
 	for i in prof.size() - 1:
 		for j in seg:
 			var a := TAU * j / seg

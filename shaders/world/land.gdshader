@@ -1,6 +1,6 @@
 shader_type spatial;
 // Open ground: forest floor, dunes or the bed of the sea. COLOR.r = trodden path, COLOR.g = the second kind of ground.
-#include "res://shaders/world/toon.gdshaderinc"
+#include "res://shaders/world/soft.gdshaderinc"
 uniform sampler2D stone : source_color, repeat_enable, filter_linear_mipmap;
 uniform sampler2D noise : repeat_enable, filter_linear_mipmap;
 uniform vec3 one = vec3(0.10, 0.14, 0.07);

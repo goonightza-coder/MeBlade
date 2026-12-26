@@ -1,6 +1,6 @@
 shader_type spatial;
 // Cars, lamps and trees. COLOR.a = 1 glows. UV.x = 1 takes the paint of the single copy (INSTANCE_CUSTOM).
-#include "res://shaders/world/toon.gdshaderinc"
+#include "res://shaders/world/soft.gdshaderinc"
 uniform float shine = 1.0; // how strongly lamps glow
 varying vec4 cc;
 

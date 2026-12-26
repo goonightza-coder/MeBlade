@@ -46,6 +46,7 @@ func arm(on: bool, now := false) -> void:
 
 const Stance = preload("res://scripts/body/stance.gd")
 var stance := Stance.new()
+var blown := false # the cloth is still in the wind
 var air := Vector3.ZERO # while flying: speed 0..1, the curve, up or down
 
 func ride(on: bool, how := {}) -> void:
@@ -58,7 +59,8 @@ func ride(on: bool, how := {}) -> void:
 		stance.kind = how.get("pose", "board")
 		rig.post = func(o): stance.bend(o, rig.sh_w, rig.wr_len + 0.02)
 		rig.heading = 0.0
-		rig.play_clip("Idle_Loop", true, 1.0, 0.0, 9.0)
+		Stance.learn()
+		rig.play_clip(Stance.CLIP[stance.kind], true, 0.85, 0.0, 9.0)
 
 func act(clip: String, secs: float, speed := 1.0, start := 0.0, flow := 15.0, cancel := 0.0) -> void:
 	rig.play_clip(clip, false, speed, start, flow)
@@ -135,3 +137,6 @@ func tick(dt: float, v: Vector2, yaw: float) -> void:
 			hop_t = -1.0
 			rig.position.y = 0.0
 	rig.advance(dt)
+	if riding or blown:
+		blown = stance.gust != Vector4.ZERO
+		stance.blow(rig)

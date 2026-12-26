@@ -1,7 +1,7 @@
 shader_type spatial;
 // Rooms. COLOR.rgb = paint, COLOR.a = kind: 0 plain, 0.2 polished tiles, 0.4 planks, 0.5 small wall tiles, 0.6 panelled wall, 0.7 bricks, 0.8 screen, 0.9 paper window, 1 light.
 // UV = 0..1 over the face, UV2 = its size in metres. Corners are darkened here, so few lamps are needed.
-#include "res://shaders/world/toon.gdshaderinc"
+#include "res://shaders/world/soft.gdshaderinc"
 uniform sampler2D noise : repeat_enable, filter_linear_mipmap;
 varying vec4 cc;
 

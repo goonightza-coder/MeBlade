@@ -22,6 +22,7 @@ var warn_ := {} # shots and falling things of the foes -> Node3D
 var flying := {} # shot -> Node3D
 const Flyer = preload("res://scripts/body/flyer.gd")
 var mount: Array = [] # what one flies with while one flies
+var wings: Array = [] # those of a god, they beat too
 var loud := 0.8
 var step_t := 0.0
 var trail_t := 0.0
@@ -77,7 +78,8 @@ func dress(h, q: Dictionary) -> void:
 	if h != battle.me:
 		return
 	if main.me.riding:
-		_ride(true)
+		if was: crew[h.id].stance = was.stance # goes on as it was
+		_ride(true, false)
 
 func forget(h) -> void: # somebody stays at home
 	if crew.has(h.id):
@@ -86,15 +88,19 @@ func forget(h) -> void: # somebody stays at home
 		crew.erase(h.id)
 		_dressed.erase(h.id)
 
-func _ride(on: bool) -> void:
+func _ride(on: bool, new := true) -> void:
 	for m in mount:
 		if is_instance_valid(m): m.queue_free()
 	mount = []
+	wings = []
 	var f: Dictionary = main.prof.flyer()
 	if on and not f.is_empty():
-		mount = Flyer.put(f, hero.rig, main.me.lean)
+		for x in hero.rig.get_meta("parts", []):
+			if x.has_meta("bind"): wings.append(x)
+		if f.kind != "wing" or wings.is_empty(): mount = Flyer.put(f, hero.rig, main.me.lean) # a god has wings of his own
 		main.me.fly = Flyer.KIND[f.kind]
 	hero.ride(on, Flyer.KIND[f.kind] if not f.is_empty() else {})
+	if not new: return
 	var o: Vector3 = main.me.global_position
 	if on:
 		fx.sigil(o, 1.8, Fx.BLUE, 0.9, 6.0)
@@ -183,7 +189,7 @@ func _mates(dt: float) -> void:
 		if a.lock <= 0.0: a.arm(h.calm < 6.0 or battle.me.calm < 3.0)
 		var v: Vector3 = h.body.vel.rotated(Vector3.UP, -h.body.yaw)
 		a.tick(dt * (1.0 if battle.slow <= 0.0 else 0.6), Vector2(v.x, -v.z) if not h.body.dashing() else Vector2.ZERO, h.body.yaw)
-		People.plain(a.rig, h.god_t <= 0.0)
+		People.plain(a.rig, true) # gods too, now that they stay for as long as they like
 
 ## The raised dead, and the shadow that is left behind.
 func _bones(dt: float) -> void:
@@ -283,12 +289,13 @@ func _wake(dt: float) -> void:
 	if not main.me.riding:
 		return
 	trail_t += dt
-	for m in mount: Flyer.beat(m, Time.get_ticks_msec() * 0.001, 1.0 if main.me.climb > 0.0 else 0.55)
+	Flyer.follow(mount, hero.stance)
+	for m in mount + wings: Flyer.beat(m, Time.get_ticks_msec() * 0.001, 1.0 if main.me.climb > 0.0 else 0.55)
 	var v: Vector3 = main.me.vel
 	if trail_t > 0.06 and v.length() > 4.0:
 		trail_t = 0.0
 		var o: Vector3 = main.me.global_position
-		var side: Vector3 = v.normalized().cross(Vector3.UP).normalized() * (0.16 if mount.is_empty() or not mount[0].has_meta("bind") else 0.9)
+		var side: Vector3 = v.normalized().cross(Vector3.UP).normalized() * (0.16 if main.prof.flyer().get("kind", "") != "wing" else 0.9)
 		for s in [-1.0, 1.0]:
 			fx.streak(o + side * s, o + side * s - v * 0.13, 0.20, Fx.BLUE if s < 0 else Fx.ICE, 0.55)
 
@@ -555,9 +562,10 @@ func _event(what: String, d: Dictionary, h, mine: bool, hero: Actor, r, me, yaw:
 		"god":
 			dress(h, h.get_meta("look"))
 			hero = crew[h.id]
-			hero.arm(true, true)
+			var up: bool = mine and main.me.riding
+			if not up: hero.arm(true, true)
 			if d.on:
-				hero.act("Chest_Open", 0.95, 1.5, 0.0, 14.0, 0.2)
+				if not up: hero.act("Chest_Open", 0.95, 1.5, 0.0, 14.0, 0.2)
 				fx.more.ascend(h.god.of, hero.rig)
 				play("meteor", 0.0, 1.3)
 				play("charge", 0.0, 0.8)

@@ -1,6 +1,6 @@
 shader_type spatial;
 // Black ice with white cracks and light far below.
-#include "res://shaders/world/toon.gdshaderinc"
+#include "res://shaders/world/soft.gdshaderinc"
 uniform sampler2D noise : repeat_enable, filter_linear_mipmap;
 varying vec3 p;
 

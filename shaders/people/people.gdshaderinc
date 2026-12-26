@@ -6,3 +6,5 @@ float rim(vec3 n, vec3 v, float a, float b) { return smoothstep(a, b, 1.0 - clam
 // whoever stands right in front of the camera thins out
 uniform float near_fade = 0.0;
 #define THIN if (near_fade > 0.0 && fract(52.9829189 * fract(dot(floor(FRAGCOORD.xy), vec2(0.06711056, 0.00583715)))) < near_fade) discard;
+// very pale colours give back less light, so that white cloth keeps its folds in full sun
+vec3 calm(vec3 c) { float m = max(c.r, max(c.g, c.b)); return m > 0.36 ? c * (0.36 + (m - 0.36) * 0.30) / m : c; }

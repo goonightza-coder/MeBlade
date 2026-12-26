@@ -39,6 +39,7 @@ static func _ready_info() -> void:
 		return
 	info = bytes_to_var(FileAccess.get_file_as_bytes(D + "people.bin"))
 	info.body.merge(bytes_to_var(FileAccess.get_file_as_bytes("res://assets/foes/foes.bin")).body, true)
+	info.body.merge(preload("res://scripts/world/foes.gd").book(), true) # those that were made for the new scenes
 	var gods: Dictionary = bytes_to_var(FileAccess.get_file_as_bytes("res://assets/gods/gods.bin"))
 	info.body.merge(gods.body, true)
 	info.box.merge(gods.box, true)
@@ -311,6 +312,7 @@ static func make(who: String, cls: String, tier := "l", coat := "r", me := {}, g
 	h.mesh = _shaped("h_" + w[1], w[1], me.get("m", {}))
 	h.set_instance_shader_parameter("tuck", 1.0 if w[7] and not suit else 0.0)
 	_wear(r, h, info.body["h_" + w[1]].bind)
+	h.set_meta("hair", true)
 	if god.get("crown", "") == "anubis": # a cloth crown leaves no room for hair
 		h.set_surface_override_material(1, _nothing())
 	var e := _part(D + "e_%s.res" % w[1], [hm[2], hm[3]], false)
@@ -347,6 +349,7 @@ static func make(who: String, cls: String, tier := "l", coat := "r", me := {}, g
 				bind = bind.map(func(b): return b * c * Transform3D(Basis.from_scale(Vector3.ONE * 1.08), Vector3.ZERO) * c.inverse())
 			_wear(r, x, bind)
 			x.custom_aabb = AABB(Vector3(-2.2, -0.6, -2.2), Vector3(4.4, 4.4, 4.4))
+			if k == "back": x.set_meta("bind", bind)
 			more.append(x)
 			mats.append(m)
 	r.set_meta("parts", [b, h, e] + arms + more)
@@ -372,7 +375,7 @@ static func foe(kind: String) -> Node3D:
 		r.scale = Vector3.ONE * h.scale
 	else:
 		r = _frame("f_" + kind)
-	var b := _part("res://assets/foes/f_%s.res" % kind, [_foes[kind]])
+	var b := _part(preload("res://scripts/world/foes.gd").file(kind, h), [_foes[kind]])
 	_wear(r, b, h.bind)
 	if h.has("beast") or h.scale > 1.4: # wings and horns reach far
 		b.custom_aabb = AABB(Vector3(-1.8, -0.4, -1.8), Vector3(3.6, 3.4, 3.6))

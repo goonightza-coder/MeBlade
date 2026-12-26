@@ -2,11 +2,13 @@ shader_type spatial;
 render_mode cull_disabled;
 // cloth, leather and metal in flat tones. Vertex colour: r light that gets in, g worn edge, b tint, a row of the table
 #include "res://shaders/people/people.gdshaderinc"
+#include "res://shaders/people/flow.gdshaderinc"
 uniform sampler2D pal : filter_nearest, repeat_disable;
 instance uniform vec3 tone : instance_index(1) = vec3(0.54, 0.29, 0.20); // skin of whoever wears it
 instance uniform vec3 hit : instance_index(2) = vec3(0.0); // light over everything for a moment
-varying flat vec4 base; varying flat vec4 edge; varying flat vec4 glow; varying flat vec3 deep;
+varying flat vec4 base; varying flat vec4 edge; varying flat vec4 glow; varying flat vec3 deep; varying flat float lining;
 void vertex() {
+	lining = flow(VERTEX, NORMAL, UV2);
 	int r = int(COLOR.a * 255.0 + 0.5);
 	base = texelFetch(pal, ivec2(0, r), 0); edge = texelFetch(pal, ivec2(1, r), 0); glow = texelFetch(pal, ivec2(2, r), 0); deep = texelFetch(pal, ivec2(3, r), 0).rgb;
 	if (base.a < -0.5) base = vec4(tone, 0.0);
@@ -20,10 +22,12 @@ void light() {
 }
 void fragment() {
 	THIN
+	if (lining > 0.75) discard;
 	vec3 n = ok3(NORMAL, VIEW);
 	vec3 c = base.rgb * COLOR.b; c = mix(c, deep, clamp(1.0 - COLOR.r, 0.0, 1.0) * 0.45); c = mix(c, edge.rgb, smoothstep(0.42, 0.56, COLOR.g) * edge.a);
-	if (!FRONT_FACING) c *= 0.35;
+	if (!FRONT_FACING) c *= lining > 0.25 ? 0.62 : 0.35;
 	c += vec3(0.020, 0.022, 0.040) * (1.0 - smoothstep(0.0, 0.10, dot(c, vec3(0.33)))); // black cloth is never a hole: its folds stay readable
+	c = calm(c);
 	ALBEDO = c; METALLIC = max(base.a, 0.0) * 0.55; ROUGHNESS = 0.7; SPECULAR = 0.2;
 	EMISSION = (c * 1.2 + 0.07) * rimc * rim(n, VIEW, 0.52, 0.66) * 1.3 + glow.rgb * glow.a * 1.4 + hit;
 }

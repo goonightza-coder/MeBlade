@@ -17,7 +17,7 @@ const HUE := {"guild": Color(0.35, 0.78, 1.0), "forge": Color(1.0, 0.55, 0.22), 
 var room := Vector3.ONE
 var folk: Array = []
 var places: Array = [] # [place, name]
-var words: Array = [] # [place, yaw, text, size, colour]
+var words: Array = [] # [place, yaw, symbol, size, colour]
 var bulbs: Array = [] # [place, colour, range, strength, trembles]
 var flames: Array = []
 var glints: Array = [] # [place, size, colour]
@@ -101,7 +101,7 @@ func _guild() -> void:
 	for i in 3:
 		var z := 7.6 - i * 7.6
 		_box(m, _spin(Vector3(-15.9, 1.5, z), PI / 2), Vector3(5.2, 3.2, 0.1), blue, [SCREEN, -1.0, -1.0, -1.0], -1.0)
-		words.append([Vector3(-15.75, 4.95, z), PI / 2, ["ภารกิจประตูแดง", "ภารกิจในเมือง", "ล่าค่าหัว"][i], 0.55, blue])
+		words.append([Vector3(-15.75, 5.8, z), PI / 2, [Sym.GATE_OPEN, Sym.CITY, Sym.WANTED][i], 1.7, blue])
 		_rack(m, Vector3(15.95, 0.6, z), -PI / 2, 6, Color(0.20, 0.13, 0.10))
 	places.append([Vector3(-12.6, 0, 0), "กระดานภารกิจ"])
 	# the desk
@@ -111,10 +111,12 @@ func _guild() -> void:
 	for q in [-1.0, 1.0]:
 		_thing(m, Vector3(7.0 * q, 0, -15.4), Vector3(1.0, 1.15, 5.6), navy)
 	_box(m, Transform3D(Basis.IDENTITY, Vector3(0, 2.6, -18.9)), Vector3(17, 5.6, 0.1), Color(0.30, 0.70, 1.0), [SCREEN, -1.0, -1.0, -1.0], -1.0)
-	words.append([Vector3(0, 9.2, -18.8), 0.0, "ศูนย์ฮันเตอร์", 1.5, blue])
+	words.append([Vector3(0, 9.35, -18.75), 0.0, Sym.HUNTERS, 2.5, Color(0.75, 0.95, 1.0)])
 	for i in 3:
 		_man(Vector3(-4.6 + i * 4.6, 0, -14.8), PI, [Color(0.12, 0.24, 0.46), Color(0.55, 0.60, 0.70), Color(0.12, 0.24, 0.46)][i])
 		_strip(m, Vector3(-4.6 + i * 4.6, 1.24, -13.0), Vector3(0.9, 0.02, 0.5), blue)
+	for i in 3: # what each of them does, on the front of the desk
+		words.append([Vector3(-4.6 + i * 4.6, 0.68, -12.48), 0.0, [Sym.SCROLL, Sym.PARTY, Sym.PRESENT][i], 0.72, blue])
 	places.append([Vector3(-4.6, 0, -11.6), "รับภารกิจ"])
 	places.append([Vector3(0, 0, -11.6), "จัดทีม"])
 	places.append([Vector3(4.6, 0, -11.6), "ส่งของรางวัล"])
@@ -163,6 +165,7 @@ func _forge() -> void:
 	_thing(m, Vector3(6.6, 1.1, 1.0), Vector3(1.7, 0.08, 7.3), Color(0.34, 0.20, 0.11), PLANKS, false)
 	_man(Vector3(8.4, 0, 1.0), PI / 2, Color(0.72, 0.50, 0.20))
 	places.append([Vector3(4.8, 0, 1.0), "ซื้อขายอาวุธ"])
+	words.append([Vector3(9.9, 4.6, 1.0), -PI / 2, Sym.PURSE, 2.1, Color(1.0, 0.82, 0.32)])
 	for i in 5: # stones for the hammer
 		var c: Color = [Color(0.3, 0.7, 1.0), Color(1.0, 0.4, 0.8), Color(0.5, 1.0, 0.6), Color(1.0, 0.8, 0.3), Color(0.8, 0.5, 1.0)][i]
 		_plain(m, Transform3D(Basis.from_euler(Vector3(0.7, i, 0.6)), Vector3(6.6, 1.36, -1.6 + i * 1.3)), Vector3.ONE * 0.26, c, LIGHT)
@@ -177,7 +180,7 @@ func _forge() -> void:
 		_strip(m, q, Vector3(0.36, 0.5, 0.36), Color(1.0, 0.66, 0.30))
 		_plain(m, Transform3D(Basis.IDENTITY, q + Vector3(0, 0.5, 0)), Vector3(0.05, 2.0, 0.05), iron)
 		glints.append([q + Vector3(0, 0.2, 0), 3.0, Color(1.0, 0.60, 0.28, 0.5)])
-	words.append([Vector3(0, 6.55, -8.6), 0.0, "ตีบวก 24 ชม.", 0.85, HUE.forge])
+	words.append([Vector3(0, 5.9, -8.65), 0.0, Sym.ANVIL, 2.1, HUE.forge])
 	bulbs = [[Vector3(0, 2.4, -7.0), Color(1.0, 0.42, 0.14), 15.0, 6.0, true], [Vector3(-3, 5.0, 3), Color(1.0, 0.68, 0.40), 13.0, 2.4, false], [Vector3(5, 4.6, 3), Color(1.0, 0.68, 0.40), 11.0, 1.8, false]]
 
 # ---------------------------------------------------------------- the sword school
@@ -197,8 +200,8 @@ func _dojo() -> void:
 	# the master's end
 	_thing(m, Vector3(0, 0, -12.6), Vector3(12, 0.45, 4.6), Color(0.34, 0.19, 0.10), PLANKS)
 	_plain(m, Transform3D(Basis.IDENTITY, Vector3(0, 1.6, -14.9)), Vector3(3.2, 5.2, 0.06), Color(0.86, 0.80, 0.68))
-	words.append([Vector3(0, 4.2, -14.8), 0.0, "ดาบ", 2.0, Color(0.05, 0.03, 0.03)])
-	words.append([Vector3(0, 7.2, -14.6), 0.0, "โรงฝึกดาบ", 0.8, Color(0.30, 0.10, 0.05)])
+	words.append([Vector3(0, 4.2, -14.8), 0.0, Sym.BLADE, 4.2, Color(0.05, 0.03, 0.03)])
+	words.append([Vector3(0, 7.45, -14.8), 0.0, Sym.SWORDS, 1.5, Color(0.30, 0.10, 0.05)])
 	for q in [-1.0, 1.0]:
 		_rack(m, Vector3(4.2 * q, 0.9, -14.95), 0.0, 5, wood)
 		_turn(m, Vector3(4.6 * q, 0.45, -11.4), [Vector2(0.4, 0), Vector2(0.55, 0.4), Vector2(0.3, 0.9), Vector2(0.36, 1.0)], 9, Color(0.16, 0.24, 0.36))
@@ -252,18 +255,8 @@ func build() -> void:
 		_commit(hard[k], mat, false)
 	hard.clear()
 	_hang_doors()
-	var font: Font = load("res://assets/world/chonburi.ttf")
 	for w in words:
-		var l := Label3D.new()
-		l.text = w[2]
-		l.font = font
-		l.font_size = 90
-		l.pixel_size = w[3] / 90.0
-		l.outline_size = 0
-		l.shaded = false
-		l.modulate = w[4]
-		l.transform = _spin(w[0], w[1])
-		add_child(l)
+		_symbol(w[0], w[1], w[2], w[3], w[4], 90.0)
 	if not folk.is_empty():
 		var l := []
 		for q in folk:

@@ -1,10 +1,12 @@
 shader_type spatial;
 render_mode cull_disabled, specular_schlick_ggx;
 #include "res://shaders/people/people.gdshaderinc"
+#include "res://shaders/people/flow.gdshaderinc"
 uniform vec3 hc0; uniform vec3 hc1; uniform sampler2D strands : repeat_enable, filter_linear_mipmap;
 instance uniform vec3 hit : instance_index(2) = vec3(0.0);
 instance uniform float tuck : instance_index(3) = 0.0; // short hair stays inside a standing collar
 varying vec3 along; varying float fine;
+void vertex() { flow(VERTEX, NORMAL, UV2); }
 void fragment() {
 	if (tuck > 0.5 && COLOR.a < 0.5) discard;
 	THIN
@@ -12,7 +14,7 @@ void fragment() {
 	vec3 k = mix(hc0, hc1, clamp(0.16 + 0.42 * f + 0.34 * COLOR.r, 0.0, 1.0)) * mix(0.80, 1.12, COLOR.g) * mix(0.86, 1.06, f);
 	k = mix(k, hc0 * 0.8, COLOR.b * 0.8); if (!FRONT_FACING) k *= 0.45;
 	vec3 n = ok3(NORMAL, VIEW); along = ok3(BINORMAL, vec3(0.0, 1.0, 0.0));
-	ALBEDO = k; ROUGHNESS = 0.8; SPECULAR = 0.0; NORMAL = n; EMISSION = (k + 0.05) * rimc * rim(n, VIEW, 0.60, 0.72) * 0.8 + hit;
+	k = calm(k); ALBEDO = k; ROUGHNESS = 0.8; SPECULAR = 0.0; NORMAL = n; EMISSION = (k + 0.05) * rimc * rim(n, VIEW, 0.60, 0.72) * 0.8 + hit;
 }
 void light() {
 	vec3 t = normalize(along + NORMAL * (fine - 0.5) * 0.10); float dt = dot(NORMAL, LIGHT) * 0.5 + 0.5;
