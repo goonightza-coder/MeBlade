@@ -20,7 +20,8 @@ var _dressed := {} # hero -> what he wears, so nothing is made twice
 var _glint: MeshInstance3D # light that gathers on the weapon
 var warn_ := {} # shots and falling things of the foes -> Node3D
 var flying := {} # shot -> Node3D
-var sword: Node3D # the one that is ridden
+const Flyer = preload("res://scripts/body/flyer.gd")
+var mount: Array = [] # what one flies with while one flies
 var loud := 0.8
 var step_t := 0.0
 var trail_t := 0.0
@@ -75,17 +76,6 @@ func dress(h, q: Dictionary) -> void:
 		was.rig.queue_free()
 	if h != battle.me:
 		return
-	if sword:
-		sword.queue_free()
-	var t: String = q.arm if q.arm.length() == 1 else "n"
-	sword = MeshInstance3D.new()
-	sword.mesh = load("res://assets/arms/w_%s_%s.res" % ["great" if q.cls == "great" else "sword", t if t != "g" else "n"])
-	sword.set_surface_override_material(0, People._arm)
-	sword.layers = 3
-	var z := 1.95 if q.cls != "great" else 1.35
-	sword.transform = Transform3D(Basis(Vector3.RIGHT, -PI / 2) * Basis.from_scale(Vector3(z * 1.35, z, z)), Vector3(0.05, -0.04, 0.85))
-	sword.visible = false
-	main.me.lean.add_child(sword)
 	if main.me.riding:
 		_ride(true)
 
@@ -97,8 +87,14 @@ func forget(h) -> void: # somebody stays at home
 		_dressed.erase(h.id)
 
 func _ride(on: bool) -> void:
-	hero.ride(on)
-	sword.visible = on
+	for m in mount:
+		if is_instance_valid(m): m.queue_free()
+	mount = []
+	var f: Dictionary = main.prof.flyer()
+	if on and not f.is_empty():
+		mount = Flyer.put(f, hero.rig, main.me.lean)
+		main.me.fly = Flyer.KIND[f.kind]
+	hero.ride(on, Flyer.KIND[f.kind] if not f.is_empty() else {})
 	var o: Vector3 = main.me.global_position
 	if on:
 		fx.sigil(o, 1.8, Fx.BLUE, 0.9, 6.0)
@@ -117,6 +113,7 @@ func tick(dt: float) -> void:
 		hero.arm(armed)
 	var v: Vector3 = me.vel
 	var loc := v.rotated(Vector3.UP, -me.yaw)
+	if me.riding: hero.air = Vector3(Vector2(v.x, v.z).length() / me.fly.speed, me.curve, v.y / 9.0)
 	hero.tick(dt, Vector2(loc.x, -loc.z) if me.on_floor and not me.dashing() else Vector2.ZERO, me.yaw)
 	_mates(dt)
 	_bones(dt)
@@ -286,11 +283,12 @@ func _wake(dt: float) -> void:
 	if not main.me.riding:
 		return
 	trail_t += dt
+	for m in mount: Flyer.beat(m, Time.get_ticks_msec() * 0.001, 1.0 if main.me.climb > 0.0 else 0.55)
 	var v: Vector3 = main.me.vel
 	if trail_t > 0.06 and v.length() > 4.0:
 		trail_t = 0.0
 		var o: Vector3 = main.me.global_position
-		var side: Vector3 = v.normalized().cross(Vector3.UP).normalized() * 0.16
+		var side: Vector3 = v.normalized().cross(Vector3.UP).normalized() * (0.16 if mount.is_empty() or not mount[0].has_meta("bind") else 0.9)
 		for s in [-1.0, 1.0]:
 			fx.streak(o + side * s, o + side * s - v * 0.13, 0.20, Fx.BLUE if s < 0 else Fx.ICE, 0.55)
 

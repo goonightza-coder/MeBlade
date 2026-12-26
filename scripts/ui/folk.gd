@@ -27,6 +27,12 @@ func press_more(k: String) -> bool:
 	if k.begins_with("sel_"):
 		sel = int(k.substr(4))
 		if page == "gear": pick = pf.worn_in("weapon", "", sel).get("id", 0)
+	elif k == "flypick": fly_open = not fly_open
+	elif k == "flyback": fly_open = false
+	elif k.begins_with("fly_"):
+		pf.crew[sel].fly = k.substr(4)
+		main.keep()
+		say_here("บินด้วย %s แล้ว" % Pf.title(pf.flyer(sel).item), GOOD)
 	elif k == "asgod": as_god = not as_god
 	elif k == "near": booth_near = not booth_near
 	elif k.begins_with("shelf_"):

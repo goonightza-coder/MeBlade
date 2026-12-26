@@ -84,7 +84,7 @@ func _init() -> void:
 # ---------------------------------------------------------------- people
 static func person(who_: String, cls_: String, name_: String) -> Dictionary:
 	return {"who": who_, "cls": cls_, "name": name_, "hc": -1, "iris": -1, "skin": -1, "tall": 0.0, "wide": 0.0, "m": {},
-		"st": {"str": 0, "vit": 0, "agi": 0, "int": 0, "luk": 0}, "worn": {}, "kits": {}, "pas": ["", "", ""]}
+		"st": {"str": 0, "vit": 0, "agi": 0, "int": 0, "luk": 0}, "worn": {}, "kits": {}, "pas": ["", "", ""], "fly": ""}
 func points(i := cur) -> int: # not yet spent
 	var n := PTS * (lv - 1)
 	for k in crew[i].st: n -= crew[i].st[k]
@@ -345,6 +345,28 @@ func stats(c := "", i := cur) -> Dictionary:
 func fight_power(i := cur) -> int:
 	var s := stats("", i)
 	return roundi(s.atk * 12.0 * (1.0 + s.pow / 250.0) * (1.0 + s.crit * s.cdmg / 20000.0) * (1.15 if s.whole != "" else 1.0) + s.hp * 0.9 + s.crit * 4.0 + s.def * 6.0 + s.cd * 5.0)
+
+## What of the things somebody wears can carry him through the air: [{key, kind, item, mesh or wing, name}]. Plain ones cannot.
+func flyers(i := cur) -> Array:
+	var o := []
+	var c: String = crew[i].cls
+	for s in SLOT:
+		var t := worn_in(s, "", i)
+		if t.is_empty() or t.g < 1 or (s == "shield" and c != "tank"): continue
+		var f := {"key": s, "item": t}
+		var back: String = S.RELIC[relic(t)][1].get("back", "") if relic(t) != "" else ""
+		if back != "": f.merge({"kind": "wing", "wing": back})
+		elif s == "weapon" and t.g < 4: f.merge({"kind": {"tank": "blade", "great": "blade", "swift": "twin", "mage": "staff"}[c], "mesh": "w_%s_%s" % [{"tank": "sword", "great": "great", "swift": "dagger", "mage": "staff"}[c], GRADE[t.g]]})
+		elif s == "shield": f.merge({"kind": "shield", "mesh": "w_shield_%s" % GRADE[t.g]})
+		else: continue
+		o.append(f)
+	return o
+## The one that has been chosen, else the first; empty when nothing worn can fly.
+func flyer(i := cur) -> Dictionary:
+	var L := flyers(i)
+	for f in L:
+		if f.key == crew[i].fly: return f
+	return L[0] if not L.is_empty() else {}
 
 func price(t: Dictionary) -> int:
 	return int([400, 2500, 15000, 60000, 200000][t.g] * (1.0 + 0.08 * t.lv) * (1.0 + 0.25 * t.up))

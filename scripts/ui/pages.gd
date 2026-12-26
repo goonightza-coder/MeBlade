@@ -3,6 +3,7 @@ extends "res://scripts/ui/pen.gd"
 ## "keys" what lies where; a touch that does not move is a press, one that moves scrolls.
 const People = preload("res://scripts/body/people.gd")
 const Sk = preload("res://scripts/play/skills.gd")
+const Flyer = preload("res://scripts/body/flyer.gd")
 const Pf = preload("res://scripts/play/profile.gd")
 const Booth = preload("res://scripts/ui/booth.gd")
 const TABS := [["who", "ทีม"], ["gear", "อุปกรณ์"], ["skill", "สกิล"], ["quest", "ภารกิจ"], ["map", "แผนที่"], ["set", "ตั้งค่า"]]
@@ -34,6 +35,7 @@ func open(p: String, why := "") -> void:
 	if page == "": sel = main.prof.cur
 	page = p
 	arg = why
+	fly_open = false
 	scroll = 0.0
 	sure = ""
 	note = ""
@@ -466,6 +468,62 @@ func bag() -> Array:
 	return o
 
 var as_god := false
+## Words that must not be wider than w.
+func fit(p: Vector2, s: String, z: int, w: float, c := PALE, f: Font = null) -> void:
+	while z > 9 and (f if f else fb).get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, z).x > w: z -= 1
+	txt(p, s, z, c, 0, f)
+
+var fly_open := false
+## A choice of everything worn that can carry one through the air.
+func _flypick(M: Rect2, R: Rect2) -> void:
+	var pf = main.prof
+	var L: Array = pf.flyers(sel)
+	var now: Dictionary = pf.flyer(sel)
+	var sky := Color(0.45, 0.80, 1.0)
+	txt(M.position + Vector2(2, 28), "บินด้วยอะไร", 28, PALE, 0, ft)
+	txt(M.position + Vector2(2, 58), "เลือกจากของที่ใส่อยู่และบินได้  แตะเพื่อเปลี่ยน", 18, Color(PALE, 0.65))
+	box("flyback", Rect2(M.end.x - 150, M.position.y, 150, 42), "กลับกระเป๋า", false, 18)
+	var w := (M.size.x - 24) / 3.0
+	for i in L.size():
+		var f: Dictionary = L[i]
+		var k: Dictionary = Flyer.KIND[f.kind]
+		var on: bool = f.key == now.key
+		var r := Rect2(M.position + Vector2((i % 3) * (w + 12), 78 + (i / 3) * 262), Vector2(w, 250))
+		keys["fly_" + f.key] = r
+		draw_rect(r, Color(INK.lerp(sky, 0.30 if on else 0.08), 0.92))
+		draw_rect(r, PALE if on else Color(sky, 0.45), false, 3.0 if on else 1.5)
+		tile(f.item, Rect2(r.position + Vector2(12, 12), Vector2(88, 88)))
+		fit(r.position + Vector2(110, 40), k.name if f.kind != "wing" else Flyer.WINGS[f.wing], 23, w - 118, PALE, ft)
+		fit(r.position + Vector2(110, 66), k.txt, 15, w - 118, Color(PALE, 0.7))
+		if on: txt(r.position + Vector2(112, 92), "ใช้อยู่", 18, GOOD, 0, ft)
+		var z := 16
+		while z > 11 and fb.get_string_size(Pf.title(f.item), HORIZONTAL_ALIGNMENT_LEFT, -1, z).x > w - 24: z -= 1
+		txt(r.position + Vector2(12, 124), Pf.title(f.item), z, Pf.GCOL[f.item.g].lerp(PALE, 0.35))
+		var j := 0
+		for q in [["ความเร็ว", k.speed / 21.0], ["เลี้ยว", k.turn / 5.4], ["ขึ้นลง", k.climb / 15.0]]:
+			var at := r.position + Vector2(12, 154 + j * 32)
+			txt(at + Vector2(0, 7), q[0], 16, Color(PALE, 0.7))
+			bar(Rect2(at + Vector2(74, -5), Vector2(w - 104, 11)), q[1], 0.0, sky)
+			j += 1
+	if L.is_empty():
+		var r := Rect2(M.position + Vector2(0, 78), Vector2(M.size.x, 250))
+		pane(r)
+		ic("fly", r.position + Vector2(M.size.x * 0.5, 74), 40, Color(PALE, 0.35))
+		txt(r.position + Vector2(M.size.x * 0.5, 150), "ยังไม่มีของที่บินได้", 27, Color(1.0, 0.55, 0.45), 1, ft)
+		txt(r.position + Vector2(M.size.x * 0.5, 184), "ปุ่มบินจะล็อกไว้จนกว่าจะใส่ของที่บินได้", 18, Color(PALE, 0.7), 1)
+	var y := M.end.y - 118
+	txt(Vector2(M.position.x + 2, y), "ของแบบไหนบินได้", 19, LIGHT, 0, ft)
+	txt(Vector2(M.position.x + 2, y + 30), "• อาวุธและโล่ เกรดหายากขึ้นไป (โล่เฉพาะสายแทงค์)", 17, Color(PALE, 0.75))
+	txt(Vector2(M.position.x + 2, y + 56), "• ของเทพที่มีปีก: อาวุธเทพ แหวนด้วงทอง แหวนอีการาตรี", 17, Color(PALE, 0.75))
+	txt(Vector2(M.position.x + 2, y + 82), "• ของเกรดธรรมดาบินไม่ได้", 17, Color(PALE, 0.5))
+	ic("fly", Vector2(safe().position.x + 143, M.position.y + 190), 52, Color(sky, 0.30))
+	txt(Vector2(safe().position.x + 143, M.position.y + 280), "เลือกพาหนะ", 18, Color(PALE, 0.5), 1)
+	pane(R, sky)
+	var tex: Texture2D = booth.stand(main.look_of(sel), {}, now.is_empty(), false, now)
+	keys["spin_"] = R
+	draw_texture_rect(tex, Rect2(R.get_center().x - 200, R.position.y + 24, 400, 564), false)
+	txt(R.position + Vector2(16, 34), Flyer.KIND[now.kind].name if not now.is_empty() else "บินไม่ได้", 24, sky.lerp(PALE, 0.4), 0, ft)
+
 func _gear() -> void:
 	var pf = main.prof
 	var a := head("")
@@ -475,9 +533,9 @@ func _gear() -> void:
 	heads(L.position + Vector2(8, 4))
 	var c_: String = pf.crew[sel].cls
 	var god: Dictionary = pf.god_of(sel)
-	var tex: Texture2D = booth.stand(main.look_of(sel), god.parts if not god.is_empty() and as_god else {})
+	var tex: Texture2D = booth.stand(main.look_of(sel), god.parts if not god.is_empty() and as_god else {}) if not fly_open else null
 	keys["spin_"] = Rect2(L.position + Vector2(70, 58), Vector2(146, 300))
-	draw_texture_rect_region(tex, Rect2(L.position + Vector2(66, 58), Vector2(154, 300)), Rect2(70, 10, 300, 584))
+	if tex: draw_texture_rect_region(tex, Rect2(L.position + Vector2(66, 58), Vector2(154, 300)), Rect2(70, 10, 300, 584))
 	var i := 0
 	for s in Pf.SLOT:
 		if s == "shield" and c_ != "tank": continue
@@ -492,7 +550,18 @@ func _gear() -> void:
 			tile(t, r, t.id == pick)
 		txt(r.position + Vector2(30, 73), Pf.SNAME[s], 14, Color(PALE, 0.75), 1)
 		i += 1
-	if not god.is_empty():
+	var fr := Rect2(L.position + Vector2(218, 58 + 3 * 76), Vector2(60, 60))
+	var fl: Dictionary = pf.flyer(sel)
+	keys["flypick"] = fr
+	var sky := Color(0.45, 0.80, 1.0)
+	draw_rect(fr, Color(INK.lerp(sky, 0.25), 0.95))
+	if fl.is_empty(): ic("fly", fr.get_center(), 20, Color(PALE, 0.35))
+	else:
+		draw_texture_rect(pic(fl.item.pic), fr.grow(-6), false)
+		ic("fly", fr.position + Vector2(47, 14), 11, PALE)
+	draw_rect(fr, PALE if fly_open else sky, false, 3.0 if fly_open else 2.0)
+	txt(fr.position + Vector2(30, 73), "บินด้วย", 14, sky.lerp(PALE, 0.4), 1)
+	if not god.is_empty() and not fly_open:
 		box("asgod", Rect2(L.position + Vector2(70, 330), Vector2(146, 30)), "ดูร่างปกติ" if as_god else "ดูร่างเทพ", as_god, 16)
 	var n_ := 0
 	var in_sets: Dictionary = pf.sets_of(sel)
@@ -513,6 +582,9 @@ func _gear() -> void:
 	# the bag
 	var R := Rect2(a.end.x - 318, a.position.y, 318, a.size.y - 4)
 	var M := Rect2(L.end.x + 12, a.position.y, R.position.x - L.end.x - 24, a.size.y - 4)
+	if fly_open:
+		_flypick(M, R)
+		return
 	var x := M.position.x
 	for q in [["", "ทุกอย่าง"], ["weapon", "อาวุธ"], ["shield", "โล่"], ["armor", "ชุด"], ["ear", "ต่างหู"], ["neck", "สร้อย"], ["ring", "แหวน"], ["brace", "กำไล"]]:
 		var bw: float = (M.size.x - 7 * 4) / 8.0
