@@ -4,6 +4,7 @@ extends RefCounted
 const S = preload("res://scripts/play/skills.gd")
 const P = preload("res://scripts/play/profile.gd")
 const Guard = preload("res://scripts/world/foes.gd")
+const Books = preload("res://scripts/play/books.gd")
 enum { CALM, ALARM, RAID, WON, QUIET }
 var main: Node
 var state := QUIET
@@ -143,6 +144,9 @@ func tick(dt: float) -> void:
 					held = gate
 					var lv: int = main.prof.dungeon_lv(gate)
 					main.gain(120 + 30 * lv, 1500 + 500 * lv, 6 + lv / 3, "ป้องกันเมืองสำเร็จ")
+					var pf: P = main.prof
+					if pf.known.is_empty() and pf.copies(Books.FIRST[pf.cls]) == 0: main.found_book(Books.FIRST[pf.cls]) # the very first one suits the weapon in the hand
+					elif rng.randf() < Books.RAID: main.found_book(Books.pick(pf, Books.HOME[gate], rng))
 					main.hud.banner("ปราบมอนสเตอร์หมดแล้ว", "เดินเข้าประตูมิติเพื่อล่าบอส", S.DUN[gate].col)
 					w().mend()
 					main.keep()
@@ -205,11 +209,13 @@ func _fallen(f) -> void:
 		main.gain(12 + 4 * f.lv, rng.randi_range(30, 60) * (4 + f.lv) / 4, 1 if rng.randf() < 0.35 else 0)
 		if rng.randf() < 0.10:
 			main.found_thing(roll(f.lv, [58, 34, 8, 0, 0]))
+		if rng.randf() < Books.FOE: main.found_book(Books.pick(pf, Books.HOME.get(here if here != "metro" else gate, Books.HOME.station), rng))
 		return
 	if f.k.has("guard"): # a good thing and a purse, but the dungeon goes on
 		w().guards.erase(f.home)
 		main.gain(60 + 28 * f.lv, 2000 + 700 * f.lv, 5 + f.lv / 3, "ล้มผู้พิทักษ์")
 		main.found_thing(roll(f.lv, [0, 45, 43, 12, 0]))
+		if rng.randf() < Books.GUARD: main.found_book(Books.pick(pf, Books.HOME.get(here, Books.all()), rng))
 		main.keep()
 		return
 	# a lord
@@ -222,6 +228,10 @@ func _fallen(f) -> void:
 		loot.append(P.piece(q, L[rng.randi() % L.size()], f.lv, c, rng))
 	if f.kind == "b_demon":
 		loot = [roll(f.lv, [0, 0, 30, 50, 20]), roll(f.lv, [0, 0, 30, 50, 20]), roll(f.lv, [0, 0, 0, 0, 100])]
+	if not pf.items.any(func(t): return t.slot == "weapon" and t.g > 0): # the first one that has skills suits the hand
+		loot[0] = pf.thing("weapon", 1, f.lv, pf.cls, rng)
+	var read := [Books.of_lord(pf, here, rng)]
+	if rng.randf() < 0.35: read.append(Books.pick(pf, Books.HOME.get(here, Books.all()), rng))
 	for k in P.Pets.ORDER: # the lord may leave the contract of the servant of its place
 		if P.Pets.PET[k].from == here and not pf.pets.has(k) and (rng.randf() < P.Pets.DROP or pf.cleared.get(here, 0) >= 3):
 			pf.add_pet(k)
@@ -237,7 +247,7 @@ func _fallen(f) -> void:
 			_cleared("castle")
 	else:
 		_cleared(here)
-	main.result(f, exp, gold, stones, loot)
+	main.result(f, exp, gold, stones, loot, read)
 
 func _cleared(d: String) -> void:
 	var pf: P = main.prof
@@ -256,6 +266,9 @@ func _chest(_m: String, _i: int, kind: int) -> void:
 	main.prof.tell("chest", "")
 	main.gain(0, [800, 2500, 8000][kind] * (6 + lv) / 6, [2, 5, 12][kind], "เปิดหีบ" + ["ไม้", "เงิน", "ทอง"][kind])
 	main.found_thing(roll(lv, [[60, 35, 5, 0, 0], [15, 55, 26, 4, 0], [0, 25, 52, 20, 3]][kind]))
+	if rng.randf() < Books.CHEST[kind]:
+		var at: String = here if Books.HOME.has(here) else "station"
+		main.found_book(Books.pick(main.prof, Books.in_chests(at) if rng.randf() < 0.6 else Books.HOME[at], rng))
 
 ## A thing by chance. odds: hundredths for each grade.
 func roll(lv: int, odds: Array) -> Dictionary:

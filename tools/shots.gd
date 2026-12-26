@@ -111,7 +111,7 @@ func _ready() -> void:
 	if on("5_ice"):
 		await go("ice")
 		b.clear()
-		g.swap(b.heroes.filter(func(h): return h.cls == "mage")[0]); await frames(4)
+		g.prof.cur = 2; g.muster(true); await frames(4)
 		var f: float = g.me.yaw
 		g.me.put(g.me.position + Battle.fwd(f) * 3.0, f); g.eye.behind(g.me)
 		crowd(["icewolf", "icewolf", "icewolf"], g.me.position + Battle.fwd(f) * 6.0, f)
@@ -140,13 +140,13 @@ func _ready() -> void:
 		g.changed()
 		var f: float = g.me.yaw
 		var o: Vector3 = g.me.position + Battle.fwd(f) * 6.0
-		for h in b.heroes:
+		for h in [b.me]:
 			h.god_t = 20.0
 			g.show_.dress(h, g.look_of(h.who))
 		g.set_process(false)
 		g.hud.visible = false
 		var k := 0
-		for h in b.heroes:
+		for h in [b.me]:
 			var a_ = g.show_.crew[h.id]
 			var p: Vector3 = o + Vector3([-0.2, -1.7, -3.2, -4.6][k], 0, [0.0, 0.7, 0.2, 0.9][k]).rotated(Vector3.UP, f)
 			if h == b.me: g.me.put(p, 0.0)

@@ -49,10 +49,7 @@ func _ready() -> void:
 	ui.add_child(hud)
 	touch.pressed.connect(press)
 	touch.lifted.connect(_lift)
-	touch.slashed.connect(_flick)
-	touch.darted.connect(func(v): _dart(v))
 	lesson.main = self
-	battle.happened.connect(func(w, d): if w == "other_arm": turn_arms(d.by))
 	me.burnt.connect(func(): eye.behind(me))
 	me.rode.connect(show_._ride)
 	story.main = self
@@ -76,49 +73,33 @@ func look_of(i: int) -> Dictionary:
 		"me": {"whole": prof.whole(i), "hc": p.hc, "iris": p.iris, "skin": p.skin, "tall": p.tall, "wide": p.wide, "m": p.m}}
 
 ## The other weapon into the hand, in the middle of the fight.
-func turn_arms(h = battle.me) -> bool:
-	if not battle.can_turn(h):
-		if h == battle.me and me.riding: hud.say("ลงพื้นก่อนถึงสลับอาวุธได้")
+func turn_arms() -> bool:
+	if not battle.can_turn():
+		if me.riding: hud.say("ลงพื้นก่อนถึงสลับอาวุธได้")
 		return false
-	prof.turn_arms(h.who)
-	var c: String = prof.crew[h.who].cls
-	show_.dress(h, look_of(h.who)) # first the hand, then the blow
-	battle.turn_arms(c, prof.stats("", h.who), h)
+	prof.turn_arms()
+	show_.dress(battle.me, look_of(prof.cur)) # first the hand, then the blow
+	battle.turn_arms(prof.cls, prof.stats())
 	return true
-## Everybody who fights learns his weapon by it; whoever only looks on from the others' side half as much.
+## Whoever fights learns his weapon by it.
 func trained(n: int) -> void:
-	var up := false
-	for h in battle.heroes:
-		if not h.alive(): continue
-		var got: Array = prof.mast_learn(h.cls, n if h == battle.me else n / 2, h.who)
-		if got[0] <= 0: continue
-		up = true
-		var word := "%s ชำนาญ%s ขั้น %d" % [prof.crew[h.who].name, Profile.S.CLASS[h.cls].name, prof.mast_lv(h.cls, h.who)]
-		if not got[1].is_empty(): word += "  ได้สกิล " + ", ".join(got[1].map(func(id): return Profile.S.SKILL[id].name))
-		hud.feed_.append({"s": word, "c": Profile.S.CLASS[h.cls].col.lerp(Color.WHITE, 0.45), "t": -2.0})
-		if h == battle.me: show_.play("light", -8.0, 1.5)
-	if up: changed(false)
+	var c: String = prof.cls
+	if not battle.me.alive() or prof.mast_learn(c, n) <= 0: return
+	hud.feed_.append({"s": "ชำนาญ%s ขั้น %d  ตีแรงขึ้น" % [S.CLASS[c].name, prof.mast_lv(c)], "c": S.CLASS[c].col.lerp(Color.WHITE, 0.45), "t": -2.0})
+	show_.play("light", -8.0, 1.5)
+	changed(false)
 
-## Everybody who is on the field gets the numbers and the looks he has in the profile.
+## The one who is played gets the numbers and the looks he has in the profile.
 func muster(fresh := false) -> void:
 	battle.rule = prof.cheat if Profile.trial else {}
-	battle.me.who = prof.cur
-	var want: Array = prof.team.slice(0, int(prof.set_.mates))
-	for h in battle.heroes.duplicate():
-		if h != battle.me and not h.who in want:
-			battle.leave(h)
-			show_.forget(h)
-	for i in want:
-		if not battle.heroes.any(func(h): return h.who == i):
-			battle.join(i).hp = -1.0
-	for h in battle.heroes:
-		var c: String = prof.crew[h.who].cls
-		var born: bool = h.k.is_empty()
-		if h.cls != c or born: battle.be(c, h)
-		battle.arm(prof.stats("", h.who), h)
-		if fresh or born: h.hp = h.hp_max
-		show_.dress(h, look_of(h.who))
+	var h = battle.me
+	var new: bool = h.k.is_empty()
+	if h.cls != prof.cls or new: battle.be(prof.cls)
+	battle.arm(prof.stats())
+	if fresh or new: h.hp = h.hp_max
+	show_.dress(h, look_of(prof.cur))
 	servant()
+	news()
 
 ## The servant that should be out is out, with the strength it has now.
 func servant() -> void:
@@ -142,20 +123,15 @@ func call_servant(on: bool) -> void:
 func dress() -> void:
 	show_.dress(battle.me, look_of(prof.cur))
 
-## Steers somebody else from now on.
-func swap(h) -> void:
-	if battle.me.body.riding:
-		hud.say("ลงพื้นก่อนถึงสลับตัวได้")
-	elif not h.alive():
-		hud.say("ยังลุกไม่ไหว")
-	else:
-		battle.take(h)
-
-func _taken() -> void:
-	prof.cur = battle.me.who
-	battle.arm_pet(prof.pet_lv())
-	prof.team = battle.heroes.filter(func(h): return h != battle.me).map(func(h): return h.who) + prof.team.filter(func(i): return not battle.heroes.any(func(h): return h.who == i))
-	keep()
+## What one has for the first time is explained once: the skill keys, the big key, the finishing move, flying.
+func news() -> void:
+	if not ready_to_walk or lesson.on(): return
+	var st: Dictionary = prof.stats()
+	for q in [["skill", st.kit.any(func(id): return id != ""), "ได้สกิลแล้ว กดปุ่มโค้งรอบปุ่มโจมตีเพื่อใช้"], ["hold", st.big, "อาวุธนี้มีปุ่มใหญ่ \"%s\"  %s" % S.HOLD[prof.cls]],
+			["super", st.last, "อาวุธนี้มีไม้ตาย ตีจนเกจเต็มแล้วกด"], ["fly", not prof.flyer().is_empty(), "ของที่ใส่พาบินได้แล้ว กดปุ่มบิน"]]:
+		if q[1] and not prof.taught.has(q[0]):
+			prof.taught[q[0]] = true
+			hud.feed_.append({"s": "ใหม่! " + q[2], "c": Color(1.0, 0.86, 0.5), "t": -4.0})
 
 func settings() -> void:
 	get_viewport().mesh_lod_threshold = maxf(1.0, DisplayServer.window_get_size().x / 1280.0) # finer screens have smaller dots, not more triangles
@@ -176,8 +152,6 @@ func _arrived(at: Transform3D) -> void:
 	eye.behind(me)
 	_gate_wait = 1.5
 	ready_to_walk = true
-	for h in battle.heroes:
-		if h != battle.me: h.body.put(me.position, me.yaw)
 	servant()
 	if battle.pet: battle.pet.body.put(me.position + Vector3(-1.2, 0, 1.2).rotated(Vector3.UP, me.yaw), me.yaw)
 	story.arrive(place.world.map_name)
@@ -188,6 +162,8 @@ func _arrived(at: Transform3D) -> void:
 		hud.feed_.append({"s": "ใหม่! กดรูปหมาป่าเพื่อเรียกผู้รับใช้มาช่วยสู้และขี่ได้", "c": Color(0.62, 0.90, 1.0), "t": -4.0})
 	if prof.taught.has("start") and not prof.taught.has("arms"): # the same for the two weapons
 		prof.taught.arms = true
+		if not prof.taught.has("books"): hud.feed_.append({"s": "ใหม่! สกิลได้จากหนังสือสกิลหรืออาวุธเท่านั้น ดูที่เก็บหนังสือได้ในหน้าสกิล", "c": Color(0.80, 0.70, 1.0), "t": -6.0})
+		prof.taught.books = true
 		hud.feed_.append({"s": "ใหม่! ไม่มีคลาสแล้ว พกอาวุธได้ 2 ชิ้น กดปุ่มสลับกลางคอมโบได้เลย", "c": Color(1.0, 0.86, 0.5), "t": -5.0})
 	hud.arrived(place.world.map_name)
 	keep()
@@ -222,7 +198,6 @@ func _process(real: float) -> void:
 		if up and touch.holds("attack"):
 			battle.attack()
 		me.held = (0.0 if battle.me.busy > 0.0 else (0.22 if battle.me.slow_t > 0.0 else (0.45 if battle.me.hold else 1.0))) * battle.me.walk * (1.3 if battle.me.has("wings") else 1.0)
-		touch.flicks = prof.set_.swipe and up and not me.riding and battle.foes.any(func(f): return f.alive() and not f.locked and not f.st in [Battle.IDLE, Battle.HOME] and f.pos.distance_to(me.position) < 11.0)
 		me.climb = float(touch.holds("up")) - float(touch.holds("down"))
 		me.move(stick, Vector2(eye.yaw, eye.tilt), dt, place.world)
 		place.world.focus(me.position, me.vel)
@@ -298,13 +273,6 @@ func use() -> void:
 ## The big key is let go.
 func _lift(key: String) -> void:
 	if key == "hold": battle.hold(false)
-func _flick(v: Vector2) -> void:
-	if battle.me.alive() and hud.page == "":
-		battle.attack()
-func _dart(v: Vector2) -> void:
-	if hud.page != "": return
-	battle.aim = Vector3(v.x, 0, v.y).rotated(Vector3.UP, eye.yaw)
-	battle.dodge()
 
 func practice() -> void:
 	if battle.foes.any(func(f): return f.alive() and f.tag != Story.DRILL) and place.world.map_name == "metro":
@@ -357,13 +325,9 @@ func press(key: String) -> void:
 		_:
 			if key.begins_with("s") and key.length() == 2:
 				var id: String = battle.me.hand()[int(key[1])]
-				if not battle.skill(id) and battle.ready_skill(id):
+				if id == "": hud.say("ช่องว่าง หาหนังสือสกิล หรืออาวุธเกรดหายากขึ้นไป")
+				elif not battle.skill(id) and battle.ready_skill(id):
 					hud.say("ไม่มีศัตรูอยู่ใกล้")
-			elif key.begins_with("mate_"):
-				for h in battle.heroes:
-					if h.id == int(key.substr(5)):
-						swap(h)
-						break
 
 # ---------------------------------------------------------------- growing
 func gain(exp: int, gold: int, stones: int, why := "") -> void:
@@ -375,7 +339,7 @@ func gain(exp: int, gold: int, stones: int, why := "") -> void:
 	if n > 0:
 		muster(true)
 		show_.level_up()
-		hud.banner("เลเวล %d" % prof.lv, "ได้แต้มค่าสถานะ %d แต้มทุกคน" % (n * Profile.PTS), Color(1.0, 0.82, 0.40))
+		hud.banner("เลเวล %d" % prof.lv, "ได้แต้มค่าสถานะ %d แต้ม" % (n * Profile.PTS), Color(1.0, 0.82, 0.40))
 
 func found_thing(t: Dictionary) -> void:
 	if prof.items.size() >= Profile.BAG:
@@ -385,11 +349,22 @@ func found_thing(t: Dictionary) -> void:
 	prof.add(t)
 	hud.drop(t)
 
-func result(f, exp: int, gold: int, stones: int, loot: Array) -> void:
+## A skill book. One that is new is shown on a card as soon as it is quiet.
+func found_book(id: String, told := true) -> void:
+	if id == "": return
+	var new: bool = prof.find_book(id)
+	if new: hud.unread.append(id)
+	if told:
+		hud.feed_.append({"s": ("พบหนังสือสกิล " if new else "ได้หนังสือซ้ำ ") + S.SKILL[id].name, "c": Color(0.80, 0.70, 1.0), "t": -1.5})
+		show_.play("light", -6.0, 1.2)
+
+func result(f, exp: int, gold: int, stones: int, loot: Array, read := []) -> void:
 	for t in loot: # what a lord leaves is never lost, even if the bag is full
 		prof.add(t)
+	read = read.filter(func(id): return id != "")
+	for id in read: found_book(id, false)
 	gain(exp, gold, stones, "")
-	hud.result(f, exp, gold, stones, loot)
+	hud.result(f, exp, gold, stones, loot, read)
 	keep()
 
 ## Anything about the player has changed: new numbers, new looks.

@@ -16,6 +16,8 @@ var pops: Array = [] # {s, c, t}
 var feed_: Array = [] # {s, c, t} what one got
 var cards: Array = [] # {it, t} things found
 var ban := {} # {a, b, c, t}
+var unread: Array = [] # skill books that wait to be shown
+var tells := true # the tests play on without the cards
 var beat := 0.0
 var _combo := 0
 
@@ -90,6 +92,11 @@ func tick(dt: float) -> void:
 		shown.wait -= dt
 		if shown.wait <= 0.0:
 			open("result")
+	elif tells and page == "" and not unread.is_empty() and main.ready_to_walk and _quiet():
+		var id: String = unread.pop_front()
+		if main.prof.copies(id) > 0 and not main.prof.knows(id):
+			open("book", id)
+			main.show_.play("win", -8.0, 1.4)
 	if name_box: name_box.visible = page == "make"
 	var s := safe()
 	if map.has_method("show_at"):
@@ -105,6 +112,11 @@ func tick(dt: float) -> void:
 		map.show_at(main.me.position, main.me.yaw, main.eye.yaw)
 	booth.tick(dt)
 	queue_redraw()
+
+## Nobody fights, nothing is being shown.
+func _quiet() -> bool:
+	var h = main.battle.me
+	return h.alive() and h.calm > 1.5 and not main.lesson.on() and not main.me.riding and not main.battle.foes.any(func(f): return f.alive() and not f.still and not f.st in [main.Battle.IDLE, main.Battle.HOME] and f.pos.distance_to(main.me.position) < 16.0)
 
 ## The part of the screen without a notch or a rounded corner.
 func safe() -> Rect2:
@@ -169,7 +181,6 @@ func _play() -> void:
 	_numbers()
 	_count(s)
 	_got(s)
-	_mates(s)
 	_stick()
 	_keys(h, col)
 	_lesson(s)
@@ -357,7 +368,6 @@ func _count(s: Rect2) -> void:
 
 func _got(s: Rect2) -> void:
 	var y := s.position.y + 214.0
-	if main.battle.heroes.size() > 1 and not main.prof.set_.left: s.position.x += 92 # room for the faces of the others
 	if main.prof.set_.left: s.position.x += 330
 	for q in feed_:
 		var a := clampf(minf(q.t * 6.0, (3.6 - q.t) * 2.0), 0.0, 1.0)
@@ -373,23 +383,6 @@ func _got(s: Rect2) -> void:
 		txt(Vector2(s.position.x + 72, y + 18), Pf.title(t), 20, Color(Pf.GCOL[t.g].lerp(PALE, 0.35), a), 0, fb, 6)
 		txt(Vector2(s.position.x + 72, y + 42), "ได้ของใหม่ " + Pf.GNAME[t.g], 16, Color(PALE, 0.75 * a), 0, fb, 5)
 		y += 62
-
-## The faces of those who come along; a touch takes one over.
-func _mates(s: Rect2) -> void:
-	var i := 0
-	for h in main.battle.heroes:
-		if h == main.battle.me: continue
-		var c := Vector2(s.position.x + 40 if not main.prof.set_.left else s.end.x - 40, s.position.y + 236 + i * 86)
-		keys["mate_%d" % h.id] = Vector3(c.x, c.y, 36)
-		var up: bool = h.alive()
-		face_i(h.who, c, 32, h.k.col if up else Color(0.4, 0.4, 0.45))
-		if not up:
-			hexa(c, 34, Color(0.2, 0.0, 0.0), 0.2)
-			txt(c + Vector2(0, 9), str(ceili(h.down)), 26, Color(1.0, 0.6, 0.55), 1, ft)
-		if h.god_t > 0.0: hexl(c, 40, Sk.GOD[h.god.of][1], 3.0)
-		var pk: float = h.hp / h.hp_max
-		bar(Rect2(c + Vector2(-34, 34), Vector2(68, 7)), pk, pk, Color(0.30, 0.86, 0.62) if pk > 0.3 else Color(0.95, 0.25, 0.25))
-		i += 1
 
 func _lesson(s: Rect2) -> void:
 	if not main.lesson.on(): return
@@ -498,7 +491,7 @@ func _keys(h, col: Color) -> void:
 	ic("orb" if h.cls == "mage" else "sword", c, p.z * 0.66, PALE)
 	if not main.near.is_empty() and (h.calm > 2.0 or main.near.kind != "spot"): # what can be done here
 		var q := Rect2(size.x * 0.5 - 130, size.y * 0.60, 260, 58)
-		box("use", q, main.near.word, true, 25)
+		box("use", q, main.near.word.replace("จัดทีม", "เปลี่ยนตัวละคร"), true, 25) # the place in the guild has kept its old name
 	p = _round("dodge")
 	c = Vector2(p.x, p.y)
 	var can: bool = h.dash_n > 0
@@ -510,41 +503,15 @@ func _keys(h, col: Color) -> void:
 	if most > 1:
 		for d in most:
 			draw_colored_polygon(hx(c + Vector2((d - (most - 1) * 0.5) * 18, p.z * 1.08 + 12), 6), Color(PALE, 1.0 if d < h.dash_n else 0.25))
-	p = _round("fly")
-	c = Vector2(p.x, p.y)
 	var sky := Color(0.45, 0.80, 1.0)
 	var fl: Dictionary = main.prof.flyer()
 	var bt = main.battle.pet
 	if bt: fl = {"beast": bt.beast}
-	hexa(c, p.z * 1.08, sky, 1.8 if ride else (0.8 if not fl.is_empty() else 0.05))
-	hexl(c, p.z * 1.08, sky.lerp(PALE, 0.5), 3.0)
-	if ride or fl.is_empty(): ic("land" if ride else "fly", c, p.z * 0.68, Color(PALE, 0.35 if fl.is_empty() else 1.0))
-	elif fl.has("beast"): ic("saddle", c, p.z * 0.80, PALE)
-	else: draw_texture_rect(pic(fl.item.pic), Rect2(c - Vector2.ONE * p.z * 0.72, Vector2.ONE * p.z * 1.44), false)
-	if fl.is_empty(): draw_line(c + Vector2(-0.6, 0.6) * p.z, c + Vector2(0.6, -0.6) * p.z, Color(1.0, 0.45, 0.40, 0.9), 4.0, true)
-	txt(c + Vector2(0, p.z * 1.08 + 15), ("ลงจากหลัง" if main.me.gallop else ("กำลังลง" if main.me.landing else "ลงพื้น")) if ride else ("บินไม่ได้" if fl.is_empty() else "ขี่" if fl.has("beast") else Flyer.KIND[fl.kind].name), 17, Color(PALE, 0.85), 1, fb, 4)
-	_pet_key()
-	if not ride: _arm_key(h)
-	if not ride:
-		p = _round("hold")
-		c = Vector2(p.x, p.y)
-		var meter: bool = h.cls in ["tank", "swift"]
-		var fit: bool = h.hold_cd <= 0.0 and (not meter or h.guard >= 15.0)
-		hexa(c, p.z * 1.08, col, (2.0 if h.hold else 1.0) if fit else 0.15)
-		hexl(c, p.z * 1.08, Color(PALE, 0.3), 2.0)
-		hexl(c, p.z * 1.08, (col.lerp(PALE, 0.5) if h.guard > 30.0 or not meter else Color(1.0, 0.45, 0.35)), 4.0, h.guard / 100.0 if meter else (main.battle.charge_of(h) if h.hold else 1.0))
-		ic({"tank": "aegis", "swift": "riposte", "mage": "nova", "great": "cleave"}[h.cls], c, p.z * 0.66, Color(PALE, 1.0 if fit else 0.4))
-		txt(c + Vector2(0, p.z * 1.08 + 15), Sk.HOLD[h.cls][0], 17, Color(PALE, 0.85), 1, fb, 4)
-		p = _round("super")
-		c = Vector2(p.x, p.y)
-		var full: bool = h.super_m >= 100.0
-		var gc := Color(1.0, 0.76, 0.28)
-		if full: hexa(c, p.z * (1.24 + 0.06 * sin(last * 7.0)), gc, 1.6)
-		hexa(c, p.z * 1.08, gc, 1.6 if full else 0.3)
-		hexl(c, p.z * 1.08, Color(gc, 0.25), 2.0)
-		hexl(c, p.z * 1.08, gc.lerp(PALE, 0.4 if full else 0.0), 4.0, h.super_m / 100.0)
-		ic({"tank": "judge", "swift": "step", "mage": "meteor", "great": "split"}[h.cls], c, p.z * 0.66, Color(PALE, 1.0 if full else 0.45))
-		txt(c + Vector2(0, p.z * 1.08 + 15), "ไม้ตาย" if full else "%d%%" % int(h.super_m), 16, Color(gc.lerp(PALE, 0.4), 0.95), 1, fb, 4)
+	if ride or not fl.is_empty(): _fly_key(ride, sky, fl)
+	if main.lesson.met("pet"): _pet_key()
+	if not ride and main.lesson.met("arms"): _arm_key(h)
+	if not ride and h.big: _hold_key(h, col)
+	if not ride and h.last: _super_key(h)
 	if not h.god.is_empty(): # there at any time, in the air too
 		p = _round("god")
 		c = Vector2(p.x, p.y)
@@ -574,6 +541,39 @@ func _keys(h, col: Color) -> void:
 	for i in hand.size():
 		_art("s%d" % i, "s%d" % i, hand[i], h, col)
 
+func _fly_key(ride: bool, sky: Color, fl: Dictionary) -> void:
+	var p := _round("fly")
+	var c := Vector2(p.x, p.y)
+	hexa(c, p.z * 1.08, sky, 1.8 if ride else 0.8)
+	hexl(c, p.z * 1.08, sky.lerp(PALE, 0.5), 3.0)
+	if ride or fl.is_empty(): ic("land" if ride else "fly", c, p.z * 0.68, PALE)
+	elif fl.has("beast"): ic("saddle", c, p.z * 0.80, PALE)
+	else: draw_texture_rect(pic(fl.item.pic), Rect2(c - Vector2.ONE * p.z * 0.72, Vector2.ONE * p.z * 1.44), false)
+	txt(c + Vector2(0, p.z * 1.08 + 15), ("ลงจากหลัง" if main.me.gallop else ("กำลังลง" if main.me.landing else "ลงพื้น")) if ride else ("ขี่" if fl.has("beast") else Flyer.KIND[fl.kind].name), 17, Color(PALE, 0.85), 1, fb, 4)
+## The big key of the weapon.
+func _hold_key(h, col: Color) -> void:
+	var p := _round("hold")
+	var c := Vector2(p.x, p.y)
+	var meter: bool = h.cls in ["tank", "swift"]
+	var fit: bool = h.hold_cd <= 0.0 and (not meter or h.guard >= 15.0)
+	hexa(c, p.z * 1.08, col, (2.0 if h.hold else 1.0) if fit else 0.15)
+	hexl(c, p.z * 1.08, Color(PALE, 0.3), 2.0)
+	hexl(c, p.z * 1.08, (col.lerp(PALE, 0.5) if h.guard > 30.0 or not meter else Color(1.0, 0.45, 0.35)), 4.0, h.guard / 100.0 if meter else (main.battle.charge_of(h) if h.hold else 1.0))
+	ic({"tank": "aegis", "swift": "riposte", "mage": "nova", "great": "cleave"}[h.cls], c, p.z * 0.66, Color(PALE, 1.0 if fit else 0.4))
+	txt(c + Vector2(0, p.z * 1.08 + 15), Sk.HOLD[h.cls][0], 17, Color(PALE, 0.85), 1, fb, 4)
+## The finishing move.
+func _super_key(h) -> void:
+	var p := _round("super")
+	var c := Vector2(p.x, p.y)
+	var full: bool = h.super_m >= 100.0
+	var gc := Color(1.0, 0.76, 0.28)
+	if full: hexa(c, p.z * (1.24 + 0.06 * sin(last * 7.0)), gc, 1.6)
+	hexa(c, p.z * 1.08, gc, 1.6 if full else 0.3)
+	hexl(c, p.z * 1.08, Color(gc, 0.25), 2.0)
+	hexl(c, p.z * 1.08, gc.lerp(PALE, 0.4 if full else 0.0), 4.0, h.super_m / 100.0)
+	ic({"tank": "judge", "swift": "step", "mage": "meteor", "great": "split"}[h.cls], c, p.z * 0.66, Color(PALE, 1.0 if full else 0.45))
+	txt(c + Vector2(0, p.z * 1.08 + 15), "ไม้ตาย" if full else "%d%%" % int(h.super_m), 16, Color(gc.lerp(PALE, 0.4), 0.95), 1, fb, 4)
+
 ## The key of a skill: where it lies, what it is called, whose it is.
 func _art(where: String, name_: String, id: String, h, col: Color) -> void:
 	var p := _round(where)
@@ -581,6 +581,11 @@ func _art(where: String, name_: String, id: String, h, col: Color) -> void:
 		keys.erase(where)
 		keys[name_] = p
 	var c := Vector2(p.x, p.y)
+	if id == "": # waits for a book or a better weapon
+		draw_colored_polygon(hx(c, p.z * 0.98), Color(INK, 0.26))
+		hexl(c, p.z * 0.98, Color(PALE, 0.42), 2.0)
+		book_sign(c, p.z * 0.42, Color(PALE, 0.55), 2.2)
+		return
 	var left: float = h.cd.get(id, 0.0)
 	var ok := left <= 0.0
 	var sc: Color = SKILL_C.get(id, Lit.OF[id][1].lerp(Lit.OF[id][0], 0.5) if id.begins_with("w_") else (col if not id.begins_with("g_") else god_col(id)))

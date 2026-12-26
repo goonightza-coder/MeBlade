@@ -241,7 +241,6 @@ func tick(dt: float) -> void:
 	hero.stance.nose = main.me.lean.rotation.x
 	hero.tick(dt, Vector2(loc.x, -loc.z) if me.on_floor and not me.dashing() else Vector2.ZERO, me.yaw)
 	_beast(dt)
-	_mates(dt)
 	_bones(dt)
 	_gather()
 	_steps(dt, v.length())
@@ -291,25 +290,10 @@ func tick(dt: float) -> void:
 			_glow.erase(r)
 	_fly(dt)
 	_threats()
-	for h in b.heroes:
-		if crew.has(h.id): fx.keep(h, crew[h.id].rig)
+	fx.keep(b.me, hero.rig)
 	People.fade(hero.rig, maxf(main.eye.close, 0.62 if b.me.has("hide") else 0.0))
 	fx.tick(dt)
 	_was = me.position
-
-## Those who come along.
-func _mates(dt: float) -> void:
-	for h in battle.heroes:
-		if h == battle.me or not crew.has(h.id): continue
-		var a: Actor = crew[h.id]
-		battle.lens = main.eye.position
-		a.rig.visible = not main.me.riding and not h.has("hide") and Vector2(h.body.position.x - main.eye.position.x, h.body.position.z - main.eye.position.z).length() > 2.0 # never in front of the lens
-		if not a.rig.visible: continue
-		a.rig.position = h.body.position
-		if a.lock <= 0.0: a.arm(h.calm < 6.0 or battle.me.calm < 3.0)
-		var v: Vector3 = h.body.vel.rotated(Vector3.UP, -h.body.yaw)
-		a.tick(dt * (1.0 if battle.slow <= 0.0 else 0.6), Vector2(v.x, -v.z) if not h.body.dashing() else Vector2.ZERO, h.body.yaw)
-		People.plain(a.rig, true) # gods too, now that they stay for as long as they like
 
 ## The raised dead, and the shadow that is left behind.
 func _bones(dt: float) -> void:
@@ -332,10 +316,8 @@ func _bones(dt: float) -> void:
 		if not seen.has(k):
 			dead_men[k].rig.queue_free()
 			dead_men.erase(k)
-	var who = null
-	for h in battle.heroes:
-		if h.trick != Vector3.INF: who = h
-	if who == null:
+	var who = battle.me
+	if who.trick == Vector3.INF:
 		if shade:
 			shade.queue_free()
 			shade = null
@@ -757,21 +739,6 @@ func _event(what: String, d: Dictionary, h, mine: bool, hero, r, me, yaw: float)
 			fx.smoke(d.at, "ring", 7, 0.9, 0.7, Color(0.16, 0.34, 0.24), 0.9)
 			fx.rocks(d.at + Vector3(0, 0.5, 0), 8, 2.6, 0.08, Color(0.5, 1.0, 0.6), 1.0, 1.0)
 		"blink": fx.smoke(d.at + Vector3(0, 0.8, 0), "ball", 5, 0.8, 0.7, Color(0.5, 0.5, 0.7), 0.6)
-		"take":
-			var w: Actor = crew.get(d.was.id)
-			if w: # they change places in the tree as well
-				w.rig.reparent(self, false)
-				w.rig.position = d.was.body.position
-				People.fade(w.rig, 0.0)
-				if w.guard: w.brace(false)
-			hero.rig.reparent(main.me.lean, false)
-			hero.rig.position = Vector3.ZERO
-			hero.rig.visible = true
-			People.plain(hero.rig, false)
-			fx.shock(main.me.global_position, 2.6, cc(h), 0.5)
-			fx.beam(main.me.global_position, 0.6, 3.4, cc(h), 0.5)
-			play("charge", -8.0, 1.9)
-			main._taken()
 
 static func col(f) -> Array:
 	return [f.k.col, Color(f.k.col.r * 0.55, f.k.col.g * 0.22, f.k.col.b * 0.55)]

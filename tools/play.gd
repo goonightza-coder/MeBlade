@@ -72,7 +72,7 @@ func _ready() -> void:
 	await start(true)
 	if arg.has("store"): check("the version to give away starts small", g.prof.gold == 3000 and g.prof.stones == 20 and g.battle.rule.is_empty())
 	var only: String = arg.get("only", "all")
-	for q in [["look", look], ["bag", bag], ["fight", fight], ["fly", fly], ["raid", raid], ["lords", lords], ["guards", guards], ["story", story], ["book", book], ["gods", gods], ["sets", sets], ["pets", pets], ["arms", arms], ["hold", hold], ["mates", mates], ["person", person], ["lesson", lesson], ["master", master], ["keep", keep]]:
+	for q in [["look", look], ["bag", bag], ["fight", fight], ["fly", fly], ["raid", raid], ["lords", lords], ["guards", guards], ["story", story], ["book", book], ["gods", gods], ["sets", sets], ["pets", pets], ["arms", arms], ["hold", hold], ["alone", alone], ["tomes", tomes], ["bare", bare], ["person", person], ["lesson", lesson], ["master", master], ["keep", keep]]:
 		if only == "all" or q[0] in only.split(","):
 			print("== ", q[0])
 			await q[1].call()
@@ -95,14 +95,23 @@ func start(fresh: bool) -> void:
 	if fresh and arg.get("only", "") != "lesson" and not first: g.prof.taught.start = true
 	g.prof.taught.start = not first
 	add_child(g)
+	g.hud.tells = false
 	if first: g.prof.taught.erase("start")
 	else: g.prof.taught.start = true
+	if fresh and not first: lore()
 	g.battle.rng.seed = 5
 	g.battle.happened.connect(func(w, _d): seen[w] = seen.get(w, 0) + 1)
 	for i in 900:
 		if g.ready_to_walk: break
 		await frames(1)
 
+## Somebody who has read a little: four skills under the keys of every weapon.
+func lore() -> void:
+	for c in Sk.ORDER:
+		for id in Sk.CLASS[c].pick: if not g.prof.knows(id): g.prof.known.append(id)
+		for i in g.prof.crew.size(): g.prof.crew[i].kits[c] = Sk.CLASS[c].pick.duplicate()
+	for k in ["skill", "hold", "super", "fly"]: g.prof.taught[k] = true
+	if g.ready_to_walk: g.changed(false)
 ## Ordinary weapons in both places, so that only what is tested counts.
 func plain_arms(c: String, grade := 0) -> void:
 	var pf = g.prof
@@ -201,9 +210,12 @@ func bag() -> void:
 	var from_book: String = pf.kit()[0] # one of the book, not of the weapon
 	await tap("b_" + from_book)
 	await frames(2)
+	check("without a second copy nothing can be raised", not g.hud.keys.has("t_" + from_book))
+	pf.find_book(from_book)
+	await frames(2)
 	await tap("t_" + from_book)
 	await frames(2)
-	check("learns a skill", pf.skill_lv(from_book) == 2)
+	check("a second copy makes it stronger", pf.skill_lv(from_book) == 2 and pf.copies(from_book) == 0)
 	pf.quests[0].have = pf.quests[0].need
 	g.hud.open("quest")
 	await frames(2)
@@ -498,8 +510,9 @@ func book() -> void:
 	await go("dojo")
 	var P0 := Vector3(0, 0, -3.0)
 	var pf = g.prof
-	pf.gold = 9000000
 	pf.lv = 10
+	pf.known = []; pf.books = {}; pf.skill = {}; pf.crew[0].pas = ["", "", ""]; pf.crew[0].kits = {}
+	for id in Pf.Books.all(): pf.books[id] = 1
 	g.become("kael", "tank")
 	g.hud.open("skill"); await frames(2)
 	var n := 0
@@ -509,7 +522,7 @@ func book() -> void:
 			await tap("b_" + id); await frames(1)
 			if not pf.knows(id): await tap("l_" + id); await frames(1)
 			if pf.knows(id) and g.hud.keys.has("put_0"): n += 1
-	check("all %d skills can be learnt" % n, n == 55)
+	check("all %d skills can be learnt" % n, n == 55 and pf.books.is_empty())
 	await tap("line_all"); await frames(1)
 	await tap("b_p_dash"); await frames(1); await tap("put_0"); await frames(1)
 	await tap("b_p_hp"); await frames(1); await tap("put_1"); await frames(1)
@@ -604,11 +617,16 @@ func gods() -> void:
 	await frames(40)
 	g.battle.clear()
 
-## The big key of every class, the finishing move, strokes in the middle of the screen, the other hand.
+## The big key of every kind of weapon, the finishing move, strokes over the screen, the other hand.
 func hold() -> void:
 	await go("dojo")
 	for c in Sk.ORDER:
 		g.become({"tank": "kael", "swift": "lyra", "mage": "neera", "great": "dorn"}[c], c)
+		for gr in 3: # what the grade of the weapon brings
+			plain_arms(c, gr); g.changed(); g.battle.me.super_m = 100.0; await frames(2)
+			var n: int = g.battle.me.hand().filter(func(id): return id in Pf.Sets.ARTS.get("%s_w_%s" % [c, Pf.GRADE[gr]], []).slice(0, Pf.Sets.KEYS[gr])).size()
+			if gr == 0: g.battle.hold(true); g.battle.finisher()
+			if g.hud.keys.has("hold") != (gr > 0) or g.hud.keys.has("super") != (gr > 1) or pf_arts() != [0, 2, 3][gr] or n != [0, 2, 3][gr] or (gr == 0 and (g.battle.me.hold or g.battle.me.super_m < 100.0)): check("%s of grade %d brings the right keys" % [c, gr], false)
 		three(Vector3(0, 0, -3), 6)
 		if not c in ["tank", "swift"]:
 			for f in g.battle.foes: f.cool = 9.0
@@ -634,22 +652,21 @@ func hold() -> void:
 		await tap("super")
 		await frames(int(Sk.SUPER_T[c] * 30) + 5); await snap("u_%s" % c); await frames(16)
 		check(c + " finishes", seen.has("super") and seen.get("hit", 0) >= 3 and g.battle.me.super_m < 60.0)
-	# a flick is a blow, two fingers a dodge, a slow stroke turns
+	# strokes over the screen turn the camera and do nothing else
 	three(Vector3(0, 0, -3), 8)
 	g.me.put(Vector3(0, 0, -1.0), 0.0); g.eye.behind(g.me); g.battle.me.busy = 0.0; g.battle.me.cool = 0.0
 	for f in g.battle.foes: f.st = 1
 	await frames(12)
 	seen = {}
 	var m: Vector2 = g.hud.size * Vector2(0.55, 0.4)
-	ev(m, true, 6); drag(m, m + Vector2(45, 0), 6); drag(m + Vector2(45, 0), m + Vector2(110, 0), 6); ev(m + Vector2(110, 0), false, 6)
-	check("a flick cuts", seen.has("cut"))
-	await frames(20)
-	seen = {}
+	var yaw: float = g.eye.yaw
+	ev(m, true, 6); drag(m, m + Vector2(45, 0), 6); drag(m + Vector2(45, 0), m + Vector2(110, 0), 6); await frames(1); ev(m + Vector2(110, 0), false, 6)
+	check("a quick stroke turns the camera", absf(angle_difference(yaw, g.eye.yaw)) > 0.05)
 	g.battle.me.dash_n = 1
 	ev(m, true, 6); ev(m + Vector2(90, 0), true, 7)
 	drag(m, m + Vector2(70, 0), 6); drag(m + Vector2(90, 0), m + Vector2(160, 0), 7)
-	ev(m, false, 6); ev(m, false, 7)
-	check("two fingers dodge", seen.has("dodge"))
+	ev(m, false, 6); ev(m, false, 7); await frames(2)
+	check("no blow and no dodge comes from strokes", not seen.has("cut") and not seen.has("dodge"))
 	g.prof.set_.left = true; g.settings()
 	await frames(3); await snap("left")
 	check("the keys lie on the other side", at("attack").x < g.hud.size.x * 0.3 and g.hud.stick_home().x > g.hud.size.x * 0.7)
@@ -666,58 +683,192 @@ func drag(a: Vector2, b: Vector2, i: int) -> void:
 	e.relative = b - a
 	g._input(e)
 
-## Others come along, fight by themselves, and one can be any of them.
-func mates() -> void:
+func pf_arts() -> int: return g.prof.arts().size()
+
+## One plays alone. The other characters wait, only a servant comes along; saves from the days of the team still open.
+func alone() -> void:
 	var pf = g.prof
 	pf.lv = 8
-	while pf.crew.size() < 4: pf.add_person(Pf.person(["rin", "neera", "leon", "mira"][pf.crew.size()], ["swift", "mage", "great", "tank"][pf.crew.size()], "เพื่อน"))
+	while pf.crew.size() < 4: pf.add_person(Pf.person(["rin", "neera", "leon", "mira"][pf.crew.size()], ["swift", "mage", "great", "tank"][pf.crew.size()], "คนที่ %d" % pf.crew.size()))
 	g.changed()
 	await go("dojo")
-	check("three come along", g.battle.heroes.size() == 4 and g.show_.crew.size() == 4)
+	if pf.pet_out: g.call_servant(false)
+	await frames(2)
+	check("nobody else is on the field", g.show_.crew.size() == 1)
+	g.battle.me.calm = 9.0
+	g.hud.open("who"); await frames(2)
+	await tap("play_2"); await frames(3)
+	check("another character is played", pf.cur == 2 and g.show_.crew.size() == 1 and g.battle.me.cls == pf.crew[2].cls)
+	g.battle.me.calm = 0.0
+	await tap("play_1"); await frames(2)
+	check("not in the middle of a fight", pf.cur == 2)
+	g.hud.close()
 	three(Vector3(0, 0, -4), 8)
-	for f in g.battle.foes: f.st = 1
-	g.me.put(Vector3(0, 0, 2.0), 0.0); g.eye.behind(g.me)
-	for h in g.battle.heroes: h.perk = {} # thorns would hit for the one who only stands there
-	var by := {}
-	var see := func(w, d): if w == "hit": by[d.by.id] = by.get(d.by.id, 0) + 1
-	g.battle.happened.connect(see)
-	for i in 240:
-		await frames(1)
-		if i in [60, 120]: await snap("m_%d" % i)
-		if g.battle.foes.is_empty(): three(Vector3(0, 0, -4), 8)
-		g.battle.me.hp = g.battle.me.hp_max
-	print("   hits by the others: ", by)
-	check("they fight by themselves", by.size() >= 3 and not by.has(g.battle.me.id))
-	var other = g.battle.heroes.filter(func(h): return h != g.battle.me and h.alive())[0]
-	var was = g.battle.me
-	var p: Vector3 = other.body.position
-	await frames(1)
-	p = other.body.position
-	await tap("mate_%d" % other.id)
-	check("a touch takes one over", g.battle.me == other and g.me.position.distance_to(p) < 1.0 and was.ai and pf.cur == other.who and g.show_.hero.rig.get_parent() == g.me.lean)
-	await frames(20); await snap("m_swap")
-	stick(Vector2(0, -1)); await frames(20); stick(Vector2.ZERO)
-	# when one falls another goes on
-	g.battle.me.safe = 0.0; g.battle.me.buff.clear(); g.battle.me.perk = {} # nothing he wears may save him
-	was = g.battle.me
+	check("foes are as strong as for one", is_equal_approx(g.battle.foes[0].hp_max, g.battle.foes[0].k.hp * pow(1.125, 7)))
+	g.battle.me.safe = 0.0; g.battle.me.buff.clear(); g.battle.me.perk = {}; g.battle.me.hp = 0.5
+	g.battle._hurt(g.battle.me, g.battle.foes[0], 50.0)
+	check("one falls", not g.battle.me.alive())
+	await frames(120)
+	check("and stands up again as the same", g.battle.me.alive() and pf.cur == 2)
 	g.battle.clear()
-	var f = g.battle.add_foe("frost", g.me.position + Vector3(0, 0, -2), 8)
-	g.battle.me.hp = 0.5
-	g.battle._hurt(g.battle.me, f, 50.0)
-	await frames(60)
-	check("another goes on when one falls", g.battle.me != was and g.battle.me.alive())
-	await go("forest")
-	check("they are there after a journey", g.battle.heroes.all(func(h): return h.body.position.distance_to(g.me.position) < 6.0))
-	var a: Vector3 = g.me.position
+	var old: Dictionary = pf.bundle().duplicate(true)
+	old.v = 2
+	for k in ["books", "want", "want_n"]: old.d.erase(k)
+	old.d.team = [0, 1, 3]
+	old.d.set_ = {"quality": 0, "mates": 3, "swipe": true, "music": 0.4}
+	old.d.known = ["bash", "charge", "quake", "heal", "judge", "fire", "p_hp"]
+	old.d.skill = {"fire": 4, "judge": 2}
+	old.d.crew[2].kits = {"mage": ["fire", "bolt", "ice", "meteor"], "great": ["sweep", "judge", "leap", "rage"]}
+	old.d.crew[2].pas = ["p_hp", "p_crit", ""]
+	var o := Pf.new()
+	check("a save with a team opens", o.unpack(old) and o.crew.size() == 4 and o.cur == 2 and o.set_.quality == 0 and is_equal_approx(o.set_.music, 0.4) and not o.set_.has("mates") and not o.set_.has("swipe"))
+	check("skills everybody had for nothing are gone, bought and trained ones stay", o.known == ["judge", "fire", "p_hp"] and o.skill_lv("fire") == 4 and o.crew[2].kits.mage == ["fire", "", "", ""] and o.crew[2].kits.great == ["", "judge", "", ""] and o.crew[2].pas == ["p_hp", "", ""])
+	pf.crew = [pf.crew[0]]; pf.cur = 0; g.hud.sel = 0
+	lore(); g.muster(true)
+
+## Skill books: an empty beginning, finding, the card, reading, the free key, copies, the one that is looked for, the lords.
+func tomes() -> void:
+	var o := Pf.new()
+	check("in the beginning there are no skills", o.known.is_empty() and o.hand() == ["", "", "", ""] and o.hand(0, o.other()) == ["", "", "", ""] and not o.big() and not o.last())
+	var B = Pf.Books
+	var all: Array = B.all()
+	var want: Array = Sk.BOOK.values().reduce(func(a, b): return a + b, [])
+	check("55 books, each in one place", all.size() == 55 and want.all(func(id): return all.count(id) == 1))
+	check("chests hold what is said", all.all(func(id): return id in B.in_chests(B.chest(id))))
+	var pf = g.prof
+	await go("dojo")
+	pf.known = []; pf.books = {}; pf.skill = {}; pf.crew[0].kits = {}; pf.crew[0].pas = ["", "", ""]; pf.want = ""
+	g.become("leon", "great"); plain_arms("great"); g.changed(); g.battle.clear()
+	await frames(3)
+	g.hud.unread.clear(); g.hud.tells = true
+	check("four empty keys", g.battle.me.hand() == ["", "", "", ""] and g.hud.keys.has("s0") and not g.hud.keys.has("hold") and not g.hud.keys.has("super"))
+	seen = {}
+	await tap("s0"); await frames(2)
+	check("an empty key only says so", not seen.has("skill") and g.hud.msg != "")
+	await snap("b_empty")
+	three(g.me.position + Vector3(0, 0, -5), 3)
+	for f in g.battle.foes: f.st = 1
+	g.found_book("erupt")
+	await frames(10)
+	check("the card waits while one fights", g.hud.page == "")
+	g.battle.clear(); g.battle.me.calm = 5.0
+	await frames(4)
+	check("then it comes", g.hud.page == "book" and g.hud.arg == "erupt")
+	await snap("b_card")
+	await tap("read"); await frames(3)
+	check("read, and under the first key", pf.knows("erupt") and pf.copies("erupt") == 0 and g.battle.me.hand()[0] == "erupt" and g.hud.page == "")
+	g.found_book("fire"); await frames(4)
+	await tap("take"); await frames(3)
+	check("kept for later", g.hud.page == "" and not pf.knows("fire") and pf.copies("fire") == 1)
+	g.found_book("erupt"); g.found_book("fire"); await frames(6)
+	check("a second one shows no card", g.hud.page == "" and pf.copies("erupt") == 1 and pf.copies("fire") == 2)
+	g.hud.open("skill"); await frames(2)
+	await tap("line_mage"); await frames(1); await tap("b_fire"); await frames(2); await snap("b_shelf")
+	await tap("l_fire"); await frames(2)
+	check("read from the shelf", pf.knows("fire") and pf.hand()[1] == "fire" and pf.hand(0, pf.other())[1] == "fire")
+	await tap("t_fire"); await frames(2)
+	check("the copy raises it", pf.skill_lv("fire") == 2 and pf.copies("fire") == 0 and not g.hud.keys.has("t_fire"))
+	await tap("put_1"); await frames(2)
+	check("taken off the key", pf.hand() == ["erupt", "", "", ""])
+	await tap("put_3"); await frames(2)
+	check("and put under another", pf.hand() == ["erupt", "", "", "fire"])
+	pf.wear(pf.add(pf.thing("weapon", 2, 10, "great"))); g.changed(); await frames(2)
+	check("a weapon with three skills leaves the last key", pf.hand().slice(0, 3) == Pf.Sets.ARTS.great_w_l and pf.hand()[3] == "fire")
+	pf.wear(pf.add(pf.thing("weapon", 1, 10, "great"))); g.changed(); await frames(2)
+	check("one it displaced moves to a free key", pf.hand() == ["split", "leap", "erupt", "fire"])
+	await tap("line_tank"); await frames(1); await tap("b_judge"); await frames(2)
+	check("one nobody has cannot be read", not g.hud.keys.has("l_judge") and g.hud.keys.has("seek"))
+	await tap("seek"); await frames(2); await snap("b_seek")
+	check("looked for", pf.want == "judge")
+	g.hud.close()
+	var r := RandomNumberGenerator.new()
+	r.seed = 4
+	var most := 0
+	for i in 300:
+		pf.want = "judge"; pf.want_n = 0; pf.books = {}
+		var n := 0
+		while pf.want != "":
+			n += 1
+			pf.find_book(B.of_lord(pf, "castle", r))
+		most = maxi(most, n)
+	check("it comes at the latest with the fourth lord (%d)" % most, most == B.SURE)
+	# how long until everything of a place is there
+	var sum := 0
 	for i in 200:
-		stick(toward(g.battle.foes[0].pos) if i < 120 else Vector2.ZERO); await frames(1)
-	print("   walked %.0f m, the others are %s m away" % [a.distance_to(g.me.position), g.battle.heroes.map(func(h): return snappedf(h.body.position.distance_to(g.me.position), 0.1))])
-	check("and keep up", g.battle.heroes.all(func(h): return h.body.position.distance_to(g.me.position) < 24.0 and h.body.position.is_finite()))
-	pf.set_.mates = 1; g.changed(); await frames(2)
-	check("fewer when one wants", g.battle.heroes.size() == 2 and g.show_.crew.size() == 2)
-	pf.set_.mates = 3
-	pf.team = []; g.changed(); await frames(2)
-	check("alone again", g.battle.heroes.size() == 1)
+		pf.known = []; pf.books = {}
+		var n := 0
+		while B.HOME.station.any(func(id): return pf.copies(id) == 0):
+			n += 1
+			pf.find_book(B.of_lord(pf, "station", r))
+			if r.randf() < 0.35: pf.find_book(B.pick(pf, B.HOME.station, r))
+		sum += n
+	print("   all eight of a place after %.1f lords" % (sum / 200.0))
+	pf.known = all.duplicate(); pf.books = {}
+	for id in all: pf.skill[id] = 10
+	check("nothing comes when all is learnt", B.pick(pf, all, r) == "" and pf.known.all(func(id): return pf.full(id)))
+	pf.known = []; pf.skill = {}; pf.books = {"bash": 24}
+	check("copies on the shelf count", not pf.full("bash"))
+	pf.books.bash = 26
+	check("26 make it whole", pf.full("bash"))
+	pf.books = {}
+	var c := Pf.new()
+	pf.known = ["fire", "p_hp"]; pf.books = {"judge": 2}; pf.want = "wave"; pf.want_n = 2
+	check("kept with the save", c.take_code(pf.code()) and c.known == ["fire", "p_hp"] and c.books == {"judge": 2} and c.want == "wave" and c.want_n == 2)
+	pf.want = ""; pf.want_n = 0
+	# a lord leaves one, and it lies on the reward card
+	pf.lv = 30; pf.arm_best(); g.changed()
+	await go("station")
+	g.story._unlocked()
+	g.hud.unread.clear(); pf.books = {}
+	g.story._fallen(g.story.boss)
+	check("a lord leaves a book", pf.books.size() + 0 >= 1 and pf.books.keys().all(func(id): return id in B.HOME.station) and g.hud.shown.read.size() >= 1)
+	g.battle.clear(); g.battle.me.calm = 9.0
+	for i in 200:
+		await frames(1)
+		if g.hud.page == "result": break
+	await frames(2); await snap("b_reward")
+	await tap("take"); await frames(4)
+	check("after it the book is shown", g.hud.page == "book")
+	await tap("take"); await frames(3)
+	if g.hud.page == "book": await tap("take")
+	g.hud.unread.clear(); g.hud.close()
+	pf.books = {}; pf.known = []; g.hud.tells = false; lore()
+
+## A new game played by a hand that is not very good: only cuts and dodges, plain things. The city, then the first dungeon.
+func bare() -> void:
+	g.free(); await frames(2)
+	await start(true)
+	var pf = g.prof
+	pf.known = []; pf.books = {}; pf.crew[0].kits = {}
+	for c in (Sk.ORDER if not arg.has("cls") else [arg.cls]):
+		pf.lv = 1; pf.exp = 0; pf.cleared = {}; pf.known = []; pf.books = {}; pf.crew[0].kits = {}
+		pf.items = pf.items.filter(func(t): return t.g == 0)
+		await go("metro")
+		g.become("leon", c); pf.whole_dress(); plain_arms(c); g.changed(); g.muster(true)
+		g.story.held = ""; g.story.arrive("metro"); g.story.t = 0.2
+		seen = {}
+		var t0 := [0]
+		var ok: bool = await hunt(240.0, func():
+			t0[0] += 1
+			return g.story.state == g.story.WON, "", false)
+		await frames(10)
+		check("%s: the city holds with cuts and dodges, %d s, fell %d times, level %d" % [c, t0[0] / 30, seen.get("up", 0), pf.lv], ok and seen.get("up", 0) <= 2)
+		check("%s: the first book suits the weapon" % c, pf.copies(Pf.Books.FIRST[c]) > 0)
+		pf.learn_skill(Pf.Books.FIRST[c]); g.hud.unread.clear(); g.hud.close(); g.changed(); g.muster(true)
+		await go("station")
+		for f in g.battle.foes.duplicate(): if not f.boss: g.battle.foes.erase(f)
+		g.story._unlocked()
+		beside(g.story.boss, 7.0); g.eye.behind(g.me)
+		seen = {}; t0[0] = 0
+		var boss = g.story.boss
+		ok = await hunt(300.0, func():
+			t0[0] += 1
+			return not boss.alive(), "", false)
+		check("%s: the first lord falls with one skill, %d s, fell %d times" % [c, t0[0] / 30, seen.get("up", 0)], ok and seen.get("up", 0) <= 4)
+		check("%s: and leaves a weapon with skills" % c, pf.items.any(func(t): return t.slot == "weapon" and t.g > 0 and t.cls == c))
+		for i in 120: await frames(1)
+		g.hud.unread.clear(); g.hud.close(); g.battle.clear()
+	lore()
 
 ## Somebody new, with gifts, and the code of the save.
 func person() -> void:
@@ -734,20 +885,22 @@ func person() -> void:
 	check("a slider moves", g.hud.mk.m.get("eye", 0.0) > 0.7)
 	await frames(2)
 	await tap("made"); await frames(3)
-	check("joins the crew", pf.crew.size() == 2 and pf.crew[1].hc == 5 and pf.crew[1].cls == "mage" and 1 in pf.team and g.battle.heroes.size() == 2 and not pf.worn_in("weapon", "", 1).is_empty())
-	var hp: float = g.battle.heroes[1].hp_max
+	check("joins the crew", pf.crew.size() == 2 and pf.crew[1].hc == 5 and pf.crew[1].cls == "mage" and not pf.worn_in("weapon", "", 1).is_empty())
+	var hp: float = pf.stats("", 1).hp
 	await tap("st_vit_10"); await frames(2)
-	check("gifts count", pf.crew[1].st.vit == 10 and pf.points(1) == 2 and g.battle.heroes[1].hp_max > hp * 1.05)
+	check("gifts count", pf.crew[1].st.vit == 10 and pf.points(1) == 2 and pf.stats("", 1).hp > hp * 1.05)
+	g.battle.me.calm = 9.0
 	await tap("play"); await frames(3)
 	check("is played", pf.cur == 1 and g.battle.me.cls == "mage")
 	await tap("all"); await frames(2)
+	g.battle.me.calm = 9.0
 	await tap("play_0"); await frames(3)
 	check("played from the licence", pf.cur == 0)
 	await tap("dress_1"); await frames(2)
 	check("the things of the other", g.hud.page == "gear" and g.hud.sel == 1)
 	await tap("fset"); await frames(2)
 	check("only pieces of sets", g.hud.bag().all(func(t): return Pf.Sets.of(t) != "")); await tap("fset")
-	await tap("tab_who"); await frames(2); await tap("play_1"); await frames(3)
+	await tap("tab_who"); await frames(2); g.battle.me.calm = 9.0; await tap("play_1"); await frames(3)
 	for s in ["shield", "ear", "brace"]:
 		var t: Dictionary = pf.add(pf.thing(s, 3, 9))
 		g.hud.sel = 0
@@ -769,6 +922,7 @@ func lesson() -> void:
 	first = false
 	check("lessons begin", g.lesson.on())
 	await frames(3); await snap("t_0")
+	check("only what has been explained is there", not g.hud.keys.has("arm") and not g.hud.keys.has("pet") and not g.hud.keys.has("fly") and not g.hud.keys.has("hold") and not g.hud.keys.has("super"))
 	stick(Vector2(0, -1)); await frames(50); stick(Vector2.ZERO)
 	var m: Vector2 = g.hud.size * Vector2(0.55, 0.45)
 	ev(m, true, 6)
@@ -801,7 +955,7 @@ func lesson() -> void:
 			L = g.lesson.i
 			if L >= 0: await snap("t_%d" % L)
 	check("all lessons done", not g.lesson.on() and g.prof.taught.has("start"))
-	check("the lesson gave a weapon that flies", not g.prof.flyer().is_empty() and g.prof.worn_in("weapon").g == 1)
+	check("a new game begins with cuts and dodges", g.prof.known.is_empty() and g.battle.me.hand() == ["", "", "", ""] and g.prof.flyer().is_empty() and g.prof.taught.has("arms") and g.prof.taught.has("books"))
 
 func master() -> void:
 	g.hud.open("master"); await frames(2)
@@ -852,7 +1006,7 @@ func pages() -> void:
 	for i in 40: g.prof.add(g.prof.thing(["weapon", "armor", "ring", "neck", "weapon"][i % 5], (i * 7) % 5, 3 + i % 6, g.prof.cls if i % 3 else Sk.ORDER[i % 4]))
 	g.prof.cleared = {"station": 2, "tale": 1}
 	g.prof.crew.append(Pf.person("rin", "swift", "ริน")); g.prof.crew.append(Pf.person("neera", "mage", "นีรา")); g.prof.crew[2].hc = 6; g.prof.crew[2].m = {"eye": 0.8}
-	g.prof.lv = 24; g.prof.team = [1, 2]; g.prof.add(Pf.holy("hammer", 20)); g.prof.add(Pf.holy("ear_soul", 20)); g.prof.add(Pf.holy("khopesh", 20))
+	g.prof.lv = 24; g.prof.add(Pf.holy("hammer", 20)); g.prof.add(Pf.holy("ear_soul", 20)); g.prof.add(Pf.holy("khopesh", 20))
 	for i in 3: g.prof.arm_best(i)
 	g.changed()
 	for p in ["who", "gear", "shop", "skill", "pet", "quest", "map", "set", "master"]:
@@ -899,7 +1053,7 @@ func pets() -> void:
 		three(g.me.position + Vector3(0, 0, -6), 6)
 		B.calm = true
 		B.me.hp = B.me.hp_max * 0.5
-		for h in B.heroes: h.hp = h.hp_max * 0.5
+		B.me.hp = B.me.hp_max * 0.5
 		for f in B.foes:
 			f.hp_max *= 30.0
 			f.hp = f.hp_max * 0.99 # one of the master's blows has begun the fight
@@ -1117,14 +1271,15 @@ func arms() -> void:
 	B.me.arm_cd = 0.0; g.turn_arms(); await frames(2)
 	check("it stays whole with the other weapon in the hand", B.me.cls == "tank" and pf.whole() == "magma" and B.me.whole == "magma")
 	# learning by fighting
-	pf.crew[0].mast = {}; pf.crew[0].fav = "great"; pf.known = Sk.CLASS.tank.pick + Sk.CLASS.great.pick
+	pf.crew[0].mast = {}; pf.crew[0].fav = "great"
+	var read: Array = pf.known.duplicate()
 	var before: float = pf.stats("tank").atk
-	var got: Array = pf.mast_learn("tank", 400)
-	check("skill at arms grows (%d) and teaches" % pf.mast_lv("tank"), got[0] >= 3 and got[1].size() >= 2 and pf.knows(got[1][0]) and pf.stats("tank").atk > before * 1.02)
+	var got: int = pf.mast_learn("tank", 400)
+	check("skill at arms grows (%d)" % pf.mast_lv("tank"), got >= 3 and pf.stats("tank").atk > before * 1.02)
 	pf.mast_learn("great", 400)
 	check("the one he likes best grows faster", pf.mast_lv("great") > pf.mast_lv("tank"))
 	pf.mast_learn("tank", 10000000)
-	check("all skills of the book in the end", pf.mast_lv("tank") == Pf.MASTER and Sk.BOOK.tank.all(func(id): return pf.knows(id)))
+	check("up to the last level, and it teaches no skill", pf.mast_lv("tank") == Pf.MASTER and pf.known == read)
 	three(g.me.position + Vector3(0, 0, -4), 1)
 	pf.crew[0].mast = {}
 	for f in B.foes: g.story.here = "x"; g.story._fallen(f)
@@ -1143,7 +1298,8 @@ func arms() -> void:
 	check("worn in the second", pf.arms() == [first, "mage"] and pf.worn_in("weapon", "mage").id == t.id and pf.items.size() > 0)
 	check("what was there lies in the bag", pf.items.filter(func(q): return q.slot == "weapon" and not q.cls in pf.arms()).all(func(q): return pf.owner_of(q) < 0))
 	g.hud.open("skill"); await frames(2)
-	await tap("arm_1"); await frames(1); await tap("line_mage"); await frames(1); pf.known.append("bolt"); await tap("b_bolt"); await frames(1); await tap("put_3"); await frames(2)
+	await tap("arm_1"); await frames(1); await tap("line_mage"); await frames(1); await tap("b_bolt"); await frames(1); await tap("put_3"); await frames(2)
+	if pf.kit(0, "mage")[3] != "bolt": await tap("put_3"); await frames(2)
 	check("every weapon has its own keys", pf.kit(0, "mage")[3] == "bolt" and pf.kit(0, first)[3] != "bolt")
 	g.hud.open("shop"); await frames(2)
 	await tap("shelf_arm"); await frames(1); await tap("kind_mage"); await frames(1)
@@ -1288,7 +1444,7 @@ func count() -> void:
 			var p: Vector3 = g.place.world.push(f.pos + Vector3(0, 0, 4.0), 0.5)
 			g.me.put(p, 0.0)
 		var k := 0
-		for h in g.battle.heroes:
+		for h in [g.battle.me]:
 			if h != g.battle.me: h.body.put(g.me.position + Vector3(-2 + 2 * k, 0, 1.5), 0.0); k += 1
 		g.set_process(false)
 		for i in 8:
@@ -1335,9 +1491,9 @@ func fly() -> void:
 	for x in ["ring", "neck", "ear", "brace"]: g.prof.worn.erase(x) # wings may come with a jewel
 	g.changed()
 	await frames(5)
-	await tap("fly")
-	check("plain things do not carry one", not g.me.riding)
-	g.prof.wear(g.prof.add(g.prof.thing("weapon", 1, 1, g.prof.cls))); g.changed() # plain things do not carry
+	g.press("fly")
+	check("plain things do not carry one", not g.me.riding and not g.hud.keys.has("fly"))
+	g.prof.wear(g.prof.add(g.prof.thing("weapon", 1, 1, g.prof.cls))); g.changed(); await frames(2)
 	await snap("sky0")
 	var y0: float = g.me.position.y
 	await tap("fly")
@@ -1404,7 +1560,7 @@ func sets() -> void:
 			var h = g.battle.me
 			var hand: Array = h.hand()
 			check("%s for %s is whole, %s" % [id, c, hand], h.whole == id and hand.size() == 4 and hand.slice(0, 1) == Sets.ARTS[pf.worn_in("weapon").pic].slice(0, 1))
-			check("  one key stays free", pf.arts().size() == 3 and hand[3] == pf.kit()[3] or pf.kit()[3] in hand.slice(0, 3))
+			check("  one key stays free", pf.arts().size() == 3 and hand[3] != "" and hand[3] in pf.kit())
 			var fl: Array = pf.flyers().filter(func(f): return f.key in ["w_" + c, "shield"])
 			var rides: bool = fl.size() == (2 if c == "tank" else 1)
 			for f in fl:

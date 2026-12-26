@@ -22,6 +22,7 @@ void light() {
 	float lit = smoothstep(0.42, 0.47, dt + (fine - 0.5) * 0.14) * at;
 	vec3 c = LIGHT_COLOR / PI * (LIGHT_IS_DIRECTIONAL ? 1.0 : ATTENUATION);
 	DIFFUSE_LIGHT += mix(vec3(0.24, 0.20, 0.31), vec3(1.0), lit) * c;
+	if (LIGHT_IS_DIRECTIONAL) SPECULAR_LIGHT += back(NORMAL, VIEW, LIGHT, at) * (ALBEDO * 1.3 + 0.08) * c;
 	float h = dot(t, normalize(LIGHT + VIEW)); float s = sqrt(max(1.0 - h * h, 0.0));
 	SPECULAR_LIGHT += smoothstep(0.962, 0.975, s + (fine - 0.5) * 0.030) * lit * (ALBEDO * 0.55 + 0.03) * c * 1.3;
 }
