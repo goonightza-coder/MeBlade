@@ -31,6 +31,14 @@ void fragment() {
 	if (cc.a > 0.9) {
 		c = vec3(0.0);
 		EMISSION = cc.rgb * 1.8;
+		if (min(UV2.x, UV2.y) > 0.4 && max(UV2.x, UV2.y) > 0.9 && UV.x <= 1.0) { // a window, not a lamp: small panes in lead
+			vec2 g = vec2(m.x + m.y * 0.7, m.x - m.y * 0.7) / 0.36;
+			float w = fwidth(g.x);
+			float lead = min(abs(fract(g.x) - 0.5), abs(fract(g.y) - 0.5));
+			float bar = (1.0 - smoothstep(0.045, 0.045 + w, lead)) * (1.0 - smoothstep(0.12, 0.4, w));
+			bar = max(bar, 1.0 - smoothstep(0.07, 0.07 + fwidth(m.x), min(e.x, e.y)));
+			EMISSION *= (1.0 - 0.88 * bar) * (0.62 + 0.30 * n + 0.25 * smoothstep(0.0, 0.8, min(e.x, e.y)));
+		}
 	} else if (cc.a < 0.1) {
 		c *= texture(stone, m * 0.13).rgb;
 	} else if (cc.a < 0.48) {

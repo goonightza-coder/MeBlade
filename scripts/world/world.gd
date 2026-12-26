@@ -21,7 +21,7 @@ const NAMES := {"metro": "เมืองหลัก", "tale": "เมือง
 	"guild": "ศูนย์ฮันเตอร์", "forge": "ร้านตีบวก", "dojo": "โรงฝึกดาบ", "vault": "ห้องสมบัติลับ"}
 const DUNGEONS := ["station", "tale", "forest", "ice", "desert", "sea", "castle"] # where the gate of the city can lead, from easy to hard
 ## light of the day and of an open gate: sun, its strength, shade colour, its strength, haze, its thickness
-const LIGHT := {"metro": [[Color(1.0, 0.70, 0.48), 1.35, Color(0.36, 0.46, 0.74), 0.75, Color(0.30, 0.20, 0.24), 0.0017], [Color(0.75, 0.60, 0.85), 0.8, Color(0.40, 0.32, 0.50), 0.8, Color(0.20, 0.06, 0.07), 0.0017]],
+const LIGHT := {"metro": [[Color(1.0, 0.70, 0.48), 1.35, Color(0.40, 0.48, 0.76), 0.95, Color(0.30, 0.20, 0.24), 0.0017], [Color(0.75, 0.60, 0.85), 0.8, Color(0.40, 0.32, 0.50), 0.8, Color(0.20, 0.06, 0.07), 0.0017]],
 	"tale": [[Color(1.0, 0.72, 0.62), 1.7, Color(0.60, 0.48, 0.84), 0.72, Color(0.42, 0.22, 0.40), 0.0011], [Color(1.0, 0.72, 0.62), 1.7, Color(0.60, 0.48, 0.84), 0.72, Color(0.42, 0.22, 0.40), 0.0011]],
 	"castle": [[Color(0.72, 0.74, 1.0), 1.9, Color(0.52, 0.42, 0.68), 0.95, Color(0.20, 0.065, 0.11), 0.0018], [Color(0.72, 0.74, 1.0), 1.9, Color(0.52, 0.42, 0.68), 0.95, Color(0.20, 0.065, 0.11), 0.0018]],
 	"throne": [[Color(1.0, 0.25, 0.16), 0.0, Color(0.55, 0.30, 0.46), 0.9, Color(0.26, 0.04, 0.06), 0.012], [Color(1.0, 0.25, 0.16), 0.0, Color(0.55, 0.30, 0.46), 0.9, Color(0.26, 0.04, 0.06), 0.012]],
@@ -46,14 +46,14 @@ const SKY := {"metro": [Vector3(0.85, 0.36, 0.16), Vector3(0.20, 0.17, 0.36), Ve
 	"sea": [Vector3(0.012, 0.11, 0.18), Vector3(0.015, 0.17, 0.27), Vector3(0.05, 0.42, 0.56), Vector3(0.03, 0.22, 0.32), Vector3(0.01, 0.12, 0.20), Vector3.ZERO]}
 ## The day of the home city: hour, light, sky, lit windows, stars, moon.
 const DAY := [
-	[0.0, [Color(0.45, 0.56, 0.95), 0.62, Color(0.26, 0.32, 0.56), 0.80, Color(0.040, 0.050, 0.105), 0.0020], [Vector3(0.10, 0.10, 0.22), Vector3(0.028, 0.040, 0.12), Vector3(0.006, 0.010, 0.036), Vector3(0.085, 0.095, 0.19), Vector3(0.018, 0.022, 0.055), Vector3.ZERO], 1.0, 1.0, 1.0],
-	[4.8, [Color(0.45, 0.56, 0.95), 0.62, Color(0.26, 0.32, 0.56), 0.80, Color(0.040, 0.050, 0.105), 0.0020], [Vector3(0.12, 0.10, 0.22), Vector3(0.030, 0.045, 0.13), Vector3(0.006, 0.012, 0.040), Vector3(0.10, 0.10, 0.19), Vector3(0.018, 0.022, 0.055), Vector3.ZERO], 1.0, 1.0, 0.7],
+	[0.0, [Color(0.45, 0.56, 0.95), 0.95, Color(0.34, 0.42, 0.72), 1.15, Color(0.040, 0.050, 0.105), 0.0020], [Vector3(0.10, 0.10, 0.22), Vector3(0.028, 0.040, 0.12), Vector3(0.006, 0.010, 0.036), Vector3(0.085, 0.095, 0.19), Vector3(0.018, 0.022, 0.055), Vector3.ZERO], 1.0, 1.0, 1.0],
+	[4.8, [Color(0.45, 0.56, 0.95), 0.95, Color(0.34, 0.42, 0.72), 1.15, Color(0.040, 0.050, 0.105), 0.0020], [Vector3(0.12, 0.10, 0.22), Vector3(0.030, 0.045, 0.13), Vector3(0.006, 0.012, 0.040), Vector3(0.10, 0.10, 0.19), Vector3(0.018, 0.022, 0.055), Vector3.ZERO], 1.0, 1.0, 0.7],
 	[6.3, [Color(1.0, 0.72, 0.62), 1.15, Color(0.46, 0.50, 0.74), 0.78, Color(0.42, 0.33, 0.40), 0.0021], [Vector3(0.95, 0.52, 0.38), Vector3(0.38, 0.36, 0.56), Vector3(0.06, 0.13, 0.34), Vector3(0.95, 0.58, 0.50), Vector3(0.22, 0.20, 0.32), Vector3(0.9, 0.5, 0.3)], 0.55, 0.0, 0.0],
 	[8.5, [Color(1.0, 0.95, 0.86), 1.95, Color(0.58, 0.68, 0.86), 0.78, Color(0.56, 0.66, 0.78), 0.0013], [Vector3(0.62, 0.74, 0.86), Vector3(0.24, 0.46, 0.78), Vector3(0.065, 0.20, 0.54), Vector3(0.95, 0.95, 0.97), Vector3(0.56, 0.62, 0.72), Vector3(0.5, 0.42, 0.30)], 0.10, 0.0, 0.0],
 	[15.5, [Color(1.0, 0.93, 0.80), 1.95, Color(0.58, 0.67, 0.84), 0.78, Color(0.58, 0.64, 0.74), 0.0013], [Vector3(0.66, 0.73, 0.82), Vector3(0.25, 0.45, 0.76), Vector3(0.065, 0.19, 0.52), Vector3(0.96, 0.94, 0.94), Vector3(0.55, 0.60, 0.70), Vector3(0.6, 0.45, 0.28)], 0.10, 0.0, 0.0],
 	[17.8, [], [], 0.85, 0.0, 0.0], # the evening of LIGHT and SKY
 	[18.6, [], [], 0.90, 0.15, 0.0],
-	[20.0, [Color(0.45, 0.56, 0.95), 0.62, Color(0.26, 0.32, 0.56), 0.80, Color(0.040, 0.050, 0.105), 0.0020], [Vector3(0.14, 0.11, 0.22), Vector3(0.035, 0.045, 0.13), Vector3(0.007, 0.011, 0.040), Vector3(0.11, 0.10, 0.19), Vector3(0.020, 0.022, 0.055), Vector3.ZERO], 1.0, 0.9, 0.9],
+	[20.0, [Color(0.45, 0.56, 0.95), 0.95, Color(0.34, 0.42, 0.72), 1.15, Color(0.040, 0.050, 0.105), 0.0020], [Vector3(0.14, 0.11, 0.22), Vector3(0.035, 0.045, 0.13), Vector3(0.007, 0.011, 0.040), Vector3(0.11, 0.10, 0.19), Vector3(0.020, 0.022, 0.055), Vector3.ZERO], 1.0, 0.9, 0.9],
 	[24.0, [], [], 1.0, 1.0, 1.0]]
 const MOON := {"castle": Vector4(0.16, 0.42, -1.0, 0.17)}
 
@@ -76,6 +76,7 @@ var clock_speed := 1.0 / 60.0 # hours per second: a day lasts 24 minutes. 0 stop
 var _light: Array = []
 var _night := 0.85
 var _shown := -1.0
+var _who := Vector3.ZERO
 
 func _ready() -> void:
 	sky.shader = load("res://shaders/world/sky.gdshader")
@@ -165,6 +166,7 @@ func load_map(n: String) -> void:
 
 ## Called every frame with the place and speed of the player.
 func focus(pos: Vector3, vel: Vector3) -> void:
+	_who = pos
 	if map:
 		map.focus(pos, vel)
 
@@ -183,6 +185,7 @@ func _process(dt: float) -> void:
 	var cam := get_viewport().get_camera_3d()
 	if cam:
 		fill.global_basis = cam.global_basis * Basis(Vector3.RIGHT, -0.45) * Basis(Vector3.UP, 0.35)
+		gate.clear_view(cam.global_position, _who)
 	if gate.tick(dt):
 		_mood(gate.k)
 
@@ -231,6 +234,7 @@ func _paint_day() -> void:
 	sky.set_shader_parameter("moon", moon)
 	sky.set_shader_parameter("moon_tint", Vector3(0.85, 0.90, 1.0) if map_name == "metro" else Vector3(1.0, 0.22, 0.10))
 	sky.set_shader_parameter("stars", stars)
+	fill.light_energy = lerpf(1.6, 2.7, smoothstep(0.55, 1.0, _night)) if map_name == "metro" else (2.2 if map_name in ["castle", "throne", "station"] else 1.7)
 	map.daylight(_night)
 
 static func _day(i: int, part: int) -> Array:
