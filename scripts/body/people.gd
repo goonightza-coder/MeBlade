@@ -47,6 +47,9 @@ static func _ready_info() -> void:
 	info.body.merge(sets.body, true)
 	info.box.merge(sets.box, true)
 	for n in sets.box: info.box[n].append("sets") # where its file lies
+	var robes: Dictionary = bytes_to_var(FileAccess.get_file_as_bytes("res://assets/robes/robes.bin")) # the clothes and the flying arms of the schools
+	info.body.merge(robes.body, true)
+	info.box.merge(robes.box, true)
 	var f := PackedFloat32Array()
 	for r in info.pal:
 		f.append_array(PackedFloat32Array(r))
@@ -159,6 +162,33 @@ static func _pal_of(n: String, q: Array) -> ImageTexture:
 			f.append_array(PackedFloat32Array(r))
 		_own[n] = ImageTexture.create_from_image(Image.create_from_data(4, q.size(), false, Image.FORMAT_RGBAF, f.to_byte_array()))
 	return _own[n]
+
+## Clothes that are a body of their own instead of armour over the coat.
+static func robe(coat: String) -> bool: return coat.length() > 1 and info.body.has("o_m_" + coat) and info.body["o_m_" + coat].has("lin")
+static var _robes := {}
+## The painted stuff of a flying arm; one for all that look the same.
+static var _painted := {}
+static func painted(tex: String, power := 1.0) -> ShaderMaterial:
+	var k := tex + str(power)
+	if not _painted.has(k): _painted[k] = _mat("silk", {"c": load("res://assets/robes/%s_c.png" % tex), "e": load("res://assets/robes/%s_e.png" % tex), "power": power}, 0.0014)
+	return _painted[k]
+static func _robe_mats(n: String, w: Array) -> Array:
+	var h: Dictionary = info.body[n]
+	if not _robes.has(n):
+		var L := PackedVector4Array()
+		for q in h.lin: L.append(Vector4(q[0], q[1], q[2], q[3]))
+		while L.size() < 8: L.append(Vector4.ZERO)
+		_robes[n] = {}
+		for k in ["silk", "gauze"]:
+			if k in h.parts: _robes[n][k] = {"c": load("res://assets/robes/%s_c.png" % n), "e": load("res://assets/robes/%s_e.png" % n), "lin": L}
+	var o := []
+	for k in h.parts:
+		match k:
+			"silk": o.append(_mat("silk", _robes[n].silk, 0.0018)) # the player thins out alone
+			"gauze": o.append(_mat("gauze", _robes[n].gauze))
+			"hair": o.append(_mat("hair", {"hc0": lin(w[3]), "hc1": lin(w[4]), "strands": load(D + "strands.png")}, 0.0016))
+			"hand": o.append(_mat("body", {"pal": _pal_of(n, h.pal)}, 0.0016))
+	return o
 
 ## The file of a weapon: "l" and the like are steps of the class's own kind, longer words are weapons of the gods.
 static func arm_of(cls: String, tier: String) -> String:
@@ -296,15 +326,19 @@ static func _hold(r: Rig, mesh: String, bones: Array, mat: Material) -> Array:
 static func make(who: String, cls: String, tier := "l", coat := "r", me := {}, god := {}) -> Rig:
 	var w: Array = look(who, me)
 	var suit: bool = god.has("outfit")
-	var body := "o_%s_%s" % [w[0], god.outfit if suit else cls]
+	_ready_info()
+	var silk: bool = not suit and robe(coat)
+	var body := "o_%s_%s" % [w[0], god.outfit if suit else (coat if silk else cls)]
 	var r := _frame(body)
 	r.scale = Vector3(1.0 + 0.07 * me.get("wide", 0.0), 1.0 + 0.07 * me.get("tall", 0.0), 1.0 + 0.07 * me.get("wide", 0.0)) * (1.03 if w[0] == "m" else 0.98)
 	r.two_handed = false
-	var own := _mat("body", {"pal": _pal_of(body, info.body[body].pal) if suit else _coat(coat)}, 0.0020) # the player thins out alone
+	var wear: Array = _robe_mats(body, w) if silk else [_mat("body", {"pal": _pal_of(body, info.body[body].pal) if suit else _coat(coat)}, 0.0020)] # the player thins out alone
 	var arm := _mat("body", {"pal": _pal}, 0.0014)
 	var held := arm_of(cls, tier)
-	var arm2: ShaderMaterial = _mat("body", {"pal": _pal_of(held, info.box[held][2])}, 0.0014) if info.box[held].size() > 2 else arm
-	var b := _part(("res://assets/gods/" if suit else D) + body + ".res", [own])
+	var arm2: ShaderMaterial = arm
+	if info.box[held].size() > 4: arm2 = _mat("silk", {"c": load("res://assets/robes/%s_c.png" % held), "e": load("res://assets/robes/%s_e.png" % held)}, 0.0014)
+	elif info.box[held].size() > 2: arm2 = _mat("body", {"pal": _pal_of(held, info.box[held][2])}, 0.0014)
+	var b := _part(("res://assets/gods/" if suit else ("res://assets/robes/" if silk else D)) + body + ".res", wear)
 	b.set_instance_shader_parameter("tone", lin(w[2]))
 	_wear(r, b, info.body[body].bind)
 	var hm := _head_mats(who, me)
@@ -321,6 +355,7 @@ static func make(who: String, cls: String, tier := "l", coat := "r", me := {}, g
 	var extra: Array = [] # materials that came with single pieces
 	var arms := _hold(r, held, ["weapon", "hd_l"] if cls == "swift" else ["weapon"], arm2)
 	r.blade_len = info.box[held][1].y
+	if info.box[held].size() > 4: r.set_meta("swarm", tier) # it does not come alone, see fx/swarm.gd
 	if cls == "tank":
 		var board: String = me.get("shield", "") if me.get("shield", "") != "" else (tier if tier.length() == 1 else "g")
 		board = "w_" + board if board.length() > 1 else "w_shield_" + board
@@ -329,8 +364,8 @@ static func make(who: String, cls: String, tier := "l", coat := "r", me := {}, g
 		arms += _hold(r, board, ["shield"], arm3)
 	r.set_meta("arms", arms)
 	var more := []
-	var mats: Array = [own, arm, arm2] + extra + hm
-	if not suit and coat.length() > 1: # armour of a set goes over the coat, and what floats behind when the set is whole
+	var mats: Array = wear + [arm, arm2] + extra + hm
+	if not suit and not silk and coat.length() > 1: # armour of a set goes over the coat, and what floats behind when the set is whole
 		for n in ["x_suit_" + coat] + (["x_whole_" + coat] if me.get("whole", "") == coat else []):
 			var m := _mat("body", {"pal": _pal_of(n, info.body[n].pal)}, 0.0013)
 			var x := _part("res://assets/sets/%s.res" % n, [m])

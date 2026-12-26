@@ -856,6 +856,11 @@ func pages() -> void:
 		if p == "who":
 			await tap("one_2"); await frames(10); await snap("p_one"); await tap("looks"); await frames(10); await snap("p_make"); await tap("near"); await frames(4); await snap("p_make2"); g.hud.open("who")
 		if p == "shop": await tap("shelf_god"); await frames(3); await snap("p_shop2")
+		if p == "shop":
+			g.hud.fam = "phoen"; await tap("shelf_set"); await frames(3); await snap("p_shop3")
+			g.become("rin", "swift"); g.prof.gold += 9000000
+			for w in Pf.Sets.slots("phoen", "swift"): g.prof.add(Pf.piece("phoen", w, 20, "swift"))
+			g.prof.wear_set("phoen"); g.changed(); g.hud.open("gear"); await frames(4); await tap("man_0"); RenderingServer.render_loop_enabled = true; await frames(24); await snap("p_phoen"); g.hud.open("skill"); await frames(4); await snap("p_arts"); g.become("kael", "tank")
 	g.hud.close()
 
 ## The servants: called, put away, fighting alone, carrying one over land and through the air, page, bond, contract, keeping.
@@ -1244,8 +1249,9 @@ func sets() -> void:
 	var Sets = Pf.Sets
 	pf.items = pf.items.filter(func(t): return pf.owner_of(t) >= 0)
 	await go("throne")
+	var spot: Vector3 = g.me.position
 	for id in Sets.SET:
-		check("picture of the coat " + id, ResourceLoader.exists("res://assets/icons/coat_tank_%s.png" % id))
+		check("picture of the coat " + id, g.hud.pic("coat_tank_%s" % id) != null)
 		for c in Sets.SET[id].of:
 			g.become({"tank": "kael", "swift": "lyra", "mage": "neera", "great": "leon"}[c], c)
 			for w in Sets.slots(id, c):
@@ -1275,6 +1281,8 @@ func sets() -> void:
 				g.battle.clear()
 				g.show_.fx.clear()
 				g.battle.calm = true
+				g.me.position = spot # some skills carry him away, to an edge where nobody can stand before him
+				g.me.yaw = 0.0
 				var o: Vector3 = g.me.position
 				for q in [["frost", -1.4], ["stalker", 0.2], ["brute", 1.5]]: g.battle.add_foe(q[0], o + g.Battle.fwd(g.me.yaw) * 3.6 + Vector3(q[1], 0.3, 0).rotated(Vector3.UP, g.me.yaw), 60).locked = false
 				h.cd.clear(); h.busy = 0.0; h.buff.clear(); h.hp = h.hp_max
@@ -1283,7 +1291,7 @@ func sets() -> void:
 				var ok: bool = g.battle.skill(k)
 				await frames(30)
 				if k == hand[0]: await snap("set_%s_%s" % [id, c])
-				await frames(80 if k != "w_tort1" else 160)
+				await frames(80 if not k in ["w_tort1", "w_bell1"] else 160)
 				var blows: int = seen.get("hit", 0) - before
 				check("  %s (%s) lands %d blows" % [Sk.SKILL[k].name, k, blows], ok and blows >= 3)
 			for x in pf.items.duplicate():
