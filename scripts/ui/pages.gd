@@ -34,6 +34,7 @@ var _grab := "" # a slider under the finger
 var _down := false # a finger that came down on the page
 var one := false # the team page shows one person closely
 
+const SHUT := ["gear", "shop", "skill", "pet", "quest", "map", "warp", "set", "master", "who", "make"] # pages that cover the whole screen
 func open(p: String, why := "") -> void:
 	if page == "":
 		sel = main.prof.cur
@@ -264,6 +265,8 @@ func press(k: String) -> void:
 		var q: Dictionary = pf.set_
 		if a[1] == "quality":
 			q.quality = int(a[2])
+		elif a[1] == "fps":
+			q.fps = int(a[2])
 		else:
 			q[a[1]] = clampf(snappedf(q[a[1]] + (0.1 if a[2] == "+" else -0.1), 0.1), 0.0 if a[1] != "look" else 0.3, 1.0 if a[1] != "look" else 2.0)
 		main.settings()

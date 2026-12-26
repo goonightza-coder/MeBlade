@@ -10,6 +10,7 @@ var state := QUIET
 var gate := "" # the dungeon the gate leads to now
 var held := "" # a gate that has been won and stands open until its lord falls
 var wave := 0
+const DRILL := -7 # tag of those one only trains with
 var t := 0.0
 var wanted := "" # chosen at the board of the guild
 var here := "" # the map we are in
@@ -18,6 +19,7 @@ var rng := RandomNumberGenerator.new()
 var _struck := 0
 
 func setup() -> void:
+	if "drill" in w(): w().drill = true # the sword school stands in the city now
 	rng.randomize()
 	main.battle.happened.connect(_on)
 	main.place.world.roots_cleared.connect(_unlocked)
@@ -147,7 +149,7 @@ func tick(dt: float) -> void:
 			t += dt
 
 func left() -> int:
-	return main.battle.foes.filter(func(f): return f.alive() and not f.still).size()
+	return main.battle.foes.filter(func(f): return f.alive() and not f.still and f.tag != DRILL).size()
 
 func _wave() -> void:
 	wave += 1
@@ -192,7 +194,7 @@ func _fallen(f) -> void:
 		main.gain(20 + 6 * f.lv, 0, 1)
 		return
 	pf.kills += 1
-	if here == "dojo":
+	if here == "dojo" or f.tag == DRILL:
 		return
 	if main.battle.pet and pf.pet_learn(3 + f.lv / 2 if not f.boss else 60 + 6 * f.lv):
 		main.changed(false)

@@ -625,16 +625,18 @@ func _clip(id: String, r: Rect2, col: Color) -> void:
 func _options() -> void:
 	var q: Dictionary = main.prof.set_
 	var a := head("")
-	var L := [["quality", "ความสวยของภาพ"], ["music", "เสียงเพลง"], ["sound", "เสียงเอฟเฟกต์"], ["look", "ความไวกล้อง"], ["shake", "กล้องสั่น"], ["left", "ถนัดซ้าย (สลับข้างปุ่ม)"], ["swipe", "ตวัดนิ้วกลางจอเพื่อฟัน"], ["mates", "เพื่อนช่วยสู้"]]
+	var L := [["quality", "ความสวยของภาพ"], ["fps", "ความลื่น (30 ประหยัดแบต)"], ["music", "เสียงเพลง"], ["sound", "เสียงเอฟเฟกต์"], ["look", "ความไวกล้อง"], ["shake", "กล้องสั่น"], ["left", "ถนัดซ้าย (สลับข้างปุ่ม)"], ["swipe", "ตวัดนิ้วกลางจอเพื่อฟัน"], ["mates", "เพื่อนช่วยสู้"]]
 	for i in L.size():
-		var y := a.position.y + i * 66
+		var y := a.position.y + i * 59 - 3
 		var k: String = L[i][0]
-		pane(Rect2(a.position.x, y, 640, 60))
+		pane(Rect2(a.position.x, y + 2, 640, 56))
 		txt(Vector2(a.position.x + 18, y + 38), L[i][1], 22)
 		var x := a.position.x + 300
 		match k:
 			"quality":
 				for j in 3: box("set_quality_%d" % j, Rect2(x + j * 112, y + 7, 106, 46), ["เบา", "กลาง", "สวย"][j], int(q.quality) == j, 21)
+			"fps":
+				for j in 2: box("set_fps_%d" % [30, 60][j], Rect2(x + j * 168, y + 7, 162, 46), ["30 เฟรม", "60 เฟรม"][j], int(q.fps) == [30, 60][j], 21)
 			"left", "swipe":
 				box(k, Rect2(x, y + 7, 330, 46), "เปิดอยู่" if q[k] else "ปิดอยู่", q[k], 21)
 			"mates":

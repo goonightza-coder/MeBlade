@@ -166,6 +166,7 @@ func settings() -> void:
 	show_.loud = q.sound
 	eye.feel = q.look
 	eye.tremble = q.shake
+	Engine.max_fps = int(q.fps)
 	touch.left = q.left
 
 func _arrived(at: Transform3D) -> void:
@@ -206,6 +207,8 @@ func back_on_feet() -> void:
 	eye.behind(me)
 
 func _process(real: float) -> void:
+	var shut: bool = hud.page in Hud.SHUT # nobody sees the land behind these pages
+	if get_viewport().disable_3d != shut: get_viewport().disable_3d = shut
 	real = minf(real, 0.05)
 	var dt := real
 	if battle.stop > 0.0: # the weight of a blow
@@ -304,9 +307,14 @@ func _dart(v: Vector2) -> void:
 	battle.dodge()
 
 func practice() -> void:
+	if battle.foes.any(func(f): return f.alive() and f.tag != Story.DRILL) and place.world.map_name == "metro":
+		hud.say("มีมอนสเตอร์อยู่ในเมือง ปราบก่อนแล้วค่อยมาซ้อม")
+		return
 	battle.clear()
 	for i in 3:
-		battle.add_foe(["frost", "stalker", "brute"][i], me.position + Battle.fwd(me.yaw) * 4.0 + Vector3(-2.5 + 2.5 * i, 0.3, 0), prof.lv)
+		var side := Battle.fwd(me.yaw + PI / 2)
+		var at: Vector3 = place.world.push(me.position + Battle.fwd(me.yaw) * 4.0 + side * (-2.5 + 2.5 * i), 0.8)
+		battle.add_foe(["frost", "stalker", "brute"][i], at + Vector3(0, 0.3, 0), prof.lv).tag = Story.DRILL
 	hud.say("คู่ซ้อมมาแล้ว ไม่ได้ประสบการณ์แต่ลองท่าได้เต็มที่")
 
 func press(key: String) -> void:
