@@ -1,6 +1,7 @@
 extends SubViewport
 ## A little stage of its own for the pages: shows one person live, or takes the picture of a face.
 const People = preload("res://scripts/body/people.gd")
+const Flyer = preload("res://scripts/body/flyer.gd")
 const Actor = preload("res://scripts/body/actor.gd")
 var turn := 0.35
 var act: Actor
@@ -41,21 +42,31 @@ func _ready() -> void:
 
 func _place(face: bool, tall: float) -> void:
 	if face: cam.look_at_from_position(Vector3(0.0, 1.66 * tall, 1.55), Vector3(0, 1.615 * tall, 0))
+	elif not mount.is_empty(): cam.look_at_from_position(Vector3(0, 1.9, 6.0), Vector3(0, 0.98, 0))
 	else: cam.look_at_from_position(Vector3(0, 1.25, 5.4 if not wide else 8.2), Vector3(0, 1.10 if not wide else 1.35, 0))
 
 ## q: {who, cls, arm, coat, shield, me}; god: the parts of a shape. Call it every frame the figure is wanted.
-func stand(q: Dictionary, god := {}, armed := true, face := false) -> Texture2D:
+func stand(q: Dictionary, god := {}, armed := true, face := false, fly := {}) -> Texture2D:
 	_seen = 0
 	near = face
-	wide = god.has("back")
-	var s := str(q) + str(god) + str(armed)
+	wide = god.has("back") or not fly.is_empty()
+	var s := str(q) + str(god) + str(armed) + (str(fly.key) + str(fly.item.id) if not fly.is_empty() else "")
 	if s != _sign and _wait.is_empty():
 		_sign = s
 		_build(q, god, armed)
+		if not fly.is_empty():
+			var base := Node3D.new()
+			add_child(base)
+			mount = Flyer.put(fly, act.rig, base) + [base]
+			act.ride(true, Flyer.KIND[fly.kind])
 	_was = q
 	return get_texture()
 
+var mount: Array = []
 func _build(q: Dictionary, god: Dictionary, armed: bool) -> void:
+	for m in mount:
+		if is_instance_valid(m): m.queue_free()
+	mount = []
 	if act: act.rig.queue_free()
 	var look: Dictionary = q.me.duplicate()
 	look.shield = q.get("shield", "")
@@ -98,7 +109,13 @@ func tick(dt: float) -> void:
 		_place(near, act.rig.scale.y)
 		act.lock = maxf(act.lock, 0.0)
 		act.tick(dt, Vector2.ZERO, PI - turn)
+		if not mount.is_empty():
+			mount[-1].rotation.y = PI - turn
+			for m in mount: if m is MeshInstance3D: Flyer.beat(m, Time.get_ticks_msec() * 0.001, 0.6)
 	elif not on and act: # nobody looks any more
+		for m in mount:
+			if is_instance_valid(m): m.queue_free()
+		mount = []
 		act.rig.queue_free()
 		act = null
 		_sign = ""

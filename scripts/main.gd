@@ -259,6 +259,8 @@ func press(key: String) -> void:
 		"fly":
 			if me.riding:
 				me.landing = not me.landing
+			elif prof.flyer().is_empty():
+				hud.say("ยังไม่มีของที่บินได้ สวมอาวุธหรือโล่เกรดหายากขึ้นไป หรือของเทพที่มีปีก")
 			elif battle.me.alive() and not me.mount(place.world):
 				hud.say("ที่นี่เพดานต่ำ ขี่ดาบไม่ได้")
 		"hold": battle.hold(true)

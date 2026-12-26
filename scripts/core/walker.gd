@@ -10,7 +10,7 @@ const WALK := 2.2
 const FALL := 24.0
 const WIDE := 0.35
 const DASH := 15.0
-const FLY := 17.0
+var fly := {"speed": 17.0, "turn": 3.2, "climb": 9.0} # what carries one, see flyer.gd
 const HOVER := 0.35 # the feet stay this far over the ground while riding
 var vel := Vector3.ZERO
 var yaw := 0.0 # 0 looks along -z
@@ -125,8 +125,8 @@ func move(stick: Vector2, cam: Vector2, dt: float, world: Node3D) -> void:
 func _fly(stick: Vector2, cam: Vector2, dt: float, world: Node3D) -> void:
 	var tilt := cam.y + 0.24 # the camera rests a little above the figure
 	tilt = signf(tilt) * maxf(absf(tilt) - 0.12, 0.0)
-	var want := Basis.from_euler(Vector3(tilt, cam.x, 0)) * Vector3(stick.x, 0, stick.y) * FLY
-	want.y += climb * 9.0
+	var want: Vector3 = Basis.from_euler(Vector3(tilt, cam.x, 0)) * Vector3(stick.x, 0, stick.y) * fly.speed
+	want.y += climb * fly.climb
 	if landing:
 		want.y = -15.0
 	if _dash_t > 0.0:
@@ -134,7 +134,7 @@ func _fly(stick: Vector2, cam: Vector2, dt: float, world: Node3D) -> void:
 		want = _dash
 		vel = vel.lerp(want, 1.0 - exp(-dt * 14.0))
 	else:
-		vel = vel.lerp(want, 1.0 - exp(-dt * 3.2))
+		vel = vel.lerp(want, 1.0 - exp(-dt * fly.turn))
 	var p: Vector3 = world.push(position + vel * dt, WIDE + 0.15)
 	var y: float = world.floor_at(p.x, p.y + 0.5, p.z)
 	var top: float = world.ceiling() - 0.2
