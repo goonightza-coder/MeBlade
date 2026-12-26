@@ -1,6 +1,7 @@
 extends RefCounted
 ## Everything that belongs to the player and is kept: level, gold, things, skills, what has been done. Knows no scene.
 const S = preload("res://scripts/play/skills.gd")
+const Sets = preload("res://scripts/play/sets.gd")
 const GRADE := ["c", "r", "l", "n", "g"]
 const GNAME := ["ธรรมดา", "หายาก", "ตำนาน", "อภินิหาร", "เทพ"]
 const GCOL := [Color(0.72, 0.76, 0.84), Color(0.42, 0.68, 1.0), Color(1.0, 0.74, 0.30), Color(0.82, 0.45, 1.0), Color(1.0, 0.36, 0.30)]
@@ -11,15 +12,15 @@ const MAX_UP := 15
 ## the first and the second thing a slot gives, in hundredths, by grade; each grows with the level of the piece and with every +
 const GIVE := {"weapon": ["atk", [10, 20, 34, 52, 74], "", []], "armor": ["hp", [10, 20, 34, 52, 74], "def", [3, 5, 8, 11, 15]], "ring": ["crit", [3, 5, 8, 11, 15], "atk", [4, 7, 11, 16, 22]], "neck": ["cd", [2, 4, 6, 9, 12], "hp", [5, 9, 14, 20, 28]],
 	"shield": ["hp", [5, 9, 14, 20, 28], "def", [3, 5, 7, 10, 13]], "ear": ["pow", [4, 7, 11, 16, 22], "crit", [1, 2, 3, 4, 6]], "brace": ["atk", [4, 7, 11, 16, 22], "walk", [1, 2, 3, 4, 6]]}
-const WORD := {"atk": "พลังโจมตี", "hp": "เลือด", "def": "ป้องกัน", "crit": "คริติคอล", "cd": "ลดคูลดาวน์", "pow": "พลังสกิล", "walk": "ความเร็วเดิน", "regen": "ฟื้นเลือด", "gold": "ทองที่ได้", "dash": "หลบเพิ่ม"}
+const WORD := {"atk": "พลังโจมตี", "hp": "เลือด", "def": "ป้องกัน", "crit": "คริติคอล", "cd": "ลดคูลดาวน์", "pow": "พลังสกิล", "walk": "ความเร็วเดิน", "regen": "ฟื้นเลือด", "gold": "ทองที่ได้", "dash": "หลบเพิ่ม", "cdmg": "ดาเมจคริติคอล", "boss": "ดาเมจใส่บอส", "leech": "ดูดเลือด", "gauge": "เกจเต็มไว", "brk": "ทำบอสเสียหลัก"}
 const NAMES := {
 	"tank": ["ดาบทหารยาม", "ดาบอรุณ", "ดาบปีกตะวัน", "ดาบมังกรหยก", "ค้อนอสนีบาต"], "swift": ["มีดสอดแนม", "เขี้ยวราตรี", "มีดจันทรา", "มีดจิ้งจอกเพลิง", "ดาบเคียวสุริยคราส"],
 	"mage": ["ไม้เท้ากิ่งโอ๊ก", "ไม้เท้ากรงทอง", "ไม้เท้าวงโคจร", "ไม้เท้าราตรีดารา", "เคียวเก็บวิญญาณ"], "great": ["ดาบเหล็กบิ่น", "ดาบอักขระ", "ดาบธารลาวา", "ดาบใหญ่อสนี", "ตรีศูลเจ้าสมุทร"],
 	"armor": ["โค้ตฮันเตอร์ฝึกหัด", "โค้ตฮันเตอร์", "โค้ตขอบทองคำ", "โค้ตแสงอภินิหาร", "โค้ตเพลิงเทพ"],
 	"shield": ["โล่ไม้ขอบเหล็ก", "โล่อรุณ", "โล่ปีกตะวัน", "โล่เกล็ดมังกร", "โล่ตะวันโอลิมปัส"], "ear": ["ต่างหูเหล็ก", "ต่างหูไพลิน", "ต่างหูทองคำ"], "brace": ["กำไลหนัง", "กำไลเงินคราม", "กำไลสุริยัน"]}
 ## the things of the gods that are weapons: whose they are
-const HOLY := {"tank": ["tank_w_g", "spear_z"], "swift": ["swift_w_g"], "mage": ["mage_w_g"], "great": ["great_w_g", "gungnir"]}
-const AS_RELIC := {"tank_w_g": "hammer", "swift_w_g": "khopesh", "mage_w_g": "scythe", "great_w_g": "trident"}
+const HOLY := {"tank": ["tank_w_g", "spear_z"], "swift": ["swift_w_g", "w_fang"], "mage": ["mage_w_g", "w_wand"], "great": ["great_w_g", "gungnir"]}
+const AS_RELIC := {"tank_w_g": "hammer", "swift_w_g": "khopesh", "mage_w_g": "scythe", "great_w_g": "trident", "w_wand": "wand", "w_fang": "fang"}
 const RINGS := [["ring1", "ring2"], ["ring3", "ring4", "ring5", "ring6"], ["ring7", "ring8"], ["ring9", "ring10"], ["ring_raven", "ring_scarab"]]
 const EARS := [["ear3"], ["ear4"], ["ear5"], ["ear1", "ear2"], ["ear_soul"]]
 const BRACES := [["brace2"], ["brace3"], ["brace4"], ["brace1"], ["brace_hermes"]]
@@ -28,7 +29,7 @@ const INAME := {"ring1": "แหวนตราทหาร", "ring2": "แห�
 	"neck1": "สร้อยเหรียญป้อม", "neck2": "สร้อยเขี้ยวหมาป่า", "neck3": "สร้อยหยดไพลิน", "neck4": "สร้อยสุริยัน", "neck5": "สร้อยจันทร์เสี้ยว", "neck6": "สร้อยดวงใจป่า", "neck7": "สร้อยหน้ากากจิ้งจอก", "neck8": "สร้อยสายดารา", "neck_ra": "สร้อยเนตรสุริยะ", "neck_skull": "สร้อยหัวกะโหลก",
 	"ear1": "ต่างหูหยก", "ear2": "ต่างหูสายฟ้า", "ear_soul": "ต่างหูตะเกียงวิญญาณ", "brace1": "กำไลดาราล้อม", "brace_hermes": "กำไลปีกวายุ", "spear_z": "หอกอัสนีบาต", "gungnir": "หอกราชันเหนือ"}
 const CHANCE := [100, 100, 100, 100, 95, 90, 80, 70, 60, 50, 42, 35, 28, 22, 16]
-const BAG := 120
+const BAG := 160
 
 ## the five gifts one spends points on: name, what a point brings
 const ATTR := {"str": ["พลัง", "โจมตี +1.5%"], "vit": ["กาย", "เลือด +2.5% ป้องกัน +0.2%"], "agi": ["ว่องไว", "คริติคอล +0.4% เดิน +0.3%"], "int": ["ปัญญา", "พลังสกิล +2% คูลดาวน์ -0.2%"], "luk": ["โชค", "ทอง +1.5% คริติคอล +0.2%"]}
@@ -153,7 +154,29 @@ func thing(slot: String, g: int, level: int, c := "", rng: RandomNumberGenerator
 		"armor": o.pic = "coat_%s" % GRADE[g]
 		"ring": o.pic = RINGS[g][r.randi() % RINGS[g].size()]
 		"neck": o.pic = NECKS[g][r.randi() % NECKS[g].size()]
-	return o
+	return gift(o, r)
+
+## Gives a thing its options and its power by chance.
+static func gift(t: Dictionary, r: RandomNumberGenerator = null) -> Dictionary:
+	if r == null: r = RandomNumberGenerator.new()
+	t.opt = Sets.roll(t.slot, t.g, r)
+	t.perk = Sets.roll_perk(t.slot, t.g, r)
+	return t
+## A piece of a set for a slot; weapons need the class.
+static func piece(set_id: String, slot: String, level: int, c := "", r: RandomNumberGenerator = null) -> Dictionary:
+	var q: Dictionary = Sets.PIECE[set_id]
+	if slot == "weapon" and not q.has(c): c = Sets.SET[set_id].of[0]
+	var pic: String = q[c if slot == "weapon" else slot][0]
+	return gift({"id": 0, "slot": slot, "g": Sets.SET[set_id].g, "lv": level, "up": 0, "cls": c if slot == "weapon" else "", "pic": pic if pic != "" else "coat_" + set_id}, r)
+## Rolls the options anew: "ok" or "no".
+func reroll_cost(t: Dictionary) -> Array: return [[400, 1500, 6000, 16000, 40000][t.g], [1, 2, 5, 9, 15][t.g]]
+func reroll(t: Dictionary) -> bool:
+	var c := reroll_cost(t)
+	if gold < c[0] or stones < c[1]: return false
+	gold -= c[0]
+	stones -= c[1]
+	gift(t)
+	return true
 
 func add(t: Dictionary) -> Dictionary:
 	t.id = next
@@ -168,7 +191,8 @@ func by_id(id: int) -> Dictionary:
 	return {}
 
 static func title(t: Dictionary) -> String:
-	var n: String = INAME.get(t.pic, "")
+	var n: String = Sets.name_of(t.pic)
+	if n == "": n = INAME.get(t.pic, "")
 	if n == "": n = NAMES[t.cls if t.slot == "weapon" else t.slot][t.g]
 	return n + (" +%d" % t.up if t.up > 0 else "")
 
@@ -182,12 +206,17 @@ static func gives(t: Dictionary) -> Array:
 		o.append([q[2], q[3][t.g] * (k if q[2] in ["atk", "hp"] else slow)])
 	return o
 
+## The options as they count now, a little more with every +: [[what, hundredths, golden], ...]
+static func opts(t: Dictionary) -> Array:
+	return t.get("opt", []).map(func(q): return [q[0], q[1] * (1.0 + 0.02 * t.up), q[2]])
+
 static func power(t: Dictionary) -> int:
 	if t.is_empty():
 		return 0
 	var s := 0.0
-	for q in gives(t):
-		s += q[1] * {"atk": 10.0, "hp": 8.0, "def": 14.0, "crit": 16.0, "cd": 16.0, "pow": 9.0, "walk": 14.0}[q[0]]
+	for q in gives(t) + opts(t):
+		s += q[1] * {"atk": 10.0, "hp": 8.0, "def": 14.0, "crit": 16.0, "cd": 16.0, "pow": 11.0, "walk": 14.0, "cdmg": 5.0, "boss": 6.0, "leech": 40.0, "gauge": 4.0, "brk": 3.0, "regen": 300.0, "gold": 1.0}[q[0]]
+	if t.get("perk", "") != "": s += 60.0
 	return roundi(s)
 
 func key_of(t: Dictionary) -> String:
@@ -215,7 +244,47 @@ static func holy(n: String, level: int) -> Dictionary: # the thing with that nam
 			if AS_RELIC.get(p, p) == n:
 				o.merge({"slot": "weapon", "cls": c, "pic": p}, true)
 	if o.slot == "": o.slot = {"neck": "neck", "ring": "ring", "ear_": "ear", "brac": "brace"}[n.substr(0, 4)]
+	return gift(o)
+## How many pieces of each set somebody wears: {set: number}.
+func sets_of(i := cur, c := "") -> Dictionary:
+	var o := {}
+	for s in SLOT:
+		if s == "shield" and (c if c != "" else crew[i].cls) != "tank": continue
+		var t := worn_in(s, c, i)
+		if not t.is_empty() and Sets.of(t) != "": o[Sets.of(t)] = o.get(Sets.of(t), 0) + 1
 	return o
+## The set that is whole (six pieces), "" when none is.
+func whole(i := cur, c := "") -> String:
+	var n := sets_of(i, c)
+	for s in n:
+		if n[s] >= 6: return s
+	return ""
+## The skills the weapon brings; how well it knows them grows with every third +.
+func arts(i := cur, c := "") -> Array:
+	return Sets.ARTS.get(worn_in("weapon", c, i).get("pic", ""), [])
+func art_lv(i := cur, c := "") -> int:
+	return mini(10, 1 + int(worn_in("weapon", c, i).get("up", 0)) / 3)
+## What lies under the four keys: first the skills of the weapon, then those chosen from the book.
+func hand(i := cur) -> Array:
+	var o: Array = arts(i).slice(0, 4)
+	var k := kit(i)
+	for j in range(o.size(), 4):
+		for id in [k[j]] + k + S.CLASS[crew[i].cls].pick + S.BOOK[crew[i].cls]:
+			if not id in o:
+				o.append(id)
+				break
+	return o
+## Puts on every piece of a set that lies in the bag, the best of each.
+func wear_set(set_id: String, i := cur) -> int:
+	var n := 0
+	for s in Sets.slots(set_id, crew[i].cls):
+		var best := {}
+		for t in items:
+			if t.slot == s and Sets.of(t) == set_id and (s != "weapon" or t.cls == crew[i].cls) and owner_of(t) in [-1, i] and (best.is_empty() or power(t) > power(best)): best = t
+		if not best.is_empty():
+			wear(best, i)
+			n += 1
+	return n
 ## What somebody can turn into: {of, parts, skills, names}; empty without a thing of the gods.
 func god_of(i := cur) -> Dictionary:
 	var o := {}
@@ -234,12 +303,26 @@ func god_of(i := cur) -> Dictionary:
 func stats(c := "", i := cur) -> Dictionary:
 	var p: Dictionary = crew[i]
 	if c == "": c = p.cls
-	var o := {"atk": 0.0, "hp": 0.0, "def": 0.0, "crit": 12.0, "cd": 0.0, "pow": 0.0, "walk": 0.0, "gold": 0.0, "regen": 0.0, "dash": 0.0}
+	var o := {"atk": 0.0, "hp": 0.0, "def": 0.0, "crit": 12.0, "cd": 0.0, "pow": 0.0, "walk": 0.0, "gold": 0.0, "regen": 0.0, "dash": 0.0, "cdmg": 0.0, "boss": 0.0, "leech": 0.0, "gauge": 0.0, "brk": 0.0}
+	var perks := {}
 	for s in SLOT:
 		var t := worn_in(s, c, i)
 		if not t.is_empty() and (s != "shield" or c == "tank"):
-			for q in gives(t):
+			for q in gives(t) + opts(t):
 				o[q[0]] += q[1]
+			if t.get("perk", "") != "": perks[t.perk] = true
+	var worn_sets := sets_of(i, c)
+	var full := ""
+	for s in worn_sets:
+		var q: Dictionary = Sets.SET[s]
+		if worn_sets[s] >= 2:
+			for x in q.two: o[x[0]] += x[1]
+		if worn_sets[s] >= 4:
+			for x in q.four: o[x[0]] += x[1]
+			perks[q.perk] = true
+		if worn_sets[s] >= 6: full = s
+	var known_well: Dictionary = skill.duplicate()
+	for id in arts(i, c): known_well[id] = maxi(skill_lv(id), art_lv(i, c))
 	var a: Dictionary = p.st
 	o.atk += a.str * 1.5
 	o.hp += a.vit * 2.5
@@ -256,11 +339,12 @@ func stats(c := "", i := cur) -> Dictionary:
 	var k: Dictionary = S.CLASS[c]
 	var grow := pow(1.09, lv - 1)
 	return {"lv": lv, "atk": k.atk * grow * (1.0 + o.atk / 100.0), "hp": k.hp * grow * (1.0 + o.hp / 100.0), "def": minf(o.def, 60.0), "crit": minf(o.crit, 70.0), "cd": minf(o.cd, 45.0),
-		"pow": o.pow, "walk": minf(o.walk, 40.0), "gold": o.gold, "regen": o.regen, "dash": int(o.dash), "skill": skill, "kit": kit(i) if c == p.cls else k.pick, "god": god_of(i)}
+		"pow": o.pow, "walk": minf(o.walk, 40.0), "gold": o.gold, "regen": o.regen, "dash": int(o.dash), "skill": known_well, "kit": hand(i) if c == p.cls else k.pick, "god": god_of(i),
+		"cdmg": o.cdmg, "boss": o.boss, "leech": minf(o.leech, 12.0), "gauge": o.gauge, "brk": o.brk, "perk": perks, "whole": full, "six": Sets.SET[full].six if full != "" else {}}
 
 func fight_power(i := cur) -> int:
 	var s := stats("", i)
-	return roundi(s.atk * 12.0 * (1.0 + s.pow / 250.0) + s.hp * 0.9 + s.crit * 4.0 + s.def * 6.0 + s.cd * 5.0)
+	return roundi(s.atk * 12.0 * (1.0 + s.pow / 250.0) * (1.0 + s.crit * s.cdmg / 20000.0) * (1.15 if s.whole != "" else 1.0) + s.hp * 0.9 + s.crit * 4.0 + s.def * 6.0 + s.cd * 5.0)
 
 func price(t: Dictionary) -> int:
 	return int([400, 2500, 15000, 60000, 200000][t.g] * (1.0 + 0.08 * t.lv) * (1.0 + 0.25 * t.up))
@@ -395,6 +479,11 @@ func unpack(q) -> bool:
 		ok.append(whole)
 	crew = ok if not ok.is_empty() else [person("kael", "tank", "เคล")]
 	cur = clampi(cur, 0, crew.size() - 1)
+	for t in items: # things from before there were options get theirs now
+		if t is Dictionary and not t.has("opt"):
+			var r := RandomNumberGenerator.new()
+			r.seed = hash([t.id, t.pic])
+			gift(t, r)
 	team = team.filter(func(j): return j >= 0 and j < crew.size() and j != cur)
 	for i in crew.size():
 		if worn_in("weapon", "", i).is_empty() or worn_in("armor", "", i).is_empty() or (crew[i].cls == "tank" and worn_in("shield", "", i).is_empty()): arm_best(i)

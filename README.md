@@ -10,6 +10,9 @@
 - ปุ่ม: โจมตี หลบ สกิล 4 ช่อง ปุ่มประจำสาย (ยกโล่ ท่าสวน ชาร์จเวท ง้างดาบ) ไม้ตาย ร่างเทพ ขี่ดาบบิน
 - ทีมสูงสุด 4 คน พาไปด้วยได้ 3 คน แตะรูปเพื่อสลับไปเล่นตัวนั้น สร้างตัวละครเองได้
 - สกิล 47 แบบ สกิลติดตัว 8 แบบ ของเทพ 12 ชิ้น สกิลเทพ 18 แบบ ของสวมใส่ 7 ช่อง 5 เกรด ตีบวกถึง +15
+- สกิลมาจากอาวุธ: เกรดธรรมดาให้ 1 ช่อง หายาก 2 ตำนาน 3 อภินิหารและเทพ 4 ช่อง ช่องที่เหลือเลือกจากสมุดสกิล อาวุธของเซ็ตมีท่าเฉพาะที่เล่มอื่นไม่มี (24 ท่า)
+- ออปชัน 1 ถึง 5 อย่างตามเกรด (14 ชนิด มีออปชันทองแรงขึ้นครึ่งเท่า) พลังพิเศษ 14 แบบ สุ่มออปชันใหม่ได้
+- 12 เซ็ต ครบ 2 / 4 / 6 ชิ้นได้โบนัส ครบ 6 ท่าเฉพาะของอาวุธเปลี่ยนรูป และมีของลอยหลังตัว
 - ประตูมิติเปิดกลางเมือง ปราบมอนสเตอร์ 3 ระลอก แล้วเข้าดันเจี้ยน ทำลายผนึก ล้มบอส จบที่จอมมาร
 
 ## ไฟล์สำหรับ Play Store
@@ -50,6 +53,9 @@ push เข้า branch `store` แล้ว `.github/workflows/store.yml` จ�
 |---|---|
 | ค่าสกิล ศัตรู ท่าบอส เลเวลดันเจี้ยน | `scripts/play/skills.gd` (เป็นตาราง) |
 | ของสวมใส่ ราคา โอกาสตีบวก ค่าเริ่มต้น | `scripts/play/profile.gd` |
+| ออปชัน พลังพิเศษ สกิลที่ติดมากับอาวุธ เซ็ตและโบนัส | `scripts/play/sets.gd` (เป็นตาราง) |
+| หน้าตาของท่าเฉพาะอาวุธ | `scripts/fx/arms.gd` |
+| โมเดลอาวุธ โล่ เกราะ ของลอยหลัง สัตว์แสงของเซ็ต | `tools/art/arms/make.py` สีอยู่ใน `colours.py` แล้วแปลงด้วย `bake.gd -- /tmp/meblade_art/sets sets` ไอคอนถ่ายด้วย `tools/art/icons_sets.tscn` |
 | ลำดับเหตุการณ์ ของรางวัล | `scripts/play/story.gd` |
 | ของเทพและร่างที่ได้ | `RELIC` ใน `scripts/play/skills.gd` ชิ้นส่วนอยู่ใน `assets/gods` ทำจาก `tools/art/gods.py` |
 | ภาพตัวอย่างสกิล | รัน `res://tools/clips.tscn` ใหม่ ได้ `assets/clips` |
@@ -58,7 +64,7 @@ push เข้า branch `store` แล้ว `.github/workflows/store.yml` จ�
 
 ปั้นโมเดลใหม่ (ต้นฉบับอยู่ใน `tools/art/src.tar.xz` ตัวปั้นชุดและอาวุธอยู่ใน `tools/art/forge` หัวและผมอยู่ใน `tools/art/heads`)
 ```
-pip install numpy scipy scikit-image trimesh embreex meshoptimizer
+pip install numpy scipy scikit-image trimesh embreex meshoptimizer mapbox_earcut
 python3 tools/art/monsters.py /tmp/foes          # ศัตรูและบอสทั้งหมด หรือใส่ชื่อต่อท้ายเพื่อทำบางตัว
 godot --headless --script res://tools/art/bake.gd -- /tmp/foes
 python3 tools/art/slim.py                        # คน ชุด อาวุธ ออกที่ /tmp/meblade_art/people
@@ -82,7 +88,7 @@ godot --headless --fixed-fps 30 res://tools/play.tscn
 ทดสอบเดิน หมุนกล้อง ชนกำแพง ผ่านประตู และตรวจว่าฉากมีคำสั่งครบตาม WORLD.md
 
 `play.tscn` เล่นทั้งเกมผ่านการแตะ: หน้าเมนู ของ ต่อสู้ 4 สาย ขี่ดาบ มอนสเตอร์บุกเมือง บอส 12 ตัว ดันเจี้ยนครบรอบ และเซฟ
-เลือกบางส่วนด้วย `-- --only=raid` (look bag fight fly raid lords story book gods hold mates person lesson master keep) ถ้ามีจอใส่ `--only=count` เพื่อนับสามเหลี่ยมทุกแผนที่ หรือ `--shots=/tmp/x` เพื่อเก็บภาพ
+เลือกบางส่วนด้วย `-- --only=raid` (look bag fight fly raid lords story book gods sets hold mates person lesson master keep) ถ้ามีจอใส่ `--only=count` เพื่อนับสามเหลี่ยมทุกแผนที่ หรือ `--shots=/tmp/x` เพื่อเก็บภาพ
 
 ## APK
 ทุกครั้งที่ push เข้า `main` GitHub Actions จะทดสอบแล้วสร้าง APK (arm64) เก็บใน Artifacts

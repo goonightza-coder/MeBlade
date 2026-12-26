@@ -72,10 +72,11 @@ func _ready() -> void:
 	await start(true)
 	if arg.has("store"): check("the version to give away starts small", g.prof.gold == 3000 and g.prof.stones == 20 and g.battle.rule.is_empty())
 	var only: String = arg.get("only", "all")
-	for q in [["look", look], ["bag", bag], ["fight", fight], ["fly", fly], ["raid", raid], ["lords", lords], ["story", story], ["book", book], ["gods", gods], ["hold", hold], ["mates", mates], ["person", person], ["lesson", lesson], ["master", master], ["keep", keep]]:
-		if only in ["all", q[0]]:
+	for q in [["look", look], ["bag", bag], ["fight", fight], ["fly", fly], ["raid", raid], ["lords", lords], ["story", story], ["book", book], ["gods", gods], ["sets", sets], ["hold", hold], ["mates", mates], ["person", person], ["lesson", lesson], ["master", master], ["keep", keep]]:
+		if only == "all" or q[0] in only.split(","):
 			print("== ", q[0])
 			await q[1].call()
+	if only == "film": await film()
 	if only == "count": await count()
 	if only == "ride": await ride()
 	if only == "cost": await cost()
@@ -144,6 +145,8 @@ func bag() -> void:
 	check("a better weapon makes stronger", pf.on(t) and g.battle.me.atk > was * 1.1)
 	was = g.battle.me.atk
 	for i in 3:
+		await tap("tabg_up")
+		await frames(1)
 		await tap("up")
 		await frames(2)
 	check("strengthened to +3", t.up == 3 and g.battle.me.atk > was)
@@ -186,11 +189,12 @@ func bag() -> void:
 	check("buys a weapon", pf.items.size() == n + 1)
 	g.hud.open("skill")
 	await frames(2)
-	await tap("b_" + g.battle.me.kit[0])
+	var from_book: String = pf.kit()[0] # one of the book, not of the weapon
+	await tap("b_" + from_book)
 	await frames(2)
-	await tap("t_" + g.battle.me.kit[0])
+	await tap("t_" + from_book)
 	await frames(2)
-	check("learns a skill", pf.skill_lv(g.battle.me.kit[0]) == 2)
+	check("learns a skill", pf.skill_lv(from_book) == 2)
 	pf.quests[0].have = pf.quests[0].need
 	g.hud.open("quest")
 	await frames(2)
@@ -292,6 +296,8 @@ func hunt(secs: float, ok: Callable, shots := "", immortal := true) -> bool:
 	var t := 0.0
 	var k := 0
 	var done := false
+	var stood := 0 # frames against a wall
+	var last_at := Vector3.INF
 	while t < secs:
 		var b = g.battle
 		if immortal: b.me.hp = maxf(b.me.hp, b.me.hp_max * 0.5)
@@ -304,8 +310,11 @@ func hunt(secs: float, ok: Callable, shots := "", immortal := true) -> bool:
 			f = g.story._near(func(q): return not q.locked)
 		if f and b.me.alive():
 			var far: float = Vector2(f.pos.x - g.me.position.x, f.pos.z - g.me.position.z).length()
-			if far > 16.0: # the way there is not what is tested here
+			stood = stood + 1 if g.me.position.distance_to(last_at) < 0.02 and far > 6.0 else 0
+			last_at = g.me.position
+			if far > 16.0 or stood > 90: # the way there is not what is tested here
 				beside(f, 5.0)
+				stood = 0
 			var danger: bool = b.foes.any(func(q): return q.st == 2 and q.t > q.mv.wind - 0.12 and q.pos.distance_to(g.me.position) < 7.0) or b.marks.any(func(m): return m.t < 0.15 and m.pos.distance_to(g.me.position) < m.r)
 			stick(toward(f.pos) if far > f.k.rad + 1.6 else Vector2.ZERO)
 			g.eye.yaw = lerp_angle(g.eye.yaw, atan2(g.me.position.x - f.pos.x, g.me.position.z - f.pos.z), 0.15)
@@ -352,15 +361,24 @@ func raid() -> void:
 
 ## Every lord falls, uses all his moves and gives something.
 func lords() -> void:
+	var dice := RandomNumberGenerator.new() # the same options every time
+	dice.seed = 11
 	for d in (arg.map.split(",") if arg.has("map") else ["station", "tale", "forest", "ice", "desert", "sea", "castle", "throne"]):
 		await go(d)
 		g.prof.lv = g.prof.dungeon_lv(d) + 2
 		for s in Pf.SLOT: # dressed as one is when one gets here
 			for c in (Sk.ORDER if s == "weapon" else [""]):
-				var t: Dictionary = g.prof.add(g.prof.thing(s, 1 if g.prof.lv < 14 else 2, g.prof.lv, c))
+				var t: Dictionary = g.prof.add(g.prof.thing(s, 1 if g.prof.lv < 14 else 2, g.prof.lv, c, dice))
 				t.up = mini(10, g.prof.lv / 3)
 				g.prof.wear(t)
 		g.become(["aria", "leon", "rin", "shin"][d.length() % 4], arg.get("cls", ["great", "swift", "tank", "mage"][d.length() % 4]))
+		if arg.has("dress"): # how much faster with a whole set: --dress=lion
+			for x in Pf.Sets.slots(arg.dress, g.prof.cls):
+				var t: Dictionary = g.prof.add(Pf.piece(arg.dress, x, g.prof.lv, g.prof.cls))
+				t.up = mini(10, g.prof.lv / 3)
+				g.prof.wear(t)
+			g.changed()
+			print("   whole: ", g.battle.me.whole)
 		var floors: Array = range(5) if d == "castle" else [0]
 		for n in floors:
 			for f in g.battle.foes.duplicate(): # the seals and the small ones are tested in "story"
@@ -389,7 +407,7 @@ func lords() -> void:
 			print("   %s: %.0f s, moves %s, broken %d, hurt %d, dodged %d, %.0f of life left" % [f.k.name, secs[0] / 30.0, moves, seen.get("broken", 0), seen.get("hurt", 0), seen.get("dodged", 0), f.hp])
 			if arg.has("secs"): continue
 			check(f.kind + " falls", ok)
-			check(f.kind + " used different moves", moves.size() >= 2)
+			check(f.kind + " used different moves", moves.size() >= 2 or secs[0] < 40 * 30) # with lucky options some fall early
 			for i in 110: await frames(1)
 			check("reward card", g.hud.page == "result" and g.prof.items.size() > items)
 			if n == 0: await snap(d + "_card")
@@ -593,6 +611,7 @@ func mates() -> void:
 	three(Vector3(0, 0, -4), 8)
 	for f in g.battle.foes: f.st = 1
 	g.me.put(Vector3(0, 0, 2.0), 0.0); g.eye.behind(g.me)
+	for h in g.battle.heroes: h.perk = {} # thorns would hit for the one who only stands there
 	var by := {}
 	var see := func(w, d): if w == "hit": by[d.by.id] = by.get(d.by.id, 0) + 1
 	g.battle.happened.connect(see)
@@ -613,7 +632,7 @@ func mates() -> void:
 	await frames(20); await snap("m_swap")
 	stick(Vector2(0, -1)); await frames(20); stick(Vector2.ZERO)
 	# when one falls another goes on
-	g.battle.me.safe = 0.0; g.battle.me.buff.clear()
+	g.battle.me.safe = 0.0; g.battle.me.buff.clear(); g.battle.me.perk = {} # nothing he wears may save him
 	was = g.battle.me
 	g.battle.clear()
 	var f = g.battle.add_foe("frost", g.me.position + Vector3(0, 0, -2), 8)
@@ -860,3 +879,150 @@ func four() -> void:
 	if arg.has("crew"): # everybody along
 		while g.prof.crew.size() < 4: g.prof.add_person(Pf.person(["rin", "neera", "leon", "mira"][g.prof.crew.size()], ["swift", "mage", "great", "tank"][g.prof.crew.size()], "x"))
 		g.changed()
+
+
+## The sets: every piece, what 2, 4 and 6 give, the skills of their weapons, options, the shop and old saves.
+func sets() -> void:
+	var pf = g.prof
+	var Sets = Pf.Sets
+	pf.items = pf.items.filter(func(t): return pf.owner_of(t) >= 0)
+	await go("throne")
+	for id in Sets.SET:
+		check("picture of the coat " + id, ResourceLoader.exists("res://assets/icons/coat_tank_%s.png" % id))
+		for c in Sets.SET[id].of:
+			g.become({"tank": "kael", "swift": "lyra", "mage": "neera", "great": "leon"}[c], c)
+			for w in Sets.slots(id, c):
+				var t: Dictionary = pf.add(Pf.piece(id, w, 20, c))
+				check("%s %s: %s" % [id, w, Pf.title(t)], g.hud.pic(t.pic) != null or w == "armor")
+				if t.opt.size() != Sets.OPTS[t.g]: check("options of " + t.pic, false)
+			pf.wear_set(id)
+			g.changed()
+			await frames(3)
+			var h = g.battle.me
+			var hand: Array = h.hand()
+			check("%s for %s is whole, %s" % [id, c, hand], h.whole == id and hand.size() == 4 and hand.slice(0, 1) == Sets.ARTS[pf.worn_in("weapon").pic].slice(0, 1))
+			for k in hand:
+				if not Sets.own(k): continue
+				g.battle.clear()
+				g.show_.fx.clear()
+				g.battle.calm = true
+				var o: Vector3 = g.me.position
+				for q in [["frost", -1.4], ["stalker", 0.2], ["brute", 1.5]]: g.battle.add_foe(q[0], o + g.Battle.fwd(g.me.yaw) * 3.6 + Vector3(q[1], 0.3, 0).rotated(Vector3.UP, g.me.yaw), 60).locked = false
+				h.cd.clear(); h.busy = 0.0; h.buff.clear(); h.hp = h.hp_max
+				await frames(3)
+				var before: int = seen.get("hit", 0)
+				var ok: bool = g.battle.skill(k)
+				await frames(30)
+				if k == hand[0]: await snap("set_%s_%s" % [id, c])
+				await frames(80 if k != "w_tort1" else 160)
+				var blows: int = seen.get("hit", 0) - before
+				check("  %s (%s) lands %d blows" % [Sk.SKILL[k].name, k, blows], ok and blows >= 3)
+			for x in pf.items.duplicate():
+				if pf.owner_of(x) < 0: pf.items.erase(x)
+	g.battle.calm = false
+	# parts of two sets
+	g.become("kael", "tank")
+	for q in [["zeus", "weapon"], ["zeus", "armor"], ["zeus", "neck"], ["zeus", "ring"], ["odin", "shield"], ["odin", "brace"], ["lion", "ear"]]: pf.wear(pf.add(Pf.piece(q[0], q[1], 20, "tank")))
+	g.changed()
+	var n: Dictionary = pf.sets_of()
+	var st: Dictionary = pf.stats()
+	check("four of one and two of another", n.zeus == 4 and n.odin == 2 and st.perk.has("thunder") and st.whole == "")
+	# the page
+	pf.gold += 9000000
+	pf.stones += 900
+	var t: Dictionary = pf.worn_in("weapon")
+	g.hud.open("gear")
+	g.hud.pick = t.id
+	await frames(2)
+	await snap("page_values")
+	for q in ["arts", "set", "up"]:
+		await tap("tabg_" + q)
+		await frames(2)
+		await snap("page_" + q)
+	await tap("tabg_")
+	await frames(2)
+	var was: String = str(t.opt)
+	await tap("roll")
+	await frames(2)
+	await tap("roll")
+	await frames(2)
+	check("options can be rolled anew", str(t.opt) != was)
+	g.hud.open("shop")
+	await frames(2)
+	await tap("shelf_set")
+	await frames(2)
+	await tap("fam_tort")
+	await frames(2)
+	await snap("shop_sets")
+	await tap("setall")
+	await frames(2)
+	await tap("setall")
+	await frames(2)
+	await tap("wearset_tort")
+	await frames(3)
+	check("a whole set from the shop is worn", g.battle.me.whole == "tort")
+	g.hud.open("skill")
+	await frames(2)
+	await tap("slot_k_0")
+	await frames(2)
+	await snap("page_skill")
+	check("the first key belongs to the weapon", g.hud.look_at == "w_tort1")
+	g.hud.open("gear")
+	await frames(3)
+	await snap("page_whole")
+	g.hud.close()
+	# keeping, and what was kept before there were options
+	var b: Dictionary = bytes_to_var(var_to_bytes(pf.bundle()))
+	var p2 = Pf.new()
+	check("kept with its options", p2.unpack(b) and p2.whole() == "tort" and str(p2.worn_in("weapon").opt) == str(pf.worn_in("weapon").opt))
+	for x in b.d.items:
+		x.erase("opt")
+		x.erase("perk")
+	var p3 = Pf.new()
+	check("an old save gets options", p3.unpack(b) and p3.items.all(func(x): return x.opt.size() == Sets.OPTS[x.g]))
+	# loot
+	var got := 0
+	for i in 400:
+		if Sets.of(g.story.roll(20, [0, 0, 40, 40, 20])) != "": got += 1
+	check("half of the good loot belongs to sets: %d of 400" % got, got > 130 and got < 280)
+
+## For the camera: one skill after the other. --set=lion --cls=tank --every=2
+func film() -> void:
+	var pf = g.prof
+	RenderingServer.render_loop_enabled = true
+	await go("throne")
+	g.hud.visible = arg.has("hud")
+	var k := 0
+	var stand: Vector3 = g.me.position
+	var face: float = g.me.yaw
+	for id in (arg.set.split(",") if arg.has("set") else Pf.Sets.SET.keys()):
+		for c in ([arg.cls] if arg.has("cls") else Pf.Sets.SET[id].of):
+			g.become({"tank": "kael", "swift": "lyra", "mage": "neera", "great": "leon"}[c], c)
+			for w in Pf.Sets.slots(id, c): pf.add(Pf.piece(id, w, 20, c))
+			pf.wear_set(id)
+			g.changed()
+			g.battle.clear()
+			g.show_.fx.clear()
+			g.battle.calm = true
+			g.me.put(stand, face)
+			var o: Vector3 = g.me.position
+			for q in [["frost", -1.6, 4.0], ["stalker", 0.2, 4.8], ["brute", 1.7, 4.0]]: g.battle.add_foe(q[0], o + g.Battle.fwd(g.me.yaw) * q[2] + Vector3(q[1], 0.3, 0).rotated(Vector3.UP, g.me.yaw), 90).locked = false
+			g.eye.behind(g.me)
+			g.eye.yaw = g.me.yaw + float(arg.get("side", "0.45"))
+			g.eye.tilt = -0.24
+			var h = g.battle.me
+			h.cd.clear(); h.busy = 0.0; h.buff.clear(); h.hp = h.hp_max
+			await frames(20)
+			for s in h.hand():
+				if not Pf.Sets.own(s) or (arg.has("id") and arg.id != s) or (arg.has("first") and s != h.hand()[0]): continue
+				h.cd.clear(); h.busy = 0.0
+				g.battle.skill(s)
+				print("# ", s, " ", k)
+				for i in int(arg.get("n", "72")) + (56 if s == "w_tort1" else 0):
+					await frames(1)
+					if i % int(arg.get("every", "2")) == 0:
+						await RenderingServer.frame_post_draw
+						get_viewport().get_texture().get_image().save_jpg("%s_%05d.jpg" % [arg.get("shots", "/tmp/film"), k], 0.92)
+						k += 1
+			for x in pf.items.duplicate():
+				if pf.owner_of(x) < 0: pf.items.erase(x)
