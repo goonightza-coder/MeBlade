@@ -1,10 +1,12 @@
 shader_type spatial;
 render_mode cull_disabled, specular_schlick_ggx;
 #include "res://shaders/people/people.gdshaderinc"
+#include "res://shaders/people/flow.gdshaderinc"
 uniform vec3 hc0; uniform vec3 hc1; uniform sampler2D strands : repeat_enable, filter_linear_mipmap;
 instance uniform vec3 hit : instance_index(2) = vec3(0.0);
 instance uniform float tuck : instance_index(3) = 0.0; // short hair stays inside a standing collar
 varying vec3 along; varying float fine;
+void vertex() { flow(VERTEX, NORMAL, UV2); }
 void fragment() {
 	if (tuck > 0.5 && COLOR.a < 0.5) discard;
 	THIN

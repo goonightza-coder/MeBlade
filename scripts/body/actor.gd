@@ -46,6 +46,7 @@ func arm(on: bool, now := false) -> void:
 
 const Stance = preload("res://scripts/body/stance.gd")
 var stance := Stance.new()
+var blown := false # the cloth is still in the wind
 var air := Vector3.ZERO # while flying: speed 0..1, the curve, up or down
 
 func ride(on: bool, how := {}) -> void:
@@ -135,3 +136,6 @@ func tick(dt: float, v: Vector2, yaw: float) -> void:
 			hop_t = -1.0
 			rig.position.y = 0.0
 	rig.advance(dt)
+	if riding or blown:
+		blown = stance.gust != Vector4.ZERO
+		stance.blow(rig)

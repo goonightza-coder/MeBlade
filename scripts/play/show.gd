@@ -283,6 +283,7 @@ func _wake(dt: float) -> void:
 	if not main.me.riding:
 		return
 	trail_t += dt
+	Flyer.follow(mount, hero.stance)
 	for m in mount: Flyer.beat(m, Time.get_ticks_msec() * 0.001, 1.0 if main.me.climb > 0.0 else 0.55)
 	var v: Vector3 = main.me.vel
 	if trail_t > 0.06 and v.length() > 4.0:

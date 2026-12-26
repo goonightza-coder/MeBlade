@@ -311,6 +311,7 @@ static func make(who: String, cls: String, tier := "l", coat := "r", me := {}, g
 	h.mesh = _shaped("h_" + w[1], w[1], me.get("m", {}))
 	h.set_instance_shader_parameter("tuck", 1.0 if w[7] and not suit else 0.0)
 	_wear(r, h, info.body["h_" + w[1]].bind)
+	h.set_meta("hair", true)
 	if god.get("crown", "") == "anubis": # a cloth crown leaves no room for hair
 		h.set_surface_override_material(1, _nothing())
 	var e := _part(D + "e_%s.res" % w[1], [hm[2], hm[3]], false)

@@ -113,6 +113,7 @@ func tick(dt: float) -> void:
 		act.tick(dt, Vector2.ZERO, PI - turn)
 		if not mount.is_empty():
 			mount[-1].rotation.y = PI - turn
+			Flyer.follow(mount, act.stance)
 			for m in mount: if m is MeshInstance3D: Flyer.beat(m, Time.get_ticks_msec() * 0.001, 0.6)
 	elif not on and act: # nobody looks any more
 		for m in mount:
