@@ -5,15 +5,16 @@ const S = preload("res://scripts/play/skills.gd")
 const P = preload("res://scripts/play/profile.gd")
 const Guard = preload("res://scripts/world/foes.gd")
 const Books = preload("res://scripts/play/books.gd")
-enum { CALM, ALARM, RAID, WON, QUIET }
+const Rift = preload("res://scripts/play/rift.gd")
+const Breach = preload("res://scripts/play/breach.gd")
+const DOOR := [Vector3(14.9, 0, 0.6), -PI / 2, 0.19] # in the hall of the guild: its foot, which way it looks, how big
 var main: Node
-var state := QUIET
-var gate := "" # the dungeon the gate leads to now
-var held := "" # a gate that has been won and stands open until its lord falls
-var wave := 0
+var breach := Breach.new() # gates that burst in the streets
+var door: Rift # the quiet gate in the guild
+var door_at := Transform3D(Basis.IDENTITY, Vector3(0, 1.4, -40))
+var _door_t := 0.0
 const DRILL := -7 # tag of those one only trains with
-var t := 0.0
-var wanted := "" # chosen at the board of the guild
+var wanted := "" # the dungeon one is on the way to
 var here := "" # the map we are in
 var boss = null
 var rng := RandomNumberGenerator.new()
@@ -22,6 +23,8 @@ var _struck := 0
 func setup() -> void:
 	if "drill" in w(): w().drill = true # the sword school stands in the city now
 	rng.randomize()
+	breach.main = main
+	breach.rng.randomize()
 	main.battle.happened.connect(_on)
 	main.place.world.roots_cleared.connect(_unlocked)
 	if main.place.world.has_signal("chest_opened"):
@@ -34,16 +37,14 @@ func arrive(map: String) -> void:
 	here = map
 	boss = null
 	main.battle.clear()
-	state = QUIET
+	main.battle.folk.clear()
+	_struck = 0
+	if map == wanted: wanted = ""
+	if door: door.queue_free()
+	door = null
 	if map == "metro":
-		if held != "": # it was won but its lord still lives
-			gate = held
-			w().set_gate(true, held)
-			state = WON
-		else:
-			state = CALM
-			t = 14.0 if main.prof.cleared.is_empty() else 40.0
-			gate = ""
+		_set_door()
+		breach.arrive()
 	elif S.DUN.has(map):
 		_fill(map)
 
@@ -95,85 +96,50 @@ func _unlocked() -> void:
 	main.hud.banner("ผนึกแตกครบแล้ว", "ทางไปหาบอสเปิดแล้ว", Color(1.0, 0.75, 0.35))
 
 # ---------------------------------------------------------------- the city
-func may_enter(to: String) -> bool:
-	if here == "metro" and S.DUN.has(to):
-		return state == WON or (state == CALM and gate == "")
-	return true
+## The gate in the guild: every dungeon can be entered from the beginning, in any order.
+func door_pos() -> Vector3: return door_at.origin
+func door_out() -> Vector3: return door_at.basis.z
+func at_door() -> bool:
+	return here == "metro" and door != null and main.me.position.distance_to(door_at.origin) < 4.2
+## Where one stands when one comes back out of it.
+func back_at() -> Transform3D:
+	var o := door_out()
+	return Transform3D(Basis(Vector3.UP, atan2(-o.x, -o.z)), door_at.origin + o * 5.0)
 
-func open_gate(d: String) -> void: # from the board
+func _set_door() -> void:
+	for r in w().map.rooms:
+		if r.called == "guild": door_at = r.transform * Transform3D(Basis(Vector3.UP, DOOR[1]), DOOR[0])
+	door = Rift.new()
+	main.add_child(door)
+	door.put(door_at.origin, door_out(), DOOR[2])
+	door.gate.ground.visible = false
+	_door_view()
+func _door_view() -> void:
+	door.show_to(wanted if wanted != "" else (main.prof.next_dungeon() if main.prof.next_dungeon() != "" else "castle"))
+
+func want(d: String) -> void: # chosen on the page far away from the door: the way there is shown
 	wanted = d
-	held = ""
-	if here == "metro":
-		main.battle.clear()
-		w().set_gate(false, gate if gate != "" else d)
-		state = CALM
-		t = 3.0
+	if door: _door_view()
+
+func leave() -> void:
+	if here == "metro": breach.leave()
+	if door: door.queue_free()
+	door = null
+
+func may_enter(to: String) -> bool:
+	return not (here == "metro" and S.DUN.has(to)) # the old way through the square is shut for good
 
 func tick(dt: float) -> void:
-	if here != "metro":
-		return
-	match state:
-		CALM:
-			t -= dt
-			if t <= 0.0:
-				gate = wanted
-				wanted = ""
-				if gate == "":
-					gate = main.prof.next_dungeon()
-				if gate == "": # all is done: any of them, and stronger than before
-					gate = S.PATH[rng.randi() % S.PATH.size()]
-				state = ALARM
-				t = 4.0
-				_struck = 0
-				w().set_gate(true, gate)
-				main.hud.banner("ประตูมิติเปิดกลางเมือง", main.place.name_of(gate) + "  Lv.%d" % main.prof.dungeon_lv(gate), S.DUN[gate].col)
-				main.show_.play("roar", -2.0, 0.6)
-		ALARM:
-			t -= dt
-			if t <= 0.0:
-				state = RAID
-				wave = 0
-				_wave()
-		RAID:
-			var n := left()
-			if n == 0 or (n <= 1 and wave < 3 and t > 6.0):
-				if wave < 3:
-					_wave()
-				elif n == 0:
-					state = WON
-					held = gate
-					var lv: int = main.prof.dungeon_lv(gate)
-					main.gain(120 + 30 * lv, 1500 + 500 * lv, 6 + lv / 3, "ป้องกันเมืองสำเร็จ")
-					var pf: P = main.prof
-					if pf.known.is_empty() and pf.copies(Books.FIRST[pf.cls]) == 0: main.found_book(Books.FIRST[pf.cls]) # the very first one suits the weapon in the hand
-					elif rng.randf() < Books.RAID: main.found_book(Books.pick(pf, Books.HOME[gate], rng))
-					main.hud.banner("ปราบมอนสเตอร์หมดแล้ว", "เดินเข้าประตูมิติเพื่อล่าบอส", S.DUN[gate].col)
-					w().mend()
-					main.keep()
-			t += dt
-
-func left() -> int:
-	return main.battle.foes.filter(func(f): return f.alive() and not f.still and f.tag != DRILL).size()
-
-func _wave() -> void:
-	wave += 1
-	t = 0.0
-	var d: Dictionary = S.DUN[gate]
-	var o: Vector3 = w().gate_pos()
-	var goals: Array = w().targets()
-	var out: Vector3 = (goals[0] - o) * Vector3(1, 0, 1)
-	out = out.normalized() if out.length() > 0.1 else Vector3(0, 0, 1)
-	var n: int = 3 + wave
-	var side := Vector3(out.z, 0, -out.x)
-	for i in n:
-		var p: Vector3 = w().push(o + out * (3.5 + 1.8 * (i / 4)) + side * ((i % 4) - 1.5) * 2.0, 0.6)
-		var kind: String = d.foes[i % d.foes.size()] if d.foes.size() > 0 else "stalker"
-		var f = main.battle.add_foe(kind, p, main.prof.dungeon_lv(gate))
-		f.goal = goals[(i + wave) % goals.size()]
-		f.st = main.battle.MARCH
-		f.yaw = atan2(-out.x, -out.z)
-		main.battle.happened.emit("come", {"foe": f})
-	main.hud.pop("ระลอก %d / 3" % wave, S.DUN[gate].col)
+	if here != "metro": return
+	breach.tick(dt)
+	if door:
+		door.tick(dt, main.eye.global_position, main.me.position)
+		door.visible = main.me.position.distance_to(door_at.origin) < 60.0
+		_door_t = maxf(_door_t - dt, 0.0)
+		var p: Vector3 = main.me.position
+		if _door_t <= 0.0 and absf(door.before(p)) < 0.7 and door.beside(p) < door.wide * 0.8 and absf(p.y - door_at.origin.y) < 4.0: # walked right into it
+			_door_t = 4.0
+			main.hud.open("quest", "door")
 
 # ---------------------------------------------------------------- blows and their consequences
 func _on(what: String, d: Dictionary) -> void:
@@ -182,7 +148,7 @@ func _on(what: String, d: Dictionary) -> void:
 			if d.dead:
 				_fallen(d.foe)
 		"smash":
-			if here == "metro" and _struck < 14:
+			if here == "metro" and _struck < 5:
 				_struck += 1
 				w().strike(d.at + Vector3(rng.randf_range(-2.5, 2.5), 0, rng.randf_range(-2.5, 2.5)), 1.0)
 		"combo":
@@ -197,6 +163,11 @@ func _fallen(f) -> void:
 		main.hud.pop("ผนึกแตก เหลืออีก %d" % n if n > 0 else "ผนึกแตกครบแล้ว", f.k.col)
 		main.gain(20 + 6 * f.lv, 0, 1)
 		return
+	var part := 1.0
+	if f.tag == Breach.TAG: # shared with the hunters
+		part = breach.fallen(f)
+		if part < 0.05: return
+		part = clampf(part * 1.3, 0.2, 1.0)
 	pf.kills += 1
 	if here == "dojo" or f.tag == DRILL:
 		return
@@ -206,15 +177,15 @@ func _fallen(f) -> void:
 	main.trained(10 if not f.boss else (70 if f.k.has("guard") else 160))
 	pf.tell("kill", f.kind)
 	if not f.boss:
-		main.gain(12 + 4 * f.lv, rng.randi_range(30, 60) * (4 + f.lv) / 4, 1 if rng.randf() < 0.35 else 0)
-		if rng.randf() < 0.10:
+		main.gain(int((12 + 4 * f.lv) * part), int(rng.randi_range(30, 60) * (4 + f.lv) / 4 * part), 1 if rng.randf() < 0.35 * part else 0)
+		if rng.randf() < 0.10 * part:
 			main.found_thing(roll(f.lv, [58, 34, 8, 0, 0]))
-		if rng.randf() < Books.FOE: main.found_book(Books.pick(pf, Books.HOME.get(here if here != "metro" else gate, Books.HOME.station), rng))
+		if rng.randf() < Books.FOE * part: main.found_book(Books.pick(pf, Books.HOME.get(here if here != "metro" else breach.to, Books.HOME.station), rng))
 		return
 	if f.k.has("guard"): # a good thing and a purse, but the dungeon goes on
 		w().guards.erase(f.home)
-		main.gain(60 + 28 * f.lv, 2000 + 700 * f.lv, 5 + f.lv / 3, "ล้มผู้พิทักษ์")
-		main.found_thing(roll(f.lv, [0, 45, 43, 12, 0]))
+		main.gain(int((60 + 28 * f.lv) * part), int((2000 + 700 * f.lv) * part), int((5 + f.lv / 3) * part), "ล้มผู้พิทักษ์")
+		if part > 0.35: main.found_thing(roll(f.lv, [0, 45, 43, 12, 0]))
 		if rng.randf() < Books.GUARD: main.found_book(Books.pick(pf, Books.HOME.get(here, Books.all()), rng))
 		main.keep()
 		return
@@ -228,7 +199,7 @@ func _fallen(f) -> void:
 		loot.append(P.piece(q, L[rng.randi() % L.size()], f.lv, c, rng))
 	if f.kind == "b_demon":
 		loot = [roll(f.lv, [0, 0, 30, 50, 20]), roll(f.lv, [0, 0, 30, 50, 20]), roll(f.lv, [0, 0, 0, 0, 100])]
-	if not pf.items.any(func(t): return t.slot == "weapon" and t.g > 0): # the first one that has skills suits the hand
+	if not pf.items.any(func(t): return t.slot == "weapon" and t.g > 0 and t.cls == pf.cls): # the first one that has skills suits the hand
 		loot[0] = pf.thing("weapon", 1, f.lv, pf.cls, rng)
 	var read := [Books.of_lord(pf, here, rng)]
 	if rng.randf() < 0.35: read.append(Books.pick(pf, Books.HOME.get(here, Books.all()), rng))
@@ -252,12 +223,9 @@ func _fallen(f) -> void:
 func _cleared(d: String) -> void:
 	var pf: P = main.prof
 	pf.cleared[d] = pf.cleared.get(d, 0) + 1
-	if d != "castle":
-		held = ""
 	if d == "throne": # the end, and a new beginning with stronger foes
 		pf.round_ += 1
 		pf.castle = 0
-		held = ""
 		for k in S.PATH:
 			pf.cleared.erase(k)
 
@@ -301,13 +269,10 @@ func roll(lv: int, odds: Array) -> Dictionary:
 func aim() -> Array:
 	var me: Vector3 = main.me.position
 	if here == "metro":
-		match state:
-			CALM: return ["ประตูมิติจะเปิดใน %d วินาที" % ceili(t), Vector3.INF]
-			ALARM: return ["มอนสเตอร์กำลังมา", w().gate_pos()]
-			RAID:
-				var f = _near(func(q): return not q.still)
-				return ["ปราบมอนสเตอร์ เหลือ %d ตัว  ระลอก %d/3" % [left(), wave], f.pos + Vector3(0, 1.5, 0) if f else w().gate_pos()]
-			WON: return ["เข้าประตูไป" + main.place.name_of(gate), w().gate_pos() + Vector3(0, 2, 0)]
+		var way: Vector3 = door_pos() + Vector3(0, 2, 0)
+		if wanted != "": return ["ไป%s  เข้าทางประตูในสมาคม" % main.place.name_of(wanted), way]
+		if breach.busy(): return breach.aim()
+		if main.prof.cleared.is_empty() and main.prof.taught.has("breach"): return ["เข้าดันเจี้ยนได้ที่ประตูในสมาคม", way]
 	if here == "castle":
 		var n: int = w().floor_of(me.y)
 		if main.prof.castle >= S.LORDS.size():

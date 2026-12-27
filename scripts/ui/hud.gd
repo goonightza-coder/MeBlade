@@ -4,6 +4,7 @@ extends "res://scripts/ui/beasts.gd"
 const LAY := {"attack": [0, 0, 76], "dodge": [-158, -28, 52], "hold": [-57, -149, 52], "fly": [42, -258, 38], "super": [-26, -352, 46], "god": [-214, -314, 44], "s0": [-291, 23, 44], "s1": [-271, -96, 44], "s2": [-208, -194, 44], "s3": [-120, -257, 44], "pet": [-322, -200, 38], "arm": [52, -146, 39]}
 const SKILL_C := {"fire": Color(1.0, 0.50, 0.20), "bolt": Color(0.50, 0.62, 1.0), "ice": Color(0.50, 0.90, 1.0), "meteor": Color(1.0, 0.38, 0.18), "heal": Color(0.50, 1.0, 0.60), "rage": Color(1.0, 0.30, 0.25), "vanish": Color(0.62, 0.42, 1.0)}
 const RANK := [[100, "SSS", Color(1.0, 0.30, 0.26)], [70, "SS", Color(1.0, 0.42, 0.75)], [45, "S", Color(1.0, 0.72, 0.28)], [28, "A", Color(0.85, 0.52, 1.0)], [14, "B", Color(0.45, 0.72, 1.0)], [5, "C", Color(0.62, 0.95, 0.80)], [0, "", Color(0.85, 0.88, 1.0)]]
+const Hunter = preload("res://scripts/play/hunter.gd")
 const Lit = preload("res://scripts/fx/arms.gd")
 var last := 0.0
 var msg := ""
@@ -27,7 +28,8 @@ func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	for c in ProjectSettings.get_global_class_list():
 		if c["class"] == "WorldMinimap" and not main.place.flat:
-			map = load(c.path).new()
+			map = load("res://scripts/ui/chart.gd").new()
+			map.main = main
 			map.world = main.place.world
 			map.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			map.show_behind_parent = false
@@ -176,6 +178,7 @@ func _play() -> void:
 			draw_polygon(PackedVector2Array([r.position, Vector2(r.end.x, 0), r.end, Vector2(r.position.x, r.end.y)]), PackedColorArray([a, b, b, a] if q[1] else [b, a, a, b]))
 	_me(s, h, col)
 	_goal(s)
+	_names()
 	_foes()
 	_boss(s)
 	_numbers()
@@ -308,6 +311,21 @@ func _foes() -> void:
 		var k: float = f.hp / f.hp_max
 		txt(p - Vector2(0, 6), "%s  Lv.%d" % [f.k.name, f.lv] if not f.still else f.k.name, 16, Color(PALE, 0.9), 1, fb, 4)
 		bar(Rect2(p.x - 48, p.y, 96, 6), k, k, Color(0.95, 0.22, 0.34) if not f.still else f.k.col)
+
+## Who the hunters of the city are, for those who come near.
+func _names() -> void:
+	var cam: Camera3D = main.eye
+	for h in main.battle.folk:
+		var at: Vector3 = h.body.position + Vector3(0, 2.15, 0)
+		var far := cam.global_position.distance_to(at)
+		if far > 24.0 or cam.is_position_behind(at): continue
+		var p := cam.unproject_position(at)
+		if not Rect2(Vector2.ZERO, size).grow(-20).has_point(p): continue
+		var q: Array = Hunter.ALL[h.body.who]
+		var fight: bool = h.body.post != Vector3.INF
+		txt(p - Vector2(0, 6), "%s  Lv.%d" % [q[0], h.lv], 16, Color(0.66, 0.90, 1.0, 0.95), 1, fb, 4)
+		if fight: bar(Rect2(p.x - 40, p.y, 80, 5), h.hp / h.hp_max, h.hp / h.hp_max, Color(0.35, 0.80, 1.0))
+		elif far < 11.0: txt(p + Vector2(0, 11), q[12], 14, Color(PALE, 0.8), 1, ft, 4)
 
 func _boss(s: Rect2) -> void:
 	var near = main.story._near(func(q): return q.boss and not q.st in [0, 6])

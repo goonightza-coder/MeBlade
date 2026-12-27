@@ -352,35 +352,163 @@ func hunt(secs: float, ok: Callable, shots := "", immortal := true) -> bool:
 	stick(Vector2.ZERO)
 	return done
 
-## The gate opens, three waves come, the way in is free.
+## No gate bursts while something else is being tried.
+func peace() -> void:
+	var br = g.story.breach
+	br.state = br.QUIET; br.t = 9999.0; br.real = false
+	if br.rift: br.rift.queue_free()
+	br.rift = null
+	g.battle.folk.clear()
+	g.battle.foes.assign(g.battle.foes.filter(func(f): return f.tag != br.TAG))
+
+## Gates burst in the streets: monsters walk out of them, hunters come, who helps gets his share. Dungeons are entered in the guild.
 func raid() -> void:
 	await go("metro")
 	g.become("kael", "great")
-	g.prof.cleared = {}
-	g.prof.lv = 6
+	var pf = g.prof
+	var br = g.story.breach
+	pf.cleared = {}; pf.known = []; pf.books = {}; pf.taught.erase("breach")
+	pf.lv = 6
 	g.changed()
-	g.story.held = ""
 	g.story.arrive("metro")
-	g.story.t = 0.2
-	await frames(20)
-	check("the gate opens", g.story.state == g.story.ALARM and g.story.gate == "station")
-	await frames(110)
-	check("monsters come out", g.story.state == g.story.RAID and g.battle.foes.size() >= 4)
-	check("one cannot slip in", not g.story.may_enter("station"))
-	await snap("raid0")
-	# left alone they walk into the city and break things
-	var far0: float = g.battle.foes[0].pos.distance_to(g.battle.foes[0].goal)
-	g.me.put(g.place.world.push(Vector3(48, 0, 40), 0.5), 0.0)
-	seen = {}
-	for i in 1500:
+	check("nothing in the square opens any more", not g.place.world.gate.open and g.place.world.exit_at(g.place.world.gate_pos() + Vector3(0, 1, 0)) == "")
+	var sky: bool = g.place.world.gate.open
+	br.t = 0.1
+	await frames(10)
+	check("the first gate bursts near the player", br.state == br.OPEN and br.to == "station" and br.far() < 50.0 and br.real)
+	check("nobody stands about before it is open", g.battle.foes.is_empty())
+	# they walk out through it, one or two at a time
+	var born := {}
+	var good := true
+	var through := true
+	var most := 0
+	var burst := 0
+	for i in 900:
 		await frames(1)
-		if seen.get("smash", 0) > 1: break
-	print("   first walked from ", far0, " to ", g.battle.foes[0].pos.distance_to(g.battle.foes[0].goal))
-	check("they reach the houses and smash them", seen.get("smash", 0) > 1)
-	var ok: bool = await hunt(150.0, func(): return g.story.state == g.story.WON, "raid")
-	check("three waves beaten", ok and g.story.wave == 3)
-	check("the way in is free", g.story.may_enter("station"))
-	print("   level ", g.prof.lv, " gold ", g.prof.gold, " things ", g.prof.items.size())
+		g.battle.me.hp = g.battle.me.hp_max
+		var new := 0
+		for f in br.mine():
+			if not born.has(f.id):
+				born[f.id] = f.locked
+				new += 1
+				if br.rift.before(f.pos) > 0.0 or not f.locked: good = false
+			elif born[f.id] and not f.locked:
+				born[f.id] = false
+				if br.rift.beside(f.pos) > br.rift.wide or br.rift.before(f.pos) > 4.0: through = false
+		burst = maxi(burst, new)
+		most = maxi(most, br.mine().size())
+		if i == 200: await snap("raid0")
+	check("all begin behind the gate, %d of them" % born.size(), good and born.size() >= 5)
+	check("and come out through it", through)
+	check("never more than two at once, never more than five about", burst <= 2 and most <= br.AT_ONCE)
+	check("a hunter has come", g.battle.folk.size() == 1 and g.battle.folk[0].body.post != Vector3.INF)
+	# nobody goes in
+	var map: String = g.place.world.map_name
+	g.battle.calm = true
+	for back in [1.0, -1.0]:
+		g.me.put(br.at + br.out * 3.0 * back, atan2(br.out.x, br.out.z) + (0.0 if back > 0.0 else PI)); g.eye.behind(g.me)
+		stick(Vector2(0, -1)); await frames(50); stick(Vector2.ZERO)
+		check("one cannot walk through it from %s" % ("the front" if back > 0.0 else "behind"), br.rift.before(g.me.position) * back > 0.5 and g.place.world.map_name == map)
+	g.battle.calm = false
+	# whoever only looks on gets nothing, and the hunters win
+	g.me.put(br.at + br.out * 40.0, 0.0)
+	seen = {}
+	var gold: int = pf.gold
+	for i in 3600:
+		await frames(1)
+		if not br.busy(): break
+	check("the hunters close it alone", br.state == br.SHUT and br.help == 0.0)
+	check("and nothing is paid for looking on", pf.gold == gold)
+	print("   hunters fell %d times, houses hit %d times" % [seen.get("up", 0), seen.get("smash", 0)])
+	await frames(200)
+	check("the gate is gone and the next one will come", br.rift == null and br.state == br.QUIET and br.t > 100.0)
+	check("day and night went on by themselves", sky == g.place.world.gate.open)
+	# with the player
+	pf.taught.erase("breach")
+	br.burst()
+	g.me.put(br.at + br.out * 12.0, atan2(br.out.x, br.out.z)); g.eye.behind(g.me)
+	var xp: int = pf.lv * 100000 + pf.exp
+	var ok: bool = await hunt(150.0, func(): return not br.busy(), "raid")
+	check("closed together, my share %d%%" % roundi(br.share() * 100), ok and br.share() > 0.3)
+	check("gold, experience and the first book for it", pf.gold > gold and pf.lv * 100000 + pf.exp > xp and pf.copies(Pf.Books.FIRST.great) > 0)
+	print("   level ", pf.lv, " gold ", pf.gold, " things ", pf.items.size())
+	# far away it is only counted
+	peace()
+	g.me.put(Vector3(0, 0, 25), 0.0)
+	br.burst(6, 0)
+	check("a far gate costs nothing", br.far() > br.NEAR)
+	var n := 0
+	for i in 5400:
+		await frames(1)
+		n = maxi(n, br.mine().size())
+		if not br.busy(): break
+	check("and is closed by the hunters", not br.busy() and n == 0)
+	# a great one
+	peace()
+	for k in 2:
+		br.burst(3, 1)
+		if k == 0:
+			check("a great gate has a leader", br.chief != "" and br.men.size() == 3)
+			br.come = 2; br.once = false
+			g.me.put(br.at + br.out * 14.0, atan2(br.out.x, br.out.z)); g.eye.behind(g.me)
+			ok = await hunt(200.0, func(): return not br.busy(), "great")
+			check("the leader falls and it closes", ok and br.led)
+			check("no more than three hunters", g.battle.folk.size() <= 3)
+		else: # the hunters lose: it waits for somebody
+			br.state = br.LOST; br.come = 5; br.men = []; br.t = 0.0
+			g.me.put(br.at + br.out * 200.0, 0.0)
+			await frames(300)
+			check("a lost gate stays", br.state == br.LOST)
+			g.story.leave(); g.story.arrive("metro")
+			check("and is still there after a journey", br.state == br.LOST and br.rift != null)
+			br.t = 239.9
+			await frames(30)
+			check("until others come", br.state == br.OPEN and br.men.size() == 3)
+	peace()
+	# the door in the guild
+	pf.cleared = {}; pf.lv = 6
+	g.me.put(Vector3(0, 0, 25), 0.0)
+	await frames(5)
+	g.hud.open("quest"); await frames(2)
+	check("all eight can be chosen from the beginning", Sk.DUN.keys().all(func(d): return g.hud.keys.has("g_" + d)))
+	g.hud.press("g_desert"); g.hud.close()
+	await frames(2)
+	check("far from the door it shows the way", g.place.world.map_name == "metro" and g.story.wanted == "desert" and g.story.aim()[1].distance_to(g.story.door_pos()) < 4.0)
+	g.me.put(g.story.door_pos() + g.story.door_out() * 3.0, 0.0)
+	await frames(3)
+	check("the door offers itself", g.near.get("kind", "") == "door")
+	g.battle.me.calm = 9.0
+	await frames(1)
+	await tap("use"); await frames(2)
+	check("and opens the choice", g.hud.page == "quest" and g.hud.arg == "door")
+	g.hud.close(); await frames(130)
+	g.me.put(g.story.door_pos() + g.story.door_out() * 2.5, atan2(g.story.door_out().x, g.story.door_out().z)); g.eye.behind(g.me)
+	stick(Vector2(0, -1)); await frames(30); stick(Vector2.ZERO)
+	check("walking in opens it too", g.hud.page == "quest" and g.hud.arg == "door")
+	g.hud.press("g_desert")
+	for i in 900:
+		await frames(1)
+		if g.ready_to_walk and g.place.world.map_name == "desert": break
+	check("one is there", g.place.world.map_name == "desert" and g.story.wanted == "")
+	await frames(5)
+	g.travel("metro")
+	for i in 900:
+		await frames(1)
+		if g.ready_to_walk and g.place.world.map_name == "metro": break
+	await frames(3)
+	check("and comes back into the guild", g.me.position.distance_to(g.story.door_pos()) < 7.0 and g.place.world.map.room == "guild" if "room" in g.place.world.map else g.me.position.distance_to(g.story.door_pos()) < 7.0)
+	# hunters stroll about while it is quiet
+	g.me.put(Vector3(0, 0, 25), 0.0)
+	for i in 900:
+		await frames(1)
+		if g.battle.folk.size() >= 2: break
+	var from: Array = g.battle.folk.map(func(h): return h.body.position)
+	var way := 0.0
+	for i in 600:
+		await frames(1)
+		if g.battle.folk.size() >= 2: way = maxf(way, g.battle.folk[0].body.position.distance_to(from[0]))
+	check("two hunters walk about the square, %.0f m" % way, g.battle.folk.size() == 2 and way > 5.0)
+	peace()
 
 ## Every lord falls, uses all his moves and gives something.
 func lords() -> void:
@@ -500,9 +628,7 @@ func story() -> void:
 			g.hud.close()
 			await frames(1)
 	await go("metro")
-	g.story.t = 0.2
-	await frames(10)
-	check("the next gate leads on", g.story.gate == "tale")
+	check("the next one is recommended", g.prof.next_dungeon() == "tale")
 
 ## What was saved is there again.
 ## Every skill of the book: worn by a finger, used once, and it does what it says.
@@ -604,7 +730,7 @@ func gods() -> void:
 	check("it does not run out", me.god_t > 0.0 and me.hand()[0] == Sk.RELIC.gungnir[2][0])
 	await go("metro")
 	check("and stays on the way to another place", me.god_t > 0.0)
-	g.story.t = 999.0
+	peace()
 	pf.crew[pf.cur].fly = "w_great"
 	await tap("fly"); await frames(30)
 	check("a god flies on his own wings", g.me.riding and g.show_.mount.is_empty() and g.show_.wings.size() == 1)
@@ -931,12 +1057,13 @@ func bare() -> void:
 		pf.items = pf.items.filter(func(t): return t.g == 0)
 		await go("metro")
 		g.become("leon", c); pf.whole_dress(); plain_arms(c); g.changed(); g.muster(true)
-		g.story.held = ""; g.story.arrive("metro"); g.story.t = 0.2
+		peace(); pf.taught.erase("breach"); g.story.arrive("metro"); g.story.breach.t = 0.1; await frames(12)
+		g.me.put(g.story.breach.at + g.story.breach.out * 13.0, 0.0)
 		seen = {}
 		var t0 := [0]
 		var ok: bool = await hunt(240.0, func():
 			t0[0] += 1
-			return g.story.state == g.story.WON, "", false)
+			return not g.story.breach.busy(), "", false)
 		await frames(10)
 		check("%s: the city holds with cuts and dodges, %d s, fell %d times, level %d" % [c, t0[0] / 30, seen.get("up", 0), pf.lv], ok and seen.get("up", 0) <= 2)
 		check("%s: the first book suits the weapon" % c, pf.copies(Pf.Books.FIRST[c]) > 0)
@@ -1073,8 +1200,9 @@ func cost() -> void:
 	for m in ["dojo", "metro", "forest", "castle"]:
 		await go(m)
 		if m == "metro":
-			g.story.t = 0.0
-			await frames(160)
+			g.story.breach.burst(0, 1)
+			g.me.put(g.story.breach.at + g.story.breach.out * 9.0, 0.0)
+			await frames(600)
 		elif m == "dojo": three(Vector3(0, 0, -3))
 		if g.battle.foes.size() > 0: beside(g.battle.foes[0], 4.0)
 		var sum := 0
@@ -1164,7 +1292,7 @@ func pets() -> void:
 	for k in Pf.Pets.ORDER:
 		if k == "wolf": await go("metro")
 		if k != "wolf": g._arrived(g.Place.as_place(g.place.world.spawn()))
-		g.story.state = g.story.QUIET
+		peace()
 		B.clear()
 		pf.pet = k
 		g.call_servant(true)
@@ -1228,7 +1356,7 @@ func pets() -> void:
 		await frames(1)
 		if B.me.alive(): break
 	await go("metro")
-	g.story.state = g.story.QUIET
+	peace()
 	B.clear()
 	await tap("fly")
 	var q := at("up")
@@ -1332,7 +1460,7 @@ func arms() -> void:
 	# not in the air
 	g.become("leon", "great")
 	pf.wear(pf.add(pf.thing("weapon", 1, 10, "great"))); g.changed()
-	await go("metro"); g.story.state = g.story.QUIET; B.clear()
+	await go("metro"); peace(); B.clear()
 	await tap("fly"); await frames(20)
 	if not g.me.riding or g.hud.keys.has("arm"): print("   ?? ", g.me.riding, " ", g.hud.keys.has("arm"), " ", pf.flyer(), " ", pf.arms(), " ", g.place.world.ceiling() - g.me.position.y)
 	check("no other weapon in the air", g.me.riding and not g.hud.keys.has("arm") and not g.turn_arms())
@@ -1480,7 +1608,7 @@ func petfilm() -> void:
 					if i % int(arg.get("every", "2")) == 0: await shoot.call()
 	else:
 		await go(arg.get("map", "metro"))
-		g.story.state = g.story.QUIET
+		peace()
 		B.clear()
 		var stand: Vector3 = g.me.position
 		var face: float = g.me.yaw
@@ -1574,7 +1702,7 @@ func ride() -> void:
 func fly() -> void:
 	await go(arg.get("sky", "metro"))
 	g.become("aria", "swift")
-	g.story.t = 999.0
+	peace()
 	plain_arms("swift")
 	for x in ["ring", "neck", "ear", "brace"]: g.prof.worn.erase(x) # wings may come with a jewel
 	g.changed()

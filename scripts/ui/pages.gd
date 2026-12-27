@@ -257,9 +257,13 @@ func press(k: String) -> void:
 			main.keep()
 	elif k.begins_with("g_"):
 		var d := k.substr(2)
-		main.story.open_gate(d)
-		main.keep()
-		say_here("ประตูไป%sจะเปิดที่ลานกลางเมืองหลัก" % main.place.name_of(d), Sk.DUN[d].col)
+		if main.story.at_door():
+			close()
+			main.story.wanted = ""
+			main.travel(d)
+			return
+		main.story.want(d)
+		say_here("ไปที่ประตูในสมาคมเพื่อเข้า%s มีลูกศรนำทางให้" % main.place.name_of(d), Sk.DUN[d].col)
 	elif k == "home":
 		main.travel("metro")
 	elif k.begins_with("go_"):
@@ -285,7 +289,7 @@ func press(k: String) -> void:
 		else:
 			main.prof = Pf.new()
 			main.place.world.load_found({})
-			main.story.held = ""
+			main.story.wanted = ""
 			sel = 0
 			main.muster(true)
 			close()
@@ -1006,6 +1010,9 @@ func _shop() -> void:
 func _quest() -> void:
 	var pf = main.prof
 	var a := head("")
+	if arg == "door": # in front of the gate in the guild: only where it leads to
+		_gates(a.position.x, a)
+		return
 	var w := clampf(a.size.x * 0.40, 480.0, 600.0)
 	ink(a.position + Vector2(0, 26), "ใบสั่งงานวันนี้", 27, NAVY, 0, true)
 	var pay: Array = pf.quest_pay()
@@ -1038,35 +1045,37 @@ func _quest() -> void:
 			ink(c + Vector2(0, 7), "กำลังทำ", 19, Color(NAVY, 0.55), 1)
 	rule(Vector2(a.position.x + w + 16, a.position.y), Vector2(a.position.x + w + 16, a.end.y))
 	var x := a.position.x + w + 32
-	ink(Vector2(x, a.position.y + 26), "เลือกประตูมิติ", 27, NAVY, 0, true)
-	ink(Vector2(a.end.x, a.position.y + 24), "แตะเพื่อเปิดในเมืองหลัก", 17, Color(NAVY, 0.72), 2)
+	_gates(x, a)
+
+## All dungeons, open from the beginning. In front of the gate a touch leads in, elsewhere it shows the way.
+func _gates(x: float, a: Rect2) -> void:
+	var pf = main.prof
+	var there: bool = main.story.at_door()
+	ink(Vector2(x, a.position.y + 26), "เลือกดันเจี้ยน", 27, NAVY, 0, true)
+	ink(Vector2(a.end.x, a.position.y + 24), "เข้าได้ทุกที่ แตะเพื่อเข้าไป" if there else "แตะเพื่อนำทางไปประตูในสมาคม", 17, Color(NAVY, 0.72), 2)
 	var next: String = pf.next_dungeon()
 	var cw := (a.end.x - x - 3 * 14) / 4.0
 	var ch := (a.size.y - 42 - 14) / 2.0
-	for i in 8:
+	var L: Array = Sk.PATH + ["throne"]
+	for i in L.size():
+		var d: String = L[i]
 		var r := Rect2(x + (i % 4) * (cw + 14), a.position.y + 42 + (i / 4) * (ch + 14), cw, ch)
-		if i >= Sk.PATH.size():
-			draw_rect(r, Color(NAVY, 0.05))
-			draw_rect(r, Color(NAVY, 0.25), false, 1.5)
-			ink(r.get_center() + Vector2(0, -8), "ผ่านครบทุกด่าน", 19, Color(NAVY, 0.72), 1, true, cw - 12)
-			ink(r.get_center() + Vector2(0, 18), "เปิดรอบใหม่ที่ยากขึ้น", 16, Color(NAVY, 0.65), 1, false, cw - 12)
-			if pf.round_ > 0: ink(r.get_center() + Vector2(0, 48), "ตอนนี้รอบที่ %d" % (pf.round_ + 1), 17, accent, 1, true)
-			break
-		var d: String = Sk.PATH[i]
-		var free: bool = pf.cleared.has(d) or d == next or next == "" or pf.round_ > 0
 		sheet(r)
 		var ph := Rect2(r.position + Vector2(9, 9), Vector2(cw - 18, ch - 86))
-		var t := view(d)
-		if t: cover(t, ph, Color.WHITE if free else Color(0.42, 0.45, 0.54))
+		var t := view(d if d != "throne" else "castle")
+		if t: cover(t, ph, Color.WHITE if d != "throne" else Color(1.0, 0.55, 0.50))
 		else: draw_rect(ph, PAPER.lerp(Sk.DUN[d].col, 0.4))
 		draw_rect(ph, NAVY, false, 2.0)
-		if free: keys["g_" + d] = r
-		ink(r.position + Vector2(10, ch - 50), main.place.name_of(d), 21, NAVY if free else Color(NAVY, 0.55), 0, true, cw - 20)
-		ink(r.position + Vector2(10, ch - 22), "Lv.%d" % pf.dungeon_lv(d), 19, STAMP if free else Color(NAVY, 0.50), 0, true)
+		keys["g_" + d] = r
+		var lv: int = pf.dungeon_lv(d)
+		var hard: int = lv - pf.lv
+		ink(r.position + Vector2(10, ch - 50), main.place.name_of(d), 21, NAVY, 0, true, cw - 20)
+		ink(r.position + Vector2(10, ch - 22), "แนะนำ Lv.%d" % lv, 19, STAMP, 0, true)
 		var won: bool = pf.cleared.has(d)
-		ink(r.position + Vector2(cw - 10, ch - 23), "ล้มบอส %d ครั้ง" % pf.cleared[d] if won else ("ด่านต่อไป" if d == next else ("เปิดได้" if free else "ยังไม่เปิด")), 15, accent if d == next else Color(NAVY, 0.65), 2, false, cw - 74)
+		var word: String = "ด่านแนะนำ" if d == next else ("ยากมาก" if hard > 8 else ("ยาก" if hard > 3 else ("ล้มบอส %d ครั้ง" % pf.cleared[d] if won else "พร้อมลุย")))
+		ink(r.position + Vector2(cw - 10, ch - 23), word, 15, accent if d == next else (STAMP if hard > 3 else Color(NAVY, 0.65)), 2, false, cw - 116)
 		if won: stamp(ph.end - Vector2(42, 38), 34, "ผ่านแล้ว", 15, -0.24)
-		if d == next: draw_rect(r.grow(2), accent, false, 5.0)
+		if d == (next if there else main.story.wanted): draw_rect(r.grow(2), accent, false, 5.0)
 ## The picture of a place, null when there is none.
 var views := {}
 func view(m: String) -> Texture2D:
@@ -1137,7 +1146,7 @@ func _result() -> void:
 			z -= 1
 		txt(Vector2(q.get_center().x, q.end.y + 30), name_, z, Pf.GCOL[t.g].lerp(PALE, 0.35), 1)
 	if s.last:
-		txt(Vector2(x, r.end.y - 92), "ประตูมิติจะกลับมาอีก มอนสเตอร์เลเวลสูงขึ้น 12", 20, Color(PALE, 0.7), 1)
+		txt(Vector2(x, r.end.y - 92), "ดันเจี้ยนทุกแห่งกลับมาอีกรอบ มอนสเตอร์เลเวลสูงขึ้น 12", 20, Color(PALE, 0.7), 1)
 	box("take", Rect2(x - 130, r.end.y - 72, 260, 56), "รับรางวัล", true, 26)
 
 ## A book nobody here had before: what it teaches, and whether to read it now.

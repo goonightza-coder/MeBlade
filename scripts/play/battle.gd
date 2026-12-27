@@ -16,6 +16,7 @@ enum { IDLE, CHASE, WIND, STRIKE, REST, HURT, HOME, DEAD, MARCH, ROAR, BROKEN }
 class Hero:
 	var id := 0
 	var who := 0 # which of the characters
+	var name := "" # of a hunter of the city
 	var body # a walker, or the legs of a servant
 	var ai := false
 	var cls := "tank"
@@ -119,6 +120,7 @@ class Foe:
 	var hit_yet := false
 	var tgt: Hero # whom it is after
 	var tgt_t := 0.0
+	var mine := 0.0 # how much of it the player and his servant have done
 	var mark := 0.0 # hurt more
 	var late := 0.0 # seconds at half speed
 	var burn := 0.0
@@ -127,6 +129,7 @@ class Foe:
 	func alive() -> bool: return st != DEAD
 
 var me := Hero.new() # the one the player steers
+var folk: Array[Hero] = [] # hunters of the city who fight on their own, see hunter.gd
 var pet: Hero # the servant that is out, null when it rests. No foe ever goes for it
 var body: Node3D: # the walker
 	set(v):
@@ -278,7 +281,34 @@ func _muzzle(h: Hero) -> Vector3:
 	return h.body.position + Vector3(0, 1.25, 0) + fwd(h.body.yaw) * 0.7
 
 func here() -> Array: # those who can be hit
-	return [me] if me.alive() else []
+	var o: Array = [me] if me.alive() else []
+	for h in folk: if h.alive(): o.append(h)
+	return o
+
+## A hunter of the city. Whoever calls him gives him his legs, his head and his strength.
+func add_folk(cls: String) -> Hero:
+	var h := Hero.new()
+	_n += 1
+	h.id = _n
+	h.who = -2
+	h.ai = true
+	folk.append(h)
+	be(cls, h)
+	return h
+func _whom(f: Foe, dt: float) -> void: # the foe turns to the one who is nearest, and stays with him for a moment
+	f.tgt_t -= dt
+	if f.tgt != me and not f.tgt in folk: f.tgt_t = 0.0
+	if f.tgt_t > 0.0 and f.tgt.alive() and not f.tgt.has("hide"): return
+	f.tgt_t = 1.2
+	var best := 1e9
+	var was := f.tgt
+	f.tgt = me
+	for h in here():
+		if h.has("hide"): continue
+		var s: float = f.pos.distance_to(h.body.position) * (1.15 if h != me else 1.0) * (0.75 if h.cls == "tank" else 1.0) * (0.8 if h == was else 1.0)
+		if s < best:
+			best = s
+			f.tgt = h
 
 func clear() -> void:
 	darts.clear()
@@ -831,6 +861,7 @@ func _strike(h: Hero, f: Foe, mult: float, s: Dictionary, from: Vector3) -> void
 	if f.st == BROKEN: d *= 1.35
 	if h == me: d *= 1.0 + minf(combo / 10, 5) * 0.04
 	if rule.get("one", false) and h == me: d = f.hp_max * (1.0 if not f.boss else 0.34)
+	if h == me or h == pet: f.mine += minf(d, maxf(f.hp, 0.0))
 	f.hp -= d
 	h.calm = 0.0
 	if s.has("drain") or h.has("drain"):
@@ -945,6 +976,10 @@ func tick(dt: float) -> void:
 		else: pet.body.think(self, pet, dt)
 	_fly(dt)
 	_dead_men(dt)
+	for h in folk:
+		var ht := dt * (0.5 if slow > 0.0 else 1.0)
+		_live(h, ht)
+		h.body.think(self, h, ht)
 	var ft := dt * (SLOW if slow > 0.0 else 1.0)
 	_come(ft)
 	var busy := 0
@@ -1107,6 +1142,7 @@ func _think(f: Foe, dt: float, busy: int) -> int:
 		return 0
 	if f.st == IDLE and f.air <= 0.0 and (absf(f.pos.y - body.position.y) > 12.0 or flat(f.pos, body.position) > 30.0): # those far away cost nothing
 		return 0
+	if not folk.is_empty() or f.tgt != self.me: _whom(f, dt)
 	var me := f.tgt
 	var body = me.body
 	var there_at: Vector3 = body.position if me.trick == Vector3.INF else me.trick # a shadow fools it
@@ -1408,7 +1444,7 @@ func _slide(f: Foe, dt: float, go: Vector3) -> void:
 				var room: float = f.k.rad + g.k.rad + 0.15
 				if a.length() < room and a.length() > 0.001:
 					p += a.normalized() * (room - a.length()) * 0.5
-		for h in [me]:
+		for h in [me] + folk:
 			var b := Vector3(p.x - h.body.position.x, 0, p.z - h.body.position.z)
 			if b.length() < f.k.rad + 0.4 and b.length() > 0.001 and absf(p.y - h.body.position.y) < 1.8:
 				p += b.normalized() * (f.k.rad + 0.4 - b.length())

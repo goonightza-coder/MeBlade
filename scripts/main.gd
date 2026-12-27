@@ -27,6 +27,7 @@ var ready_to_walk := false
 var save_path := "user://meblade_world.save"
 var start_map := "metro"
 var near := {} # what can be done right here: {kind, i, word}
+var _from := "" # the map one comes from
 var _gate_wait := 0.0 # after arriving, a gate does not take one straight back
 var _keep_t := 0.0
 var _want_arm := 0.0
@@ -153,9 +154,17 @@ func _arrived(at: Transform3D) -> void:
 	eye.behind(me)
 	_gate_wait = 1.5
 	ready_to_walk = true
+	var back: bool = S.DUN.has(_from) and place.world.map_name == "metro"
+	_from = ""
 	servant()
 	if battle.pet: battle.pet.body.put(me.position + Vector3(-1.2, 0, 1.2).rotated(Vector3.UP, me.yaw), me.yaw)
 	story.arrive(place.world.map_name)
+	if back and me.beast.is_empty(): # out of the gate in the guild again
+		var q: Transform3D = story.back_at()
+		me.put(q.origin, q.basis.get_euler().y)
+		place.world.focus(me.position, Vector3.ZERO)
+		eye.behind(me)
+		if battle.pet: battle.pet.body.put(me.position + Vector3(-1.2, 0, 1.2).rotated(Vector3.UP, me.yaw), me.yaw)
 	if place.world.map_name == "metro" and not prof.taught.has("start"):
 		lesson.begin()
 	elif prof.taught.has("start") and not prof.taught.has("pet"): # who has played before hears of it once
@@ -174,8 +183,10 @@ func _arrived(at: Transform3D) -> void:
 
 func travel(map: String) -> void:
 	ready_to_walk = false
+	_from = story.here
 	hud.page = ""
 	touch.clear()
+	story.leave()
 	battle.clear()
 	place.go(map)
 
@@ -228,9 +239,6 @@ func _process(real: float) -> void:
 			if to != "":
 				if story.may_enter(to):
 					travel(to)
-				else:
-					_gate_wait = 1.5
-					hud.say("ปราบมอนสเตอร์ในเมืองให้หมดก่อน")
 	_keep_t += real
 	if _keep_t > 45.0:
 		keep()
@@ -249,6 +257,9 @@ func _look_round() -> void:
 	if i >= 0:
 		near = {"kind": "warp", "i": i, "word": "หินวาร์ป" if w.warps()[i].on else "จุดหินวาร์ป"}
 		return
+	if story.at_door():
+		near = {"kind": "door", "i": 0, "word": "ประตูดันเจี้ยน"}
+		return
 	for s in w.spots():
 		if s.pos.distance_to(p) < 2.8:
 			near = {"kind": "spot", "i": 0, "word": s.name}
@@ -258,6 +269,7 @@ func use() -> void:
 	var w = place.world
 	match near.get("kind", ""):
 		"chest": w.open_chest(near.i)
+		"door": hud.open("quest", "door")
 		"warp":
 			if w.warps()[near.i].on:
 				hud.open("warp")
@@ -279,8 +291,8 @@ func _lift(key: String) -> void:
 	if key == "hold": battle.hold(false)
 
 func practice() -> void:
-	if battle.foes.any(func(f): return f.alive() and f.tag != Story.DRILL) and place.world.map_name == "metro":
-		hud.say("มีมอนสเตอร์อยู่ในเมือง ปราบก่อนแล้วค่อยมาซ้อม")
+	if story.breach.real:
+		hud.say("เกจแตกอยู่ใกล้ๆ ปิดเกจก่อนแล้วค่อยมาซ้อม")
 		return
 	battle.clear()
 	for i in 3:
