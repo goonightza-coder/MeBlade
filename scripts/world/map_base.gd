@@ -170,9 +170,6 @@ func height(_x: float, _z: float) -> float:
 func bound(p: Vector3) -> Vector3:
 	return p
 
-func danger(_on: bool, _k: float) -> void:
-	pass
-
 func targets() -> Array:
 	return []
 

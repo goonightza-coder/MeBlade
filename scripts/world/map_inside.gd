@@ -118,7 +118,7 @@ func _guild() -> void:
 	for i in 3: # what each of them does, on the front of the desk
 		words.append([Vector3(-4.6 + i * 4.6, 0.68, -12.48), 0.0, [Sym.SCROLL, Sym.PARTY, Sym.PRESENT][i], 0.72, blue])
 	places.append([Vector3(-4.6, 0, -11.6), "รับภารกิจ"])
-	places.append([Vector3(0, 0, -11.6), "จัดทีม"])
+	places.append([Vector3(0, 0, -11.6), "เปลี่ยนตัวละคร"])
 	places.append([Vector3(4.6, 0, -11.6), "ส่งของรางวัล"])
 	# the round table with the picture of the gate
 	_turn(m, Vector3(0, 0, 0), [Vector2(3.0, 0), Vector2(2.6, 0.25), Vector2(2.4, 0.9), Vector2(2.9, 1.05), Vector2(2.9, 1.15), Vector2(0.01, 1.15)], 20, navy, STONE)

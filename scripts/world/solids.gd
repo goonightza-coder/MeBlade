@@ -47,6 +47,11 @@ func remove(id: int) -> void:
 	b[id + 7] = -9999.0
 	b[id + 9] = 0.0
 
+## Puts it back where it was: a break that opens a second time.
+func put_back(id: int, bottom: float, top: float) -> void:
+	b[id + 6] = bottom
+	b[id + 7] = top
+
 func _near(x: float, z: float) -> PackedInt32Array:
 	return grid.get(Vector2i(floori(x / CELL), floori(z / CELL)), PackedInt32Array())
 
