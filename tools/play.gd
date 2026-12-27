@@ -1322,7 +1322,7 @@ func nano() -> void:
 		B.happened.disconnect(note)
 		await tap("nano")
 		await frames(40)
-		check(k + " is taken off", not B.me.suit and not r.has_meta("nano") and r.get_meta("parts")[0].visible)
+		check(k + " is taken off", not B.me.suit and not r.has_meta("nano") and r.get_meta("parts")[0].visible and not r.get_meta("arms").any(func(a): return a.visible))
 	if arg.has("brief"): return
 	B.calm = false
 	# in the air
@@ -2075,6 +2075,7 @@ func nanofilm() -> void:
 		B.me.wait = {}
 		B.me.cd.clear()
 		g.eye.behind(g.me)
+		g.eye.fov = 34.0
 		g.eye.yaw = face + 2.5
 		g.eye.tilt = -0.10
 		await frames(50)
@@ -2083,24 +2084,26 @@ func nanofilm() -> void:
 		await roll.call(36)
 		B.transform()
 		await roll.call(50)
+		g.eye.fov = 50.0
 		g.eye.yaw = face + 0.55
 		g.eye.tilt = -0.22
-		for s in [0, 1, 3]:
+		for s in ([0, 1, 3] if not arg.has("sky") else []):
 			B.me.busy = 0.0
 			B.me.cd.clear()
 			B.skill(B.me.hand()[s])
 			await roll.call(38 if s != 3 else 66)
 		if i == L.size() - 1 or arg.has("fly"):
 			B.clear()
-			await go("metro")
+			if arg.has("indoors"): await go("metro")
 			peace()
 			if not B.me.suit: B.transform()
 			await frames(40)
-			g.eye.yaw = g.me.yaw + 0.7
+			g.eye.fov = 50.0
+			g.eye.behind(g.me)
 			g.press("fly")
 			var q := at("up")
 			ev(q, true, 5); await frames(40); ev(q, false, 5)
-			stick(Vector2(0.2, -1))
+			stick(Vector2(0, -1))
 			await roll.call(110)
 			stick(Vector2.ZERO)
 		if B.me.suit: B._strip(B.me)

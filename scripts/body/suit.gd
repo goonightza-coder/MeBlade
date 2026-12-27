@@ -56,9 +56,12 @@ static func put(r: Node3D, kind: String, now := false) -> void:
 	mi.custom_aabb = AABB(Vector3(-2.0, -0.8, -2.0), Vector3(4.0, 4.0, 4.0))
 	mi.set_instance_shader_parameter("form", 1.0 if now else 0.0)
 	mi.set_instance_shader_parameter("jet", 0.0)
-	var body: Array = r.get_meta("parts")
-	r.set_meta("nano", {"mi": mi, "kind": kind, "k": 1.0 if now else 0.0, "to": 1.0, "body": body, "jet": 0.0})
-	r.set_meta("parts", body + [mi])
+	var held := [] # what is in the hands is looked after by blade()
+	for c in r.get_meta("both", {}): held += r.get_meta("both")[c][0]
+	var all: Array = r.get_meta("parts")
+	var body: Array = all.filter(func(p): return not p in held)
+	r.set_meta("nano", {"mi": mi, "kind": kind, "k": 1.0 if now else 0.0, "to": 1.0, "body": body, "all": all, "jet": 0.0})
+	r.set_meta("parts", all + [mi])
 	var L: Array = r.get_meta("mats")
 	for i in mi.mesh.get_surface_count(): L = L + [mi.get_surface_override_material(i)]
 	r.set_meta("mats", L)
@@ -69,7 +72,7 @@ static func off(r: Node3D) -> void:
 static func _away(r: Node3D) -> void:
 	var q: Dictionary = r.get_meta("nano")
 	r.remove_meta("nano")
-	r.set_meta("parts", q.body)
+	r.set_meta("parts", q.all)
 	r.skel.position.y = 0.0
 	for p in q.body: if is_instance_valid(p) and q.get("shut", false) and p.get_meta("was_seen", true): p.visible = true
 	q.mi.queue_free()

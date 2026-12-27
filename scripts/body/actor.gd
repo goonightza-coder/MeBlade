@@ -52,6 +52,7 @@ func _easily(dt: float) -> void:
 
 func _rest() -> String:
 	if not armed: return "Idle_Loop"
+	if rig.has_meta("blade"): return "Sword_Idle" # a nano machine: a blade in the hand and no shield on the arm
 	if kind in S.ONE and rig.has_meta("board"): return "Idle_Shield_Loop" if rig.get_meta("board") else ("Sword_Idle" if kind == "tank" else "Idle_Loop")
 	return REST.get(kind, "Sword_Idle")
 
