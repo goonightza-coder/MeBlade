@@ -1862,6 +1862,8 @@ func ride() -> void:
 
 ## Nobody leans back or bends his back hollow in the air, with whatever carries him: hovering, starting, racing, climbing, stopping.
 func upright() -> void:
+	await go("metro") # where there is a sky
+	peace()
 	for q in [["sword", "tank", "", "weapon"], ["board", "tank", "", "shield"], ["skate", "swift", "", "weapon"], ["seat", "mage", "", "weapon"], ["wing", "tank", "hammer", "w_tank"], ["machine", "tank", "", "weapon"]]:
 		if g.me.riding: g.me.dismount()
 		g.prof.crew[g.prof.cur].worn = {}
