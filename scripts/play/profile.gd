@@ -3,6 +3,7 @@ extends RefCounted
 const S = preload("res://scripts/play/skills.gd")
 const Sets = preload("res://scripts/play/sets.gd")
 const Pets = preload("res://scripts/play/pets.gd")
+const Nano = preload("res://scripts/play/nano.gd")
 const Books = preload("res://scripts/play/books.gd")
 const GRADE := ["c", "r", "l", "n", "g"]
 const GNAME := ["ธรรมดา", "หายาก", "ตำนาน", "อภินิหาร", "เทพ"]
@@ -69,6 +70,9 @@ var cheat := {} # what the master has switched on
 var pets := {"wolf": {"lv": 1, "exp": 0}} # the servants one has a contract with
 var pet := "wolf" # the one that comes when it is called
 var pet_out := false
+var nanos := {"aegis": {"lv": 1}} # the machines whose core one has
+var nano := "aegis"
+var nano_out := false
 var next := 1
 ## of the one who is played
 var who: String:
@@ -412,6 +416,8 @@ func stats(c := "", i := cur) -> Dictionary:
 	for id in arts(i, c): known_well[id] = maxi(skill_lv(id), art_lv(i, c))
 	if pet_out: # what the servant gives as long as it is out
 		for q in Pets.gifts(pet, pet_lv()): o[q[0]] += q[1]
+	if nano_out:
+		for q in Nano.gifts(nano, nano_lv()): o[q[0]] += q[1]
 	var a: Dictionary = p.st
 	o.atk += a.str * 1.5
 	o.hp += a.vit * 2.5
@@ -428,9 +434,27 @@ func stats(c := "", i := cur) -> Dictionary:
 	var k: Dictionary = S.CLASS[c]
 	var grow := pow(1.09, lv - 1)
 	var trained := 1.0 + 0.01 * (mast_lv(c, i) - 1) # skill at arms
-	return {"lv": lv, "atk": k.atk * grow * trained * (1.0 + o.atk / 100.0), "hp": S.LIFE * grow * (1.0 + o.hp / 100.0), "def": minf(o.def, 60.0), "crit": minf(o.crit, 70.0), "cd": minf(o.cd, 45.0),
+	return {"nano": nano if nano_out else "", "nano_lv": nano_lv(), "lv": lv, "atk": k.atk * grow * trained * (1.0 + o.atk / 100.0), "hp": S.LIFE * grow * (1.0 + o.hp / 100.0), "def": minf(o.def, 60.0), "crit": minf(o.crit, 70.0), "cd": minf(o.cd, 45.0),
 		"pow": o.pow, "walk": minf(o.walk, 40.0), "gold": o.gold, "regen": o.regen, "dash": int(o.dash), "skill": known_well, "kit": hand(i, c), "big": big(i, c), "shield": not board(i, c).is_empty(), "quick": S.FREE_CUT if c == "tank" and not hand_.is_empty() else 1.0, "last": last(i, c), "god": god_of(i),
 		"cdmg": o.cdmg, "boss": o.boss, "leech": minf(o.leech, 12.0), "gauge": o.gauge, "brk": o.brk, "perk": perks, "whole": full, "six": Sets.SET[full].six if full != "" else {}}
+
+# ---------------------------------------------------------------- nano machines
+func nano_lv(k := nano) -> int: return nanos.get(k, {}).get("lv", 1)
+func add_nano(k: String) -> bool:
+	if nanos.has(k): return false
+	nanos[k] = {"lv": 1}
+	return true
+func buy_nano(k: String) -> bool:
+	if nanos.has(k) or gold < Nano.NANO[k].cost: return false
+	gold -= Nano.NANO[k].cost
+	return add_nano(k)
+func feed_nano(k := nano) -> bool:
+	var c: Array = Nano.feed(nano_lv(k))
+	if not nanos.has(k) or nano_lv(k) >= Nano.MAX or gold < c[0] or stones < c[1]: return false
+	gold -= c[0]
+	stones -= c[1]
+	nanos[k].lv += 1
+	return true
 
 # ---------------------------------------------------------------- servants
 func pet_lv(k := pet) -> int: return pets.get(k, {}).get("lv", 1)
@@ -603,7 +627,7 @@ func dungeon_lv(d: String, floor_ := 0) -> int:
 	return S.DUN[d].lv + (2 * floor_ if d == "castle" else 0) + 12 * round_
 
 # ---------------------------------------------------------------- keeping
-const KEEP := ["crew", "cur", "lv", "exp", "gold", "stones", "potions", "items", "skill", "known", "books", "want", "want_n", "taught", "cheat", "cleared", "castle", "round_", "kills", "best_combo", "quests", "found", "set_", "pets", "pet", "pet_out", "next"]
+const KEEP := ["crew", "cur", "lv", "exp", "gold", "stones", "potions", "items", "skill", "known", "books", "want", "want_n", "taught", "cheat", "cleared", "castle", "round_", "kills", "best_combo", "quests", "found", "set_", "pets", "pet", "pet_out", "nanos", "nano", "nano_out", "next"]
 func bundle() -> Dictionary:
 	var d := {}
 	for k in KEEP:
@@ -682,6 +706,13 @@ func unpack(q) -> bool:
 	if not mine.has("wolf"): mine.wolf = {"lv": 1, "exp": 0}
 	pets = mine
 	if not pets.has(pet): pet = "wolf"
+	mine = {}
+	for k in Nano.ORDER:
+		var had = nanos.get(k)
+		if had is Dictionary: mine[k] = {"lv": clampi(int(had.get("lv", 1)), 1, Nano.MAX)}
+	if not mine.has("aegis"): mine.aegis = {"lv": 1}
+	nanos = mine
+	if not nanos.has(nano): nano = "aegis"
 	for i in crew.size():
 		whole_dress(i)
 	return true

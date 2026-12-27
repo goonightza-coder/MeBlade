@@ -90,7 +90,7 @@ func icon(id: String, c: Vector2, r: float, col: Color) -> void:
 ## The picture of a skill or a key.
 static var _signs := {} # the painted pictures of the weapon skills
 func ic(id: String, c: Vector2, r: float, col: Color) -> void:
-	if id.begins_with("w_") or id.begins_with("sv_"):
+	if id.begins_with("w_") or id.begins_with("sv_") or id.begins_with("n_"):
 		if not _signs.has(id): _signs[id] = load("res://assets/icons/sk_%s.png" % id) if ResourceLoader.exists("res://assets/icons/sk_%s.png" % id) else null
 		if _signs[id]:
 			draw_texture_rect(_signs[id], Rect2(c - Vector2.ONE * r * 1.25, Vector2.ONE * r * 2.5), false, Color(1, 1, 1, col.a))

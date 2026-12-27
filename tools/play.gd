@@ -72,11 +72,12 @@ func _ready() -> void:
 	await start(true)
 	if arg.has("store"): check("the version to give away starts small", g.prof.gold == 3000 and g.prof.stones == 20 and g.battle.rule.is_empty())
 	var only: String = arg.get("only", "all")
-	for q in [["look", look], ["bag", bag], ["fight", fight], ["fly", fly], ["raid", raid], ["lords", lords], ["guards", guards], ["story", story], ["book", book], ["gods", gods], ["sets", sets], ["pets", pets], ["arms", arms], ["hold", hold], ["alone", alone], ["boards", boards], ["tomes", tomes], ["bare", bare], ["person", person], ["lesson", lesson], ["master", master], ["keep", keep]]:
+	for q in [["look", look], ["bag", bag], ["fight", fight], ["fly", fly], ["raid", raid], ["lords", lords], ["guards", guards], ["story", story], ["book", book], ["gods", gods], ["sets", sets], ["pets", pets], ["nano", nano], ["arms", arms], ["hold", hold], ["alone", alone], ["boards", boards], ["tomes", tomes], ["bare", bare], ["person", person], ["lesson", lesson], ["master", master], ["keep", keep]]:
 		if only == "all" or q[0] in only.split(","):
 			print("== ", q[0])
 			await q[1].call()
 	if only == "film": await film()
+	if only == "nanofilm": await nanofilm()
 	if only == "petfilm": await petfilm()
 	if only == "count": await count()
 	if only == "ride": await ride()
@@ -1236,6 +1237,164 @@ func pages() -> void:
 			g.hud.fam = "phoen"; await tap("shelf_set"); await frames(3); await snap("p_shop3")
 	g.hud.close()
 
+## The nano machines: arms that shoot and guard by themselves, putting them on and taking them off, 24 skills, flying, page, core, keeping.
+func nano() -> void:
+	var pf = g.prof
+	var B = g.battle
+	await go("dojo")
+	pf.nanos = {"aegis": {"lv": 1}}
+	pf.nano = "aegis"
+	if pf.nano_out: g.call_nano(false)
+	if pf.pet_out: g.call_servant(false)
+	B.clear()
+	await frames(4)
+	check("nothing is out", B.me.nano == "" and g.hud.keys.has("nano") and g.show_.kit == null)
+	await tap("nano")
+	await frames(30)
+	var r = g.show_.hero.rig
+	check("the arms come out", B.me.nano == "aegis" and g.show_.kit and g.show_.kit.k[0] > 0.9 and r.has_meta("blade") and not B.me.suit)
+	await snap("n_arms")
+	var L := Pf.Nano.ORDER.duplicate()
+	if arg.has("kind"): L = arg.kind.split(",")
+	for k in L:
+		pf.add_nano(k)
+		pf.nano = k
+		if not pf.nano_out: pf.nano_out = true
+		g.muster()
+		three(g.me.position + Vector3(0, 0, -6), 6)
+		B.calm = true
+		for f in B.foes:
+			f.hp_max *= 60.0
+			f.hp = f.hp_max * 0.99
+		await frames(40)
+		var got := {"n": 0, "hurt": 0.0, "ng": 0, "nd": 0}
+		var note := func(w, e):
+			if w == "shoot": got["ng" if e.i < 0 else "nd"] += 1
+			if w == "hit" and e.by == B.me:
+				got.n += 1
+				got.hurt += e.dmg
+			if w == "skill": got[e.id] = true
+		B.happened.connect(note)
+		check(k + " does not begin a fight by itself", got.ng + got.nd == 0)
+		B.me.calm = 0.0 # a blow has been struck
+		await frames(30 * 5)
+		check(k + ": gun and drones shoot by themselves and hit", got.ng > 2 and got.nd > 1 and got.n > 4)
+		print("   %s: %d shots, %.1f times the strength in 5 s" % [k, got.ng + got.nd, got.hurt / B.me.atk])
+		if arg.has("shots"):
+			for q in 20:
+				await frames(1)
+				if g.battle.shots.size() > 0: break
+			await snap("n_%s_arms" % k)
+		var b := {"n": 0}
+		var see := func(w, e): if w == "blocked" and e.has("ward"): b.n += 1
+		B.happened.connect(see)
+		B.me.wait.wall = 0.0; B.me.safe = 0.0
+		var hp: float = B.me.hp
+		B._hurt(B.me, B.foes[0], 10.0)
+		check(k + ": the shield takes a blow", b.n == 1 and B.me.hp >= hp)
+		B.happened.disconnect(see)
+		await tap("nano")
+		if arg.has("shots"):
+			for q in 3:
+				await frames(8)
+				await snap("n_%s_on%d" % [k, q])
+		await frames(36)
+		r = g.show_.hero.rig
+		check(k + " is worn", B.me.suit and r.has_meta("nano") and r.get_meta("nano").k > 0.99 and not r.get_meta("nano").body[0].visible and B.me.hand() == Pf.Nano.NANO[k].skills)
+		await snap("n_%s_worn" % k)
+		for i in 4:
+			for f in B.foes: f.hp = f.hp_max
+			if B.foes.is_empty() or B.foes[0].pos.distance_to(g.me.position) > 9.0:
+				three(g.me.position + Vector3(0, 0, -4), 6)
+				for f in B.foes:
+					f.hp_max *= 60.0
+					f.hp = f.hp_max
+			B.me.busy = 0.0
+			B.me.cd = {}
+			await frames(20)
+			var had: float = got.hurt
+			await tap("s%d" % i)
+			if arg.has("shots"):
+				await frames(int(30 * minf(0.9, Sk.SKILL[Pf.Nano.NANO[k].skills[i]].get("wait", 0.25) + 0.14)))
+				await snap("n_%s_s%d" % [k, i + 1])
+			await frames(80)
+			check("%s: %s works" % [k, Sk.SKILL[Pf.Nano.NANO[k].skills[i]].name], got.has(Pf.Nano.NANO[k].skills[i]) and got.hurt > had)
+		B.happened.disconnect(note)
+		await tap("nano")
+		await frames(40)
+		check(k + " is taken off", not B.me.suit and not r.has_meta("nano") and r.get_meta("parts")[0].visible)
+	if arg.has("brief"): return
+	B.calm = false
+	# in the air
+	await go("metro")
+	peace()
+	B.clear()
+	B.me.wait = {}
+	pf.crew[0].worn = {}
+	g.muster()
+	check("without a thing that flies", pf.flyer().is_empty())
+	await tap("nano")
+	await frames(40)
+	await tap("fly")
+	await frames(20)
+	var q := at("up")
+	ev(q, true, 5); await frames(60); ev(q, false, 5)
+	check("a machine flies by itself", g.me.riding and g.me.fly.has("jet") and g.show_.hero.riding)
+	stick(Vector2(0, -1))
+	await frames(60)
+	await snap("n_fly")
+	check("fast", g.me.vel.length() > 14.0)
+	stick(Vector2.ZERO)
+	await frames(10)
+	await tap("nano")
+	await frames(120)
+	check("taken off in the air one comes down softly", not B.me.suit and not g.me.riding and g.me.on_floor and B.me.alive())
+	pf.arm_best(0)
+	g.muster()
+	# other clothes, death, a god
+	B.me.wait = {}
+	await tap("nano"); await frames(40)
+	pf.crew[0].cut = "mage" if pf.crew[0].cut != "mage" else "tank"
+	g.muster(); await frames(3)
+	check("new clothes under the plates", g.show_.hero.rig.has_meta("nano") and g.show_.hero.rig.get_meta("nano").k > 0.99)
+	B.me.hp = 1.0; B.me.safe = 0.0; B.me.buff = {}; B.me.perk = {}; B.me.wait = {"wall": 9.0}
+	three(g.me.position + Vector3(0, 0, -5), 6)
+	B._hurt(B.me, B.foes[0], 1e6)
+	B.clear()
+	await frames(5)
+	check("who falls loses it", not B.me.alive() and not B.me.suit)
+	await frames(130)
+	# page
+	pf.nanos = {"aegis": {"lv": 1}}
+	pf.nano = "aegis"
+	g.muster()
+	g.hud.open("pet")
+	await frames(3)
+	pf.gold = 1000000; pf.stones = 100
+	await tap("half_nano"); await frames(8)
+	await snap("n_page1")
+	await tap("wear_arms"); await frames(30)
+	await snap("n_page2")
+	await tap("nn_meteor"); await frames(6)
+	await tap("wear_fly"); await frames(20)
+	await snap("n_page3")
+	await tap("nano_buy"); await frames(2); await tap("nano_buy"); await frames(2)
+	check("a core for gold", pf.nanos.has("meteor") and pf.gold < 1000000)
+	await tap("nano_use"); await frames(3)
+	check("used from the page, its gift counts", B.me.nano == "meteor" and g.show_.battle.me.walk > 1.0)
+	await tap("nano_feed"); await frames(2)
+	check("the core grows", pf.nano_lv("meteor") == 2 and B.me.nano_lv == 2)
+	await tap("nano_rest"); await frames(2)
+	check("put away from the page", B.me.nano == "")
+	await tap("half_pet"); await frames(2)
+	g.hud.close()
+	var other = Pf.new()
+	check("cores are kept", other.take_code(pf.code()) and other.nanos.has("meteor") and other.nanos.meteor.lv == 2)
+	var old: Dictionary = pf.bundle()
+	for x in ["nanos", "nano", "nano_out"]: old.d.erase(x)
+	var o2 = Pf.new()
+	check("a save from before has the first one", o2.unpack(old) and o2.nanos.has("aegis") and not o2.nano_out)
+
 ## The servants: called, put away, fighting alone, carrying one over land and through the air, page, bond, contract, keeping.
 func pets() -> void:
 	var pf = g.prof
@@ -1878,6 +2037,74 @@ func sets() -> void:
 	for i in 400:
 		if Sets.of(g.story.roll(20, [0, 0, 40, 40, 20])) != "": got += 1
 	check("half of the good loot belongs to sets: %d of 400" % got, got > 130 and got < 280)
+
+## For the camera: every machine as arms, closing round the body, two of its skills, and one in the air. --kind=aegis,titan --map=tale
+func nanofilm() -> void:
+	var pf = g.prof
+	RenderingServer.render_loop_enabled = true
+	await go(arg.get("map", "throne"))
+	peace()
+	g.hud.visible = arg.has("hud")
+	var B = g.battle
+	var k := [0]
+	var stand: Vector3 = g.me.position
+	var face: float = g.me.yaw
+	var roll := func(n: int):
+		for i in n:
+			await frames(1)
+			if i % int(arg.get("every", "2")) == 0:
+				await RenderingServer.frame_post_draw
+				get_viewport().get_texture().get_image().save_jpg("%s_%05d.jpg" % [arg.get("shots", "/tmp/film"), k[0]], 0.92)
+				k[0] += 1
+	var L: Array = arg.kind.split(",") if arg.has("kind") else Pf.Nano.ORDER
+	for i in L.size():
+		var id: String = L[i]
+		g.become({"aegis": "kael", "shadow": "leon", "divine": "neera", "titan": "rio", "meteor": "rin", "nexus": "mira"}[id], "tank")
+		pf.add_nano(id)
+		pf.nano = id
+		pf.nano_out = true
+		g.changed()
+		B.clear()
+		g.show_.fx.clear()
+		B.calm = true
+		g.me.put(stand, face)
+		for q in [["frost", -1.8, 6.0], ["stalker", 0.2, 6.8], ["brute", 2.0, 6.0]]:
+			var f = B.add_foe(q[0], stand + g.Battle.fwd(face) * q[2] + Vector3(q[1], 0, 0).rotated(Vector3.UP, face), 6)
+			f.hp_max *= 60.0
+			f.hp = f.hp_max * 0.99
+		B.me.wait = {}
+		B.me.cd.clear()
+		g.eye.behind(g.me)
+		g.eye.yaw = face + 2.5
+		g.eye.tilt = -0.10
+		await frames(50)
+		print("# ", id, " ", k[0])
+		B.me.calm = 0.0
+		await roll.call(36)
+		B.transform()
+		await roll.call(50)
+		g.eye.yaw = face + 0.55
+		g.eye.tilt = -0.22
+		for s in [0, 1, 3]:
+			B.me.busy = 0.0
+			B.me.cd.clear()
+			B.skill(B.me.hand()[s])
+			await roll.call(38 if s != 3 else 66)
+		if i == L.size() - 1 or arg.has("fly"):
+			B.clear()
+			await go("metro")
+			peace()
+			if not B.me.suit: B.transform()
+			await frames(40)
+			g.eye.yaw = g.me.yaw + 0.7
+			g.press("fly")
+			var q := at("up")
+			ev(q, true, 5); await frames(40); ev(q, false, 5)
+			stick(Vector2(0.2, -1))
+			await roll.call(110)
+			stick(Vector2.ZERO)
+		if B.me.suit: B._strip(B.me)
+	print("# frames ", k[0])
 
 ## For the camera: one skill after the other. --set=lion --cls=tank --every=2
 func film() -> void:

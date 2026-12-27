@@ -334,6 +334,7 @@ static func make(who: String, cls: String, tier := "l", coat := "r", me := {}, g
 	var r := _frame(body)
 	r.scale = Vector3(1.0 + 0.07 * me.get("wide", 0.0), 1.0 + 0.07 * me.get("tall", 0.0), 1.0 + 0.07 * me.get("wide", 0.0)) * (1.03 if w[0] == "m" else 0.98)
 	r.two_handed = false
+	r.neck = 0.03
 	var wear: Array = _robe_mats(body, w) if silk else [_mat("body", {"pal": _pal_of(body, info.body[body].pal) if suit else _coat(coat)}, 0.0020)] # the player thins out alone
 	var arm := _mat("body", {"pal": _pal}, 0.0014)
 	var b := _part(("res://assets/gods/" if suit else ("res://assets/robes/" if silk else D)) + body + ".res", wear)
@@ -479,7 +480,7 @@ static func take_arm(r: Rig, cls: String) -> void:
 		r.set_meta("arms", both[cls][0])
 		r.blade_len = both[cls][1]
 		r.set_meta("swarm", both[cls][2])
-		for a in both[cls][0]: a.visible = true
+		for a in both[cls][0]: a.visible = not r.has_meta("blade")
 ## What make() has to know besides the person himself, out of a look (main.look_of).
 static func more_of(q: Dictionary) -> Dictionary:
 	var o: Dictionary = q.me.duplicate()
@@ -490,4 +491,5 @@ static func more_of(q: Dictionary) -> Dictionary:
 
 static func show_arms(r: Rig, on: bool) -> void:
 	for a in r.get_meta("arms", []):
-		a.visible = on
+		a.visible = on and not r.has_meta("blade")
+	for a in r.get_meta("blade", []): a.visible = on # the arms of a nano machine take their place
