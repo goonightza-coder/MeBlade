@@ -181,6 +181,10 @@ func _fallen(f) -> void:
 		if P.Pets.PET[k].from == here and not pf.pets.has(k) and (rng.randf() < P.Pets.DROP or pf.cleared.get(here, 0) >= 3):
 			pf.add_pet(k)
 			main.hud.got_pet(k)
+	for k in P.Nano.ORDER: # or the core of a machine
+		if P.Nano.NANO[k].from == here and not pf.nanos.has(k) and (rng.randf() < P.Nano.DROP or pf.cleared.get(here, 0) >= 3):
+			pf.add_nano(k)
+			main.hud.feed_.append({"s": "ได้แกนนาโน %s เปิดใช้ได้ที่หน้าผู้รับใช้" % P.Nano.NANO[k].name, "c": P.Nano.NANO[k].col[0], "t": -3.0})
 	pf.tell("clear", here)
 	var exp: int = 160 + 70 * f.lv
 	var gold: int = 6000 + 2200 * f.lv

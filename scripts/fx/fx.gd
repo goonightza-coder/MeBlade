@@ -4,6 +4,8 @@ const Figs = preload("res://scripts/body/people.gd")
 const More = preload("res://scripts/fx/more.gd")
 const Arms = preload("res://scripts/fx/arms.gd")
 const Pets = preload("res://scripts/fx/pets.gd")
+const NanoFx = preload("res://scripts/fx/nano.gd")
+var nano := NanoFx.new()
 const Swarm = preload("res://scripts/fx/swarm.gd")
 var swarm := Swarm.new()
 var arms := Arms.new()
@@ -50,6 +52,7 @@ func _ready() -> void:
 	more.fx = self
 	arms.fx = self
 	pets.fx = self
+	nano.fx = self
 	swarm.fx = self
 	lamp.omni_range = 10.0
 	lamp.light_energy = 0.0
@@ -357,7 +360,7 @@ func ghost(r: Node3D, c: Array, dur := 0.45, k := 1.0) -> void:
 	if _ghosts.size() >= 3: # each one costs as much as a whole person
 		return
 	_ghosts.append(now + int(dur * 1000.0))
-	for m in Figs.parts(r).slice(0, 2): # body and hair are enough
+	for m in Figs.parts(r).slice(0, 2) if not r.has_meta("nano") else [r.get_meta("nano").mi]: # body and hair are enough, of a machine its plates
 		var n := MeshInstance3D.new()
 		var xf: Transform3D = m.global_transform
 		if m.skin:
@@ -466,6 +469,7 @@ func tick(dt: float) -> void:
 func shot(id: String, k: float, col := ICE) -> Node3D:
 	var own := arms.shot(id) if not id.begins_with("sv_") else pets.shot(id)
 	if own == null: own = swarm.shot(id)
+	if own == null: own = nano.shot(id)
 	if own: return own
 	if id == "g_ghost":
 		var o := Node3D.new()
@@ -538,6 +542,9 @@ func shot(id: String, k: float, col := ICE) -> Node3D:
 
 ## Leaves something behind on the way.
 func trace(id: String, at: Vector3, was: Vector3) -> void:
+	if id.begins_with("n_") or id.begins_with("ng_") or id.begins_with("nd_"):
+		nano.trace(id, at, was)
+		return
 	if id.begins_with("sv_"):
 		pets.trace(id, at, was)
 		return
@@ -674,6 +681,7 @@ func keep(h, r: Node3D) -> void:
 			match n:
 				"aegis":
 					var c: Array = GOLD if h.cls == "tank" else ICE
+					if h.nano != "": c = NanoFx.Nano.NANO[h.nano].col
 					return [put("ball", "dome", Transform3D(Basis.from_scale(Vector3.ONE * 1.32), up), c, 1.6, Vector4(0.85, 0.75, 0, 0)), put("floor", "sigil", T(Vector3(0, 0.05, 0), 0, 1.45), c, 1.6, Vector4(6, 1, 0, 0))]
 				"rage":
 					return [put("tube", "aura", Transform3D(Basis.from_scale(Vector3(0.74, 2.7, 0.74)), Vector3.ZERO), RED, 1.0, Vector4(0.85, 0, 0, 0)), put("floor", "sigil", T(Vector3(0, 0.05, 0), 0, 1.2), RED, 1.0, Vector4(3, 1, 0, 0))]
@@ -688,6 +696,7 @@ func cast(id: String, r: Node3D, yaw: float, at: Vector3) -> void:
 	if id.begins_with("sv_"):
 		pets.cast(id, r, yaw, at)
 		return
+	if nano.cast(id, r, yaw, at): return
 	if swarm.cast(id, r, yaw, at) or arms.cast(id, r, yaw, at) or more.cast(id, r, yaw, at):
 		return
 	var o := r.global_position
@@ -840,6 +849,7 @@ func hit(id: String, r: Node3D, yaw: float, at: Vector3, rad: float, d := {}) ->
 	if id.begins_with("sv_"):
 		pets.hit(id, r, yaw, at, rad, d)
 		return
+	if nano.hit(id, r, yaw, at, rad, d): return
 	if swarm.hit(id, r, yaw, at, rad, d) or arms.hit(id, r, yaw, at, rad, d) or more.hit(id, r, yaw, at, rad, d):
 		return
 	var o := r.global_position

@@ -34,9 +34,25 @@ func _init(r: Rig, k: String) -> void:
 	rig.play_clip(_rest(), true)
 	rig.ct = randf() * 2.0
 	arm(true, true)
+	rig.post = _touch
+
+var firm := 0.0 # the same with the weapon in the hand
+var easy := 0.0 # how much he stands at ease
+var _easy_t := randf() * 9.0
+## The last touch on every pose of the clips.
+func _touch(o: Dictionary) -> void:
+	if easy > 0.001: Stance.ease(o, easy * easy * (3.0 - 2.0 * easy), _easy_t)
+	if firm > 0.001: Stance.ready_(o, firm)
+	if riding or stance.w > 0.0: stance.bend(o, rig.sh_w, rig.wr_len + 0.02)
+func _easily(dt: float) -> void:
+	_easy_t += dt
+	var on: bool = rig.clip == "Idle_Loop" and rig.wr_len > 0.0 and not armed and lock <= 0.0 and not riding and not dead
+	easy = move_toward(easy, 1.0 if on else 0.0, dt * (3.0 if on else 6.0))
+	firm = move_toward(firm, 1.0 if armed and rig.wr_len > 0.0 and lock <= 0.0 and not riding and not dead and rig.clip in ["Sword_Idle", "Idle_Shield_Loop"] else 0.0, dt * 5.0)
 
 func _rest() -> String:
 	if not armed: return "Idle_Loop"
+	if rig.has_meta("blade"): return "Sword_Idle" # a nano machine: a blade in the hand and no shield on the arm
 	if kind in S.ONE and rig.has_meta("board"): return "Idle_Shield_Loop" if rig.get_meta("board") else ("Sword_Idle" if kind == "tank" else "Idle_Loop")
 	return REST.get(kind, "Sword_Idle")
 
@@ -69,7 +85,6 @@ func ride(on: bool, how := {}) -> void:
 	rig.carry(People.POSE.get(kind, []) if armed and not on else [])
 	if on:
 		stance.kind = how.get("pose", "board")
-		rig.post = func(o): stance.bend(o, rig.sh_w, rig.wr_len + 0.02)
 		rig.heading = 0.0
 		Stance.learn()
 		rig.play_clip(Stance.CLIP[stance.kind], true, 0.85, 0.0, 9.0)
@@ -156,6 +171,7 @@ func tick(dt: float, v: Vector2, yaw: float) -> void:
 		if u >= 1.0:
 			hop_t = -1.0
 			rig.position.y = 0.0
+	_easily(dt)
 	rig.advance(dt)
 	if riding or blown:
 		blown = stance.gust != Vector4.ZERO

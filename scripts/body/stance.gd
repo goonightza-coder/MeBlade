@@ -220,6 +220,44 @@ static func _on(at: Vector3, pole: Vector3, s: Vector3, fa: float, sg: float) ->
 	return [ua, fo, Basis(d2, y, d2.cross(y))]
 
 ## The wind for everything that is worn: coats hang from the hips, hair from the head.
+## Somebody who stands about in peace: upright, weight on both legs, the arms hanging the same on both sides. The clip bends the neck forward and rounds the back.
+static func ease(o: Dictionary, k: float, t: float) -> void:
+	var L: Array = Clips.order
+	var q: Array = o.q
+	var cq := Basis(q[L.find("chest")])
+	var back := Basis(Vector3.UP, -atan2(cq.z.x, cq.z.z))
+	var air := 0.012 * sin(t * 1.7) # breath
+	for i in L.size():
+		var n: String = L[i]
+		var g := 1.0 if n.ends_with("_r") else -1.0
+		var to: Quaternion
+		if n in ["ua_l", "fa_l", "hd_l"]: continue
+		if n in ["ua_r", "fa_r", "hd_r"]:
+			to = Quaternion(back * Basis(q[i])).normalized()
+			var j: int = L.find(n.replace("_r", "_l"))
+			q[j] = (q[j] as Quaternion).slerp(Quaternion(to.x, -to.y, -to.z, to.w), k)
+			q[i] = (q[i] as Quaternion).slerp(to, k)
+			continue
+		var e := Vector3.ZERO
+		if n.begins_with("th"): e = Vector3(0.03, -0.12 * g, 0.075 * g)
+		elif n.begins_with("sn"): e = Vector3(-0.05, -0.12 * g, 0.05 * g)
+		elif n.begins_with("ft"): e = Vector3(0, -0.22 * g, 0)
+		elif n == "chest": e = Vector3(0.03 - air, 0.02 * sin(t * 0.6), 0)
+		elif n == "head": e = Vector3(0.01 + 0.012 * sin(t * 0.9), 0.07 * sin(t * 0.37), 0)
+		q[i] = (q[i] as Quaternion).slerp(Basis.from_euler(e).get_rotation_quaternion(), k)
+	o.v[0] = (o.v[0] as Vector3).lerp(Vector3(0, 0.995, 0), k)
+	o.v[1] = (o.v[1] as Vector3).lerp(Vector3(0.185, -0.075 + air * 0.4, 0.05), k)
+	o.v[2] = (o.v[2] as Vector3).lerp(Vector3(-0.185, -0.075 + air * 0.4, 0.05), k)
+
+## With the weapon in the hand the clips crouch very low: the back comes up by half, the look stays on the foe.
+static func ready_(o: Dictionary, k: float) -> void:
+	var L: Array = Clips.order
+	var q: Array = o.q
+	for x in [["pelvis", 0.45], ["chest", 0.58], ["head", 0.45]]:
+		var i: int = L.find(x[0])
+		var b := Basis(q[i])
+		q[i] = (q[i] as Quaternion).slerp(Basis(Vector3.UP, atan2(b.z.x, b.z.z)).get_rotation_quaternion(), x[1] * k)
+
 func blow(rig: Node3D) -> void:
 	var head: Vector3 = rig.b["head"].position
 	for p in rig.get_meta("parts", []):
