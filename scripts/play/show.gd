@@ -8,6 +8,7 @@ const Beast = preload("res://scripts/body/beast.gd")
 const Pet = preload("res://scripts/body/pet.gd")
 const S = preload("res://scripts/play/skills.gd")
 const Fx = preload("res://scripts/fx/fx.gd")
+const Hunter = preload("res://scripts/play/hunter.gd")
 var main: Node
 var battle: Battle
 var fx := Fx.new()
@@ -241,6 +242,7 @@ func tick(dt: float) -> void:
 	hero.stance.nose = main.me.lean.rotation.x
 	hero.tick(dt, Vector2(loc.x, -loc.z) if me.on_floor and not me.dashing() else Vector2.ZERO, me.yaw)
 	_beast(dt)
+	_folk(dt)
 	_bones(dt)
 	_gather()
 	_steps(dt, v.length())
@@ -248,6 +250,7 @@ func tick(dt: float) -> void:
 	# foes
 	var seen := {}
 	var made := 0
+	var lines := 0
 	for f in b.foes:
 		seen[f.id] = true
 		if f.still:
@@ -269,7 +272,17 @@ func tick(dt: float) -> void:
 		a.rig.position = f.pos + Vector3(0, f.air, 0)
 		var far: float = a.rig.position.distance_to(main.eye.position)
 		a.rig.visible = far < (70.0 if not f.boss else 130.0) and f.gone < 0.9
-		People.plain(a.rig, far > (13.0 if not f.boss else 24.0))
+		if f.has_meta("gate"): # it steps out of the break: what is still inside is not there
+			var g: Array = f.get_meta("gate")
+			if f.locked: People.cut(a.rig, g[0], g[1])
+			elif (f.pos - g[0]).dot(g[1]) > 1.4 * f.k.rad + 0.6:
+				People.cut(a.rig)
+				f.remove_meta("gate")
+		var fine: bool = far < (13.0 if not f.boss else 24.0)
+		if fine and not f.boss and not b.folk.is_empty(): # many are about: only two of them with all their lines and shadows
+			fine = far < 9.0 and lines < 2
+			lines += int(fine)
+		People.plain(a.rig, not fine)
 		if f.st == Battle.DEAD: # sinks into the ground
 			a.rig.position.y -= maxf(f.gone, 0.0) * 1.6 * a.rig.scale.x
 		if a.rig.visible and (far < 26.0 or Engine.get_process_frames() % 3 == f.id % 3): # those far away move in larger steps
@@ -294,6 +307,47 @@ func tick(dt: float) -> void:
 	People.fade(hero.rig, maxf(main.eye.close, 0.62 if b.me.has("hide") else 0.0))
 	fx.tick(dt)
 	_was = me.position
+
+## The hunters of the city. Their figures are lighter than that of the player and throw no shadow.
+var _town := {} # id -> hunter
+func _folk(dt: float) -> void:
+	for id in _town.keys():
+		if not _town[id] in battle.folk:
+			forget(_town[id])
+			_town.erase(id)
+	battle.lens = main.eye.position
+	var made := false
+	for h in battle.folk:
+		var o: Vector3 = h.body.position
+		var far: float = o.distance_to(main.eye.position)
+		if far > 78.0:
+			if crew.has(h.id): forget(h)
+			continue
+		if not crew.has(h.id):
+			if made or far > 70.0: continue
+			made = true
+			var q: Dictionary = Hunter.look(h.body.who)
+			var r := People.make(q.who, q.cls, q.arm, q.coat, q.me)
+			add_child(r)
+			r.position = o
+			r.set_meta("size", r.scale)
+			h.set_meta("look", q)
+			crew[h.id] = Actor.new(r, q.cls)
+			crew[h.id].arm(h.calm < 6.0, true)
+			_town[h.id] = h
+		var a: Actor = crew[h.id]
+		a.rig.visible = far > 1.6 and not h.has("hide")
+		a.rig.position = o
+		People.plain(a.rig, true)
+		if not a.rig.visible or (far > 30.0 and Engine.get_process_frames() % 2 != h.id % 2): continue
+		if a.lock <= 0.0:
+			a.arm(h.calm < 6.0)
+			if h.has_meta("cheer") and h.alive():
+				h.remove_meta("cheer")
+				a.arm(true)
+				a.act("Chest_Open", 1.1, 1.3, 0.0, 12.0, 0.4)
+		var v: Vector3 = h.body.vel.rotated(Vector3.UP, -h.body.yaw)
+		a.tick(dt * (2.0 if far > 30.0 else 1.0) * (0.5 if battle.slow > 0.0 else 1.0), Vector2(v.x, -v.z) if not h.body.dashing() else Vector2.ZERO, h.body.yaw)
 
 ## The raised dead, and the shadow that is left behind.
 func _bones(dt: float) -> void:
@@ -501,7 +555,7 @@ func _event(what: String, d: Dictionary, h, mine: bool, hero, r, me, yaw: float)
 				play("swing2", -4.0, 0.7)
 			var c: Array = cc(h)
 			for i in 4:
-				fx.later(0.02 + i * 0.05, func(): fx.ghost(hero.rig, c, 0.32, 0.6))
+				fx.later(0.02 + i * 0.05, func(): if is_instance_valid(hero.rig): fx.ghost(hero.rig, c, 0.32, 0.6))
 		"skill": _skill(d.id, d)
 		"area": _area(d.id, d)
 		"burst":
@@ -585,6 +639,12 @@ func _event(what: String, d: Dictionary, h, mine: bool, hero, r, me, yaw: float)
 			var near := clampf(1.0 - d.at.distance_to(me.position) / 16.0, 0.0, 1.0)
 			play("slam", -10.0 + 10.0 * near, 0.8 if d.big else 1.1)
 			shake((1.0 if d.big else 0.5) * near)
+		"come" when d.foe.has_meta("gate"):
+			var g: Array = d.foe.get_meta("gate")
+			fx.later(0.5, func():
+				fx.sparks(Vector3(d.foe.pos.x, d.foe.pos.y + 0.4, d.foe.pos.z), "up", 10, 2.4, col(d.foe), 0.7, 0.3)
+				if d.foe.boss: fx.shock(g[0] + g[1] * 1.5, 5.0, col(d.foe), 0.7))
+			play("warp", -9.0 if not d.foe.boss else 0.0, 0.6)
 		"come":
 			fx.sigil(d.foe.pos, 1.4, col(d.foe), 1.0, 5.0)
 			fx.beam(d.foe.pos, 0.6, 4.0, col(d.foe), 0.7)
@@ -648,7 +708,7 @@ func _event(what: String, d: Dictionary, h, mine: bool, hero, r, me, yaw: float)
 			hero.arm(true)
 			hero.brace(d.on)
 			h.remove_meta("rang")
-			if d.on: play("block" if h.cls == "tank" else "swing1", -12.0, 1.3 if h.cls == "tank" else 0.6)
+			if d.on: play("block" if h.cls == "tank" and h.shield else "swing1", -12.0, 1.3 if h.cls == "tank" and h.shield else 0.6)
 		"release":
 			hero.brace(false)
 			if h.cls == "mage":
@@ -665,12 +725,25 @@ func _event(what: String, d: Dictionary, h, mine: bool, hero, r, me, yaw: float)
 			hero.cut("rtl", 0.06, 0.4, 24.0)
 			play("swing2", -2.0, 1.2)
 			if mine: main.hud.pop("สวนกลับ!", Color(0.90, 0.60, 1.0))
+		"parried":
+			var c: Vector3 = r.global_position + Vector3(0, 1.25, 0) + Battle.fwd(yaw) * 0.6
+			fx.clash(c, Fx.GOLD, 1.9)
+			fx.shock(r.global_position, 2.6, Fx.GOLD, 0.45)
+			if d.near:
+				fx.ghost(r, Fx.BLUE, 0.4, 0.7)
+				hero.cut("ltr", 0.05, 0.30, 26.0)
+				play("swing2", -3.0, 1.1)
+			play("parry", 1.0)
+			if mine:
+				shake(0.6)
+				main.hud.pop("ปัดแล้วสวน!" if d.near else "ปัดทิ้ง!", Color(1.0, 0.85, 0.45))
+				battle.stop = maxf(battle.stop, 0.08)
 		"blocked":
 			var c: Vector3 = r.global_position + Vector3(0, 1.2, 0) + Battle.fwd(yaw) * 0.6
 			var kc: Array = Fx.BLUE if h.cls == "tank" else Fx.ICE
 			fx.clash(c, Fx.GOLD if d.neat else kc, 1.7 if d.neat else 1.2)
 			fx.shock(r.global_position, 2.4, kc, 0.5)
-			if h.cls == "tank" and not d.has("aegis"):
+			if h.cls == "tank" and h.shield and not d.has("aegis"):
 				fx.put("ball", "dome", Transform3D(Basis.from_scale(Vector3(1.25, 1.35, 1.25)), r.global_position + Vector3(0, 1.05, 0)), Fx.BLUE, 0.5, Vector4(0.95, 0.9, 0, 0))
 			play("parry" if d.neat else "block", 0.0)
 			if mine:
@@ -680,7 +753,7 @@ func _event(what: String, d: Dictionary, h, mine: bool, hero, r, me, yaw: float)
 					battle.stop = maxf(battle.stop, 0.08)
 			if d.broke:
 				play("break", -3.0, 1.2)
-				if mine: main.hud.pop("โล่แตก", Color(1.0, 0.5, 0.45))
+				if mine: main.hud.pop("โล่แตก" if h.shield else "ดาบหลุดท่า", Color(1.0, 0.5, 0.45))
 		"arms":
 			hero.arm(true)
 			var k: Array = Fx.CLASS_C[h.cls]

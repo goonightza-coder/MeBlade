@@ -179,10 +179,15 @@ func press(k: String) -> void:
 	elif k == "wear" or k == "wear2":
 		var t: Dictionary = pf.by_id(pick)
 		var had: int = pf.owner_of(t)
+		if t.slot == "shield" and had == sel: # the only piece one may go without
+			pf.off_shield(sel)
+			main.changed()
+			say_here("ถอดโล่แล้ว มือว่างได้โบนัสแทน" if not pf.free_hand(sel).is_empty() else "ถอดโล่แล้ว", GOOD)
+			return
 		pf.wear(t, sel, 1 if k == "wear2" else 0)
 		if t.slot == "weapon": pf.crew[sel].cls = t.cls # one tries it at once
-		if t.slot == "shield" and not "tank" in pf.arms(sel):
-			say_here("ใส่แล้ว โล่จะใช้ได้เมื่อพกดาบและโล่", GOOD)
+		if t.slot == "shield" and not pf.crew[sel].cls in Sk.ONE:
+			say_here("ใส่แล้ว โล่จะออกมาเมื่อถือดาบเดี่ยวหรือไม้เท้า", GOOD)
 		elif had >= 0 and had != sel:
 			say_here("ย้ายมาจาก %s แล้ว" % pf.crew[had].name, GOOD)
 		else:
@@ -253,9 +258,13 @@ func press(k: String) -> void:
 			main.keep()
 	elif k.begins_with("g_"):
 		var d := k.substr(2)
-		main.story.open_gate(d)
-		main.keep()
-		say_here("ประตูไป%sจะเปิดที่ลานกลางเมืองหลัก" % main.place.name_of(d), Sk.DUN[d].col)
+		if main.story.at_door():
+			close()
+			main.story.wanted = ""
+			main.travel(d)
+			return
+		main.story.want(d)
+		say_here("ไปที่ประตูในสมาคมเพื่อเข้า%s มีลูกศรนำทางให้" % main.place.name_of(d), Sk.DUN[d].col)
 	elif k == "home":
 		main.travel("metro")
 	elif k.begins_with("go_"):
@@ -281,7 +290,7 @@ func press(k: String) -> void:
 		else:
 			main.prof = Pf.new()
 			main.place.world.load_found({})
-			main.story.held = ""
+			main.story.wanted = ""
 			sel = 0
 			main.muster(true)
 			close()
@@ -595,7 +604,7 @@ func _flypick(M: Rect2, R: Rect2) -> void:
 		txt(r.position + Vector2(M.size.x * 0.5, 184), "ปุ่มบินจะล็อกไว้จนกว่าจะใส่ของที่บินได้", 18, Color(PALE, 0.7), 1)
 	var y := M.end.y - 118
 	txt(Vector2(M.position.x + 2, y), "ของแบบไหนบินได้", 19, LIGHT, 0, ft)
-	txt(Vector2(M.position.x + 2, y + 30), "• อาวุธและโล่ เกรดหายากขึ้นไป (โล่ใช้เมื่อพกดาบและโล่)", 17, Color(PALE, 0.75))
+	txt(Vector2(M.position.x + 2, y + 30), "• อาวุธและโล่ เกรดหายากขึ้นไป (โล่ใช้กับดาบเดี่ยวหรือไม้เท้า)", 17, Color(PALE, 0.75))
 	txt(Vector2(M.position.x + 2, y + 56), "• ของเทพที่มีปีก: อาวุธเทพ แหวนด้วงทอง แหวนอีการาตรี", 17, Color(PALE, 0.75))
 	txt(Vector2(M.position.x + 2, y + 82), "• ของเกรดธรรมดาบินไม่ได้", 17, Color(PALE, 0.5))
 	ic("fly", Vector2(M.position.x - 168, M.position.y + 210), 46, Color(sky, 0.50))
@@ -624,7 +633,7 @@ func _gear() -> void:
 	var arms: Array = pf.arms(sel)
 	for s in arms + ["armor", "shield", "ear", "neck", "ring", "brace"]:
 		var arm: bool = s in arms
-		if s == "shield" and not "tank" in arms:
+		if s == "shield" and not pf.may_shield(sel):
 			i += 1
 			continue
 		var t: Dictionary = pf.worn_in("weapon" if arm else s, s if arm else "", sel)
@@ -633,6 +642,7 @@ func _gear() -> void:
 			draw_rect(r, Color(NAVY, 0.05))
 			draw_rect(r, Color(NAVY, 0.30), false, 1.5)
 			keys["fs_" + ("weapon" if arm else s)] = r
+			if s == "shield": ink(r.get_center() + Vector2(0, 6), "มือว่าง", 15, Color(NAVY, 0.62), 1)
 		else:
 			keys["i_%d" % t.id] = r
 			tile(t, r, t.id == pick)
@@ -710,7 +720,7 @@ func _gear() -> void:
 			draw_circle(r.end - Vector2(13, 18), 10.5, LEAF if by == sel else Color(0.36, 0.42, 0.56), true, -1, true)
 			ink(r.end - Vector2(13, 12), "E" if by == sel else str(by + 1), 15, PAPER, 1, true)
 		elif t.slot == "weapon" and not t.cls in arms:
-			ic({"tank": "aegis", "swift": "riposte", "mage": "nova", "great": "cleave"}[t.cls], r.end - Vector2(14, 19), 10, Sk.CLASS[t.cls].col)
+			ic({"tank": "sword", "swift": "riposte", "mage": "nova", "great": "cleave"}[t.cls], r.end - Vector2(14, 19), 10, Sk.CLASS[t.cls].col)
 	if all.is_empty(): ink(G.get_center(), "ไม่มีของแบบที่เลือก", 21, Color(NAVY, 0.55), 1)
 	if scroll_max > 0.0:
 		var h := G.size.y * G.size.y / (G.size.y + scroll_max)
@@ -760,7 +770,7 @@ func _gear() -> void:
 		keys["wear"] = wr
 		draw_rect(wr, LEAF if not mine else PAPER.lerp(LEAF, 0.14))
 		draw_rect(wr, LEAF, false, 2.0)
-		ink(wr.get_center() + Vector2(0, 9), "ใส่อยู่" if mine else "สวมใส่", 25, PAPER if not mine else LEAF, 1, true)
+		ink(wr.get_center() + Vector2(0, 9), ("ถอดโล่" if t.slot == "shield" else "ใส่อยู่") if mine else "สวมใส่", 25, PAPER if not mine else LEAF, 1, true)
 	var free: bool = pf.owner_of(t) < 0
 	var sl := Rect2(R.position.x + 204, R.end.y - 54, R.size.x - 204, 54)
 	keys["sell"] = sl
@@ -787,6 +797,11 @@ func _about(t: Dictionary, now: Dictionary, mine: bool, I: Rect2) -> void:
 			var d: float = q[1] - had.get(q[0], 0.0)
 			txt(Vector2(I.end.x, y), "%s%.1f" % ["▲" if d >= 0 else "▼", absf(d)], 18, GOOD if d >= 0 else BAD, 2)
 		y += 28
+	if t.slot == "shield" and pf.may_shield(sel): # what one gives away for it
+		var c1: String = pf.crew[sel].cls if pf.crew[sel].cls in Sk.ONE else pf.arms(sel).filter(func(q): return q in Sk.ONE)[0]
+		var fr: Array = pf.free_gift(sel, c1)
+		line_(Vector2(I.position.x, y - 2), "ไม่ใส่โล่ ได้แทน: %s +%.0f%%%s" % [Pf.WORD[fr[0]], fr[1], " ตีไวขึ้น 12%" if c1 == "tank" else ""], 16, I.size.x, Color(1.0, 0.80, 0.34))
+		y += 24
 	draw_line(Vector2(I.position.x, y - 12), Vector2(I.end.x, y - 12), Color(PALE, 0.15), 1.0)
 	y += 10
 	txt(Vector2(I.position.x, y), "ออปชัน %d อย่าง" % t.get("opt", []).size(), 16, LIGHT)
@@ -830,7 +845,7 @@ func _about_arts(t: Dictionary, arts: Array, rel: String, I: Rect2) -> void:
 		txt(Vector2(I.position.x, y + 16), "อีก %d ช่องใส่สกิลจากหนังสือ" % (4 - arts.size()), 16, Color(PALE, 0.6))
 		y += 24
 		if t.g >= Pf.Sets.BIG:
-			line_(Vector2(I.position.x, y + 16), "ปุ่มใหญ่ %s" % Sk.HOLD[t.cls][0] + ("   ไม้ตาย %s" % Sk.SUPER[t.cls] if t.g >= Pf.Sets.LAST else ""), 16, I.size.x, Sk.CLASS[t.cls].col.lerp(PALE, 0.3))
+			line_(Vector2(I.position.x, y + 16), "ปุ่มใหญ่ %s" % Sk.HOLD[t.cls][0] + (" (มีโล่: %s)" % Sk.BLOCK[0] if t.cls == "tank" else "") + ("   ไม้ตาย %s" % Sk.SUPER[t.cls] if t.g >= Pf.Sets.LAST else ""), 16, I.size.x, Sk.CLASS[t.cls].col.lerp(PALE, 0.3))
 			y += 26
 	if rel != "": # what one can become with it
 		var rq: Array = Sk.RELIC[rel]
@@ -996,6 +1011,9 @@ func _shop() -> void:
 func _quest() -> void:
 	var pf = main.prof
 	var a := head("")
+	if arg == "door": # in front of the gate in the guild: only where it leads to
+		_gates(a.position.x, a)
+		return
 	var w := clampf(a.size.x * 0.40, 480.0, 600.0)
 	ink(a.position + Vector2(0, 26), "ใบสั่งงานวันนี้", 27, NAVY, 0, true)
 	var pay: Array = pf.quest_pay()
@@ -1028,35 +1046,37 @@ func _quest() -> void:
 			ink(c + Vector2(0, 7), "กำลังทำ", 19, Color(NAVY, 0.55), 1)
 	rule(Vector2(a.position.x + w + 16, a.position.y), Vector2(a.position.x + w + 16, a.end.y))
 	var x := a.position.x + w + 32
-	ink(Vector2(x, a.position.y + 26), "เลือกประตูมิติ", 27, NAVY, 0, true)
-	ink(Vector2(a.end.x, a.position.y + 24), "แตะเพื่อเปิดในเมืองหลัก", 17, Color(NAVY, 0.72), 2)
+	_gates(x, a)
+
+## All dungeons, open from the beginning. In front of the gate a touch leads in, elsewhere it shows the way.
+func _gates(x: float, a: Rect2) -> void:
+	var pf = main.prof
+	var there: bool = main.story.at_door()
+	ink(Vector2(x, a.position.y + 26), "เลือกดันเจี้ยน", 27, NAVY, 0, true)
+	ink(Vector2(a.end.x, a.position.y + 24), "เข้าได้ทุกที่ แตะเพื่อเข้าไป" if there else "แตะเพื่อนำทางไปประตูในสมาคม", 17, Color(NAVY, 0.72), 2)
 	var next: String = pf.next_dungeon()
 	var cw := (a.end.x - x - 3 * 14) / 4.0
 	var ch := (a.size.y - 42 - 14) / 2.0
-	for i in 8:
+	var L: Array = Sk.PATH + ["throne"]
+	for i in L.size():
+		var d: String = L[i]
 		var r := Rect2(x + (i % 4) * (cw + 14), a.position.y + 42 + (i / 4) * (ch + 14), cw, ch)
-		if i >= Sk.PATH.size():
-			draw_rect(r, Color(NAVY, 0.05))
-			draw_rect(r, Color(NAVY, 0.25), false, 1.5)
-			ink(r.get_center() + Vector2(0, -8), "ผ่านครบทุกด่าน", 19, Color(NAVY, 0.72), 1, true, cw - 12)
-			ink(r.get_center() + Vector2(0, 18), "เปิดรอบใหม่ที่ยากขึ้น", 16, Color(NAVY, 0.65), 1, false, cw - 12)
-			if pf.round_ > 0: ink(r.get_center() + Vector2(0, 48), "ตอนนี้รอบที่ %d" % (pf.round_ + 1), 17, accent, 1, true)
-			break
-		var d: String = Sk.PATH[i]
-		var free: bool = pf.cleared.has(d) or d == next or next == "" or pf.round_ > 0
 		sheet(r)
 		var ph := Rect2(r.position + Vector2(9, 9), Vector2(cw - 18, ch - 86))
-		var t := view(d)
-		if t: cover(t, ph, Color.WHITE if free else Color(0.42, 0.45, 0.54))
+		var t := view(d if d != "throne" else "castle")
+		if t: cover(t, ph, Color.WHITE if d != "throne" else Color(1.0, 0.55, 0.50))
 		else: draw_rect(ph, PAPER.lerp(Sk.DUN[d].col, 0.4))
 		draw_rect(ph, NAVY, false, 2.0)
-		if free: keys["g_" + d] = r
-		ink(r.position + Vector2(10, ch - 50), main.place.name_of(d), 21, NAVY if free else Color(NAVY, 0.55), 0, true, cw - 20)
-		ink(r.position + Vector2(10, ch - 22), "Lv.%d" % pf.dungeon_lv(d), 19, STAMP if free else Color(NAVY, 0.50), 0, true)
+		keys["g_" + d] = r
+		var lv: int = pf.dungeon_lv(d)
+		var hard: int = lv - pf.lv
+		ink(r.position + Vector2(10, ch - 50), main.place.name_of(d), 21, NAVY, 0, true, cw - 20)
+		ink(r.position + Vector2(10, ch - 22), "แนะนำ Lv.%d" % lv, 19, STAMP, 0, true)
 		var won: bool = pf.cleared.has(d)
-		ink(r.position + Vector2(cw - 10, ch - 23), "ล้มบอส %d ครั้ง" % pf.cleared[d] if won else ("ด่านต่อไป" if d == next else ("เปิดได้" if free else "ยังไม่เปิด")), 15, accent if d == next else Color(NAVY, 0.65), 2, false, cw - 74)
+		var word: String = "ด่านแนะนำ" if d == next else ("ยากมาก" if hard > 8 else ("ยาก" if hard > 3 else ("ล้มบอส %d ครั้ง" % pf.cleared[d] if won else "พร้อมลุย")))
+		ink(r.position + Vector2(cw - 10, ch - 23), word, 15, accent if d == next else (STAMP if hard > 3 else Color(NAVY, 0.65)), 2, false, cw - 116)
 		if won: stamp(ph.end - Vector2(42, 38), 34, "ผ่านแล้ว", 15, -0.24)
-		if d == next: draw_rect(r.grow(2), accent, false, 5.0)
+		if d == (next if there else main.story.wanted): draw_rect(r.grow(2), accent, false, 5.0)
 ## The picture of a place, null when there is none.
 var views := {}
 func view(m: String) -> Texture2D:
@@ -1127,7 +1147,7 @@ func _result() -> void:
 			z -= 1
 		txt(Vector2(q.get_center().x, q.end.y + 30), name_, z, Pf.GCOL[t.g].lerp(PALE, 0.35), 1)
 	if s.last:
-		txt(Vector2(x, r.end.y - 92), "ประตูมิติจะกลับมาอีก มอนสเตอร์เลเวลสูงขึ้น 12", 20, Color(PALE, 0.7), 1)
+		txt(Vector2(x, r.end.y - 92), "ดันเจี้ยนทุกแห่งกลับมาอีกรอบ มอนสเตอร์เลเวลสูงขึ้น 12", 20, Color(PALE, 0.7), 1)
 	box("take", Rect2(x - 130, r.end.y - 72, 260, 56), "รับรางวัล", true, 26)
 
 ## A book nobody here had before: what it teaches, and whether to read it now.

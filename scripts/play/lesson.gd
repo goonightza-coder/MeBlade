@@ -33,7 +33,7 @@ func begin() -> void:
 func text() -> Array: # [big, small, key that shines]
 	var q: Array = STEPS[i]
 	if q[0] == "hold":
-		var h: Array = S.HOLD[main.battle.me.cls]
+		var h: Array = S.hold_of(main.battle.me.cls, main.battle.me.shield)
 		return ["ปุ่ม" + h[0], h[1], q[3]]
 	return [q[1], q[2], q[3]]
 
@@ -122,6 +122,6 @@ func finish(paid: bool) -> void:
 	for f in main.battle.foes.duplicate():
 		if f.alive() and main.story.here == "metro": main.battle.foes.erase(f)
 	if not main.prof.taught.has("start"):
-		for k in ["start", "pet", "arms", "books"]: main.prof.taught[k] = true
+		for k in ["start", "pet", "arms", "books", "shield"]: main.prof.taught[k] = true
 		if paid: main.gain(0, 1500, 5, "เรียนจบ")
 	main.keep()

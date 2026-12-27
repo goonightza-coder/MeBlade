@@ -23,7 +23,7 @@ func go(m: String) -> void:
 		await frames(1)
 		if g.ready_to_walk: break
 	g.hud.ban = {}
-	g.story.t = 40.0
+	g.story.breach.state = 0; g.story.breach.t = 999.0; g.battle.folk.clear()
 	g.hud.feed_.clear(); g.hud.cards.clear(); g.battle.combo = 0
 func on(n: String) -> bool: return want.is_empty() or n in want
 func crowd(kinds: Array, at: Vector3, face: float, lv := 24) -> void:

@@ -3,6 +3,7 @@ extends RefCounted
 const Rig = preload("res://scripts/body/rig.gd")
 const Beast = preload("res://scripts/body/beast.gd")
 const Sets = preload("res://scripts/play/sets.gd")
+const S = preload("res://scripts/play/skills.gd")
 const D := "res://assets/people/"
 ## how the hands carry it: place from the chest and the way the handle points, right and left
 const POSE := {"mage": [[Vector3(0.38, 0.06, -0.30), Vector3(0.10, 1, -0.05)], []]}
@@ -351,6 +352,14 @@ static func make(who: String, cls: String, tier := "l", coat := "r", me := {}, g
 	_wear(r, e, info.body["e_" + w[1]].bind)
 	var extra: Array = [] # materials that came with single pieces
 	var both := {} # kind of weapon -> [its pieces, how long the blade is]
+	var shield := [] # one for all weapons that leave a hand free
+	var board: String = me.shield if me.has("shield") else (tier if tier.length() == 1 else "g") if cls == "tank" else ""
+	if board != "" and ([cls] + ([me.other[0]] if me.has("other") else [])).any(func(c): return c in S.ONE):
+		board = "w_" + board if board.length() > 1 else "w_shield_" + board
+		var arm3: ShaderMaterial = _mat("body", {"pal": _pal_of(board, info.box[board][2])}, 0.0014) if info.box[board].size() > 2 else arm
+		if arm3 != arm: extra.append(arm3)
+		shield = _hold(r, board, ["shield"], arm3)
+	r.set_meta("board", not shield.is_empty())
 	for q in [[cls, tier]] + ([me.other] if me.has("other") else []):
 		var held := arm_of(q[0], q[1])
 		var arm2: ShaderMaterial = arm
@@ -358,12 +367,7 @@ static func make(who: String, cls: String, tier := "l", coat := "r", me := {}, g
 		elif info.box[held].size() > 2: arm2 = _mat("body", {"pal": _pal_of(held, info.box[held][2])}, 0.0014)
 		if arm2 != arm: extra.append(arm2)
 		var arms := _hold(r, held, ["weapon", "hd_l"] if q[0] == "swift" else ["weapon"], arm2)
-		if q[0] == "tank":
-			var board: String = me.get("shield", "") if me.get("shield", "") != "" else (q[1] if q[1].length() == 1 else "g")
-			board = "w_" + board if board.length() > 1 else "w_shield_" + board
-			var arm3: ShaderMaterial = _mat("body", {"pal": _pal_of(board, info.box[board][2])}, 0.0014) if info.box[board].size() > 2 else arm
-			if arm3 != arm: extra.append(arm3)
-			arms += _hold(r, board, ["shield"], arm3)
+		if q[0] in S.ONE: arms += shield
 		both[q[0]] = [arms, info.box[held][1].y, q[1] if info.box[held].size() > 4 else ""] # the last: what flies along with it, see fx/swarm.gd
 	r.set_meta("both", both)
 	take_arm(r, cls)
@@ -392,7 +396,7 @@ static func make(who: String, cls: String, tier := "l", coat := "r", me := {}, g
 			more.append(x)
 			mats.append(m)
 	var every := []
-	for c in both: every += both[c][0]
+	for c in both: for a in both[c][0]: if not a in every: every.append(a)
 	r.set_meta("parts", [b, h, e] + every + more)
 	r.set_meta("mats", mats)
 	for p in parts(r):
@@ -429,6 +433,11 @@ static func parts(r: Node3D) -> Array:
 	return r.get_meta("parts", [])
 
 ## Light over the whole figure, for a blow.
+## Only the part of a figure on this side of a break is there. Without a way out: all of it.
+static func cut(r: Node3D, at := Vector3.ZERO, out := Vector3.ZERO) -> void:
+	for p in parts(r):
+		p.set_instance_shader_parameter("cut", Vector4(out.x, out.y, out.z, at.dot(out)))
+
 static func flash(r: Node3D, c: Color, k: float) -> void:
 	for p in parts(r):
 		p.set_instance_shader_parameter("hit", Vector3(c.r, c.g, c.b) * k)

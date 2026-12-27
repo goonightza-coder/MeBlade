@@ -68,8 +68,9 @@ func look_of(i: int) -> Dictionary:
 	var o: String = prof.other(i)
 	var s: Dictionary = prof.worn_in("shield", "", i)
 	var c: Dictionary = prof.worn_in("armor", "", i)
-	var board: String = s.pic.substr(2) if s.get("pic", "").begins_with("w_") else Profile.GRADE[s.get("g", 0)]
-	return {"who": p.who, "cls": p.cls, "arm": _arm_look(p.cls, i), "other": [o, _arm_look(o, i)], "cut": p.cut, "coat": Profile.GRADE[c.get("g", 0)] if Profile.Sets.of(c) == "" else Profile.Sets.of(c), "shield": board if "tank" in p.arms else "",
+	if prof.may_shield(i) and s.is_empty(): s = {"none": true}
+	var board: String = "" if s.has("none") else s.pic.substr(2) if s.get("pic", "").begins_with("w_") else Profile.GRADE[s.get("g", 0)]
+	return {"who": p.who, "cls": p.cls, "arm": _arm_look(p.cls, i), "other": [o, _arm_look(o, i)], "cut": p.cut, "coat": Profile.GRADE[c.get("g", 0)] if Profile.Sets.of(c) == "" else Profile.Sets.of(c), "shield": board if prof.may_shield(i) else "",
 		"me": {"whole": prof.whole(i), "hc": p.hc, "iris": p.iris, "skin": p.skin, "tall": p.tall, "wide": p.wide, "m": p.m}}
 
 ## The other weapon into the hand, in the middle of the fight.
@@ -127,7 +128,7 @@ func dress() -> void:
 func news() -> void:
 	if not ready_to_walk or lesson.on(): return
 	var st: Dictionary = prof.stats()
-	for q in [["skill", st.kit.any(func(id): return id != ""), "ได้สกิลแล้ว กดปุ่มโค้งรอบปุ่มโจมตีเพื่อใช้"], ["hold", st.big, "อาวุธนี้มีปุ่มใหญ่ \"%s\"  %s" % S.HOLD[prof.cls]],
+	for q in [["skill", st.kit.any(func(id): return id != ""), "ได้สกิลแล้ว กดปุ่มโค้งรอบปุ่มโจมตีเพื่อใช้"], ["hold", st.big, "อาวุธนี้มีปุ่มใหญ่ \"%s\"  %s" % S.hold_of(prof.cls, st.shield)],
 			["super", st.last, "อาวุธนี้มีไม้ตาย ตีจนเกจเต็มแล้วกด"], ["fly", not prof.flyer().is_empty(), "ของที่ใส่พาบินได้แล้ว กดปุ่มบิน"]]:
 		if q[1] and not prof.taught.has(q[0]):
 			prof.taught[q[0]] = true
@@ -165,6 +166,9 @@ func _arrived(at: Transform3D) -> void:
 		if not prof.taught.has("books"): hud.feed_.append({"s": "ใหม่! สกิลได้จากหนังสือสกิลหรืออาวุธเท่านั้น ดูที่เก็บหนังสือได้ในหน้าสกิล", "c": Color(0.80, 0.70, 1.0), "t": -6.0})
 		prof.taught.books = true
 		hud.feed_.append({"s": "ใหม่! ไม่มีคลาสแล้ว พกอาวุธได้ 2 ชิ้น กดปุ่มสลับกลางคอมโบได้เลย", "c": Color(1.0, 0.86, 0.5), "t": -5.0})
+	if prof.taught.has("start") and not prof.taught.has("shield"):
+		prof.taught.shield = true
+		hud.feed_.append({"s": "ใหม่! โล่ใส่หรือถอดก็ได้ ไม้เท้าก็ถือโล่ได้ มือว่างตีแรงขึ้นแทน", "c": Color(1.0, 0.86, 0.5), "t": -6.0})
 	hud.arrived(place.world.map_name)
 	keep()
 
@@ -172,6 +176,7 @@ func travel(map: String) -> void:
 	ready_to_walk = false
 	hud.page = ""
 	touch.clear()
+	story.leave()
 	battle.clear()
 	place.go(map)
 
@@ -222,11 +227,7 @@ func _process(real: float) -> void:
 		if _gate_wait <= 0.0 and up:
 			var to: String = place.world.exit_at(me.position)
 			if to != "":
-				if story.may_enter(to):
-					travel(to)
-				else:
-					_gate_wait = 1.5
-					hud.say("ปราบมอนสเตอร์ในเมืองให้หมดก่อน")
+				travel(story.through(to))
 	_keep_t += real
 	if _keep_t > 45.0:
 		keep()
@@ -245,6 +246,9 @@ func _look_round() -> void:
 	if i >= 0:
 		near = {"kind": "warp", "i": i, "word": "หินวาร์ป" if w.warps()[i].on else "จุดหินวาร์ป"}
 		return
+	if story.at_door():
+		near = {"kind": "door", "i": 0, "word": "เลือกดันเจี้ยน"}
+		return
 	for s in w.spots():
 		if s.pos.distance_to(p) < 2.8:
 			near = {"kind": "spot", "i": 0, "word": s.name}
@@ -254,6 +258,7 @@ func use() -> void:
 	var w = place.world
 	match near.get("kind", ""):
 		"chest": w.open_chest(near.i)
+		"door": hud.open("quest", "door")
 		"warp":
 			if w.warps()[near.i].on:
 				hud.open("warp")
@@ -265,7 +270,7 @@ func use() -> void:
 			var n: String = near.word
 			if n.contains("ตีบวก"): hud.open("gear", "forge")
 			elif n.contains("ซื้อขาย"): hud.open("shop")
-			elif n.contains("จัดทีม"): hud.open("who")
+			elif n.contains("เปลี่ยนตัวละคร"): hud.open("who")
 			elif n.contains("ท่าดาบ"): hud.open("skill")
 			elif n.contains("ลานซ้อม"): practice()
 			else: hud.open("quest")
@@ -275,8 +280,8 @@ func _lift(key: String) -> void:
 	if key == "hold": battle.hold(false)
 
 func practice() -> void:
-	if battle.foes.any(func(f): return f.alive() and f.tag != Story.DRILL) and place.world.map_name == "metro":
-		hud.say("มีมอนสเตอร์อยู่ในเมือง ปราบก่อนแล้วค่อยมาซ้อม")
+	if story.breach.real:
+		hud.say("เกจแตกอยู่ใกล้ๆ ปิดเกจก่อนแล้วค่อยมาซ้อม")
 		return
 	battle.clear()
 	for i in 3:

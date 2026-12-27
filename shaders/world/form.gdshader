@@ -5,7 +5,6 @@ shader_type spatial;
 #include "res://shaders/world/soft.gdshaderinc"
 uniform sampler2D noise : repeat_enable, filter_linear_mipmap;
 uniform float night = 0.0;
-uniform float alarm = 0.0;
 uniform vec3 sky_low = vec3(0.70, 0.84, 0.96);
 uniform vec3 sky_high = vec3(0.12, 0.34, 0.74);
 uniform vec3 sky_cloud = vec3(1.0, 0.98, 0.96);
@@ -109,7 +108,6 @@ void fragment() {
 				glass = warm * mix(0.62, 1.05, night) + mirror(v, 0.1) * 0.15 * day;
 				w = open;
 				vec3 stripe = mix(cloth, vec3(0.90, 0.88, 0.84), step(0.5, fract(m.x * 0.95)));
-				stripe = mix(stripe, vec3(0.85, 0.12, 0.08), alarm * 0.7);
 				c = mix(c, stripe * mix(0.72, 1.0, smoothstep(3.3, 4.3, m.y)), awn);
 				w *= 1.0 - awn;
 				e += stripe * awn * 0.35 * night;

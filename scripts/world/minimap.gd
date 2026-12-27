@@ -2,7 +2,7 @@ class_name WorldMinimap
 extends Control
 ## A round map for the corner of the screen, or the whole map when big is true.
 ## Give it the World and, every frame, the place and the yaw of the player (and of the camera).
-const TINT := {"gate": Color(1.0, 0.25, 0.75), "door": Color(0.40, 0.85, 1.0), "root": Color(1.0, 0.45, 0.65), "boss": Color(1.0, 0.18, 0.12), "guard": Color(1.0, 0.55, 0.16), "chest": Color(1.0, 0.80, 0.30), "warp": Color(0.35, 0.80, 1.0), "warp_off": Color(0.55, 0.55, 0.60), "fire": Color(1.0, 0.50, 0.10)}
+const TINT := {"gate": Color(1.0, 0.25, 0.75), "portal": Color(0.62, 0.50, 1.0), "break": Color(1.0, 0.16, 0.12), "door": Color(0.40, 0.85, 1.0), "root": Color(1.0, 0.45, 0.65), "boss": Color(1.0, 0.18, 0.12), "guard": Color(1.0, 0.55, 0.16), "chest": Color(1.0, 0.80, 0.30), "warp": Color(0.35, 0.80, 1.0), "warp_off": Color(0.55, 0.55, 0.60), "fire": Color(1.0, 0.50, 0.10)}
 var world: World
 var at := Vector3.ZERO
 var yaw := 0.0 # where the person looks
@@ -31,8 +31,9 @@ func _draw() -> void:
 		for m in world.marks():
 			var q: Vector2 = mid + Vector2(m.pos.x, m.pos.z) * k
 			_mark(q, m.kind, 9.0)
-			if m.name != "":
-				_words(q + Vector2(13, 7), m.name, 19)
+			if m.name != "": # beside the mark; those of breaks below and the one of the gate above, where no other name stands
+				var w := font.get_string_size(m.name, HORIZONTAL_ALIGNMENT_LEFT, -1, 19).x
+				_words(q + {"break": Vector2(-w * 0.5, 30), "portal": Vector2(-w * 0.5, -32)}.get(m.kind, Vector2(13, 7)), m.name, 19)
 		_me(mid + Vector2(at.x, at.z) * k, -yaw, 13.0)
 		draw_rect(Rect2(mid - Vector2.ONE * r, Vector2.ONE * r * 2.0), Color(0.55, 0.80, 1.0, 0.8), false, 3.0)
 		return
@@ -61,6 +62,18 @@ func _mark(p: Vector2, kind: String, s: float) -> void:
 	var c: Color = TINT.get(kind, Color.WHITE)
 	match kind:
 		"chest": draw_rect(Rect2(p - Vector2(s, s * 0.7), Vector2(s * 2, s * 1.4)), c)
+		"break": # a jagged crack in a ring that beats
+			var b := fposmod(Time.get_ticks_msec() * 0.0009, 1.0)
+			draw_arc(p, s * (1.0 + b * 1.1), 0, TAU, 20, Color(c, 1.0 - b), 2.0, true)
+			var l := PackedVector2Array([Vector2(0.15, -1.5), Vector2(0.75, -0.45), Vector2(0.35, -0.15), Vector2(0.65, 0.55), Vector2(-0.1, 1.5), Vector2(-0.6, 0.40), Vector2(-0.25, 0.05), Vector2(-0.7, -0.60)])
+			for i in l.size(): l[i] = p + l[i] * s
+			draw_colored_polygon(l, c)
+			l.append(l[0])
+			draw_polyline(l, Color(1.0, 0.86, 0.80, 0.9), 1.5, true)
+		"portal": # an open ring
+			draw_circle(p, s * 1.15, Color(0.05, 0.05, 0.14, 0.9))
+			draw_arc(p, s * 1.05, 0, TAU, 28, c, s * 0.42, true)
+			draw_circle(p, s * 0.38, Color(0.92, 0.88, 1.0))
 		"boss", "guard", "root", "warp", "warp_off":
 			draw_colored_polygon(PackedVector2Array([p + Vector2(0, -s * 1.3), p + Vector2(s, 0), p + Vector2(0, s * 1.3), p + Vector2(-s, 0)]), c)
 		_: draw_circle(p, s, c)

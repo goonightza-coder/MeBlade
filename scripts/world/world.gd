@@ -21,7 +21,7 @@ const NAMES := {"metro": "เมืองหลัก", "tale": "เมือง
 	"guild": "ศูนย์ฮันเตอร์", "forge": "ร้านตีบวก", "dojo": "โรงฝึกดาบ", "vault": "ห้องสมบัติลับ"}
 const DUNGEONS := ["station", "tale", "forest", "ice", "desert", "sea", "castle"] # where the gate of the city can lead, from easy to hard
 ## light of the day and of an open gate: sun, its strength, shade colour, its strength, haze, its thickness
-const LIGHT := {"metro": [[Color(1.0, 0.66, 0.4), 1.95, Color(0.52, 0.49, 0.8), 0.66, Color(1.0, 0.6, 0.42), 0.0014], [Color(0.75, 0.60, 0.85), 0.8, Color(0.40, 0.32, 0.50), 0.8, Color(0.20, 0.06, 0.07), 0.0017]],
+const LIGHT := {"metro": [[Color(1.0, 0.68, 0.42), 1.72, Color(0.56, 0.51, 0.80), 0.76, Color(1.0, 0.6, 0.42), 0.0014], []],
 	"tale": [[Color(1.0, 0.84, 0.6), 1.95, Color(0.6, 0.6, 0.92), 0.58, Color(0.9, 0.76, 0.92), 0.0011], []],
 	"castle": [[Color(1.0, 0.74, 0.6), 1.25, Color(0.44, 0.42, 0.8), 0.92, Color(0.5, 0.11, 0.14), 0.0016], [Color(1.0, 0.74, 0.6), 1.25, Color(0.44, 0.42, 0.8), 0.92, Color(0.5, 0.11, 0.14), 0.0016]],
 	"throne": [[Color(1.0, 0.25, 0.16), 0.0, Color(0.55, 0.30, 0.46), 0.9, Color(0.26, 0.04, 0.06), 0.012], [Color(1.0, 0.25, 0.16), 0.0, Color(0.55, 0.30, 0.46), 0.9, Color(0.26, 0.04, 0.06), 0.012]],
@@ -29,7 +29,7 @@ const LIGHT := {"metro": [[Color(1.0, 0.66, 0.4), 1.95, Color(0.52, 0.49, 0.8), 
 	"desert": [[Color(1.0, 0.76, 0.46), 2.0, Color(0.54, 0.5, 0.84), 0.56, Color(1.0, 0.7, 0.46), 0.0017], []],
 	"sea": [[Color(0.92, 1.0, 0.92), 1.6, Color(0.46, 0.68, 0.88), 0.80, Color(0.03, 0.36, 0.6), 0.006], []],
 	"station": [[Color(0.6, 0.72, 1.0), 0.0, Color(0.21, 0.3, 0.52), 0.8, Color(0.03, 0.055, 0.13), 0.01], []],
-	"ice": [[Color(1.0, 0.84, 0.74), 1.75, Color(0.44, 0.60, 0.86), 0.92, Color(0.44, 0.6, 0.88), 0.0024], []],
+	"ice": [[Color(1.0, 0.86, 0.76), 1.70, Color(0.70, 0.75, 0.86), 1.18, Color(0.44, 0.6, 0.88), 0.0024], []],
 	"guild": [[Color(0.80, 0.90, 1.0), 0.5, Color(0.62, 0.70, 0.86), 0.62, Color(0.05, 0.07, 0.10), 0.0], []],
 	"forge": [[Color(1.0, 0.75, 0.5), 0.35, Color(0.62, 0.52, 0.48), 0.52, Color(0.10, 0.05, 0.03), 0.004], []],
 	"dojo": [[Color(1.0, 0.86, 0.66), 0.9, Color(0.72, 0.66, 0.60), 0.66, Color(0.10, 0.08, 0.06), 0.0], []],
@@ -46,14 +46,14 @@ const SKY := {"metro": [Vector3(1.25, 0.62, 0.3), Vector3(0.72, 0.4, 0.56), Vect
 	"sea": [Vector3(0.022, 0.24, 0.46), Vector3(0.025, 0.29, 0.56), Vector3(0.10, 0.56, 0.80), Vector3(0.04, 0.34, 0.62), Vector3(0.025, 0.28, 0.54), Vector3.ZERO]}
 ## The day of the home city: hour, light, sky, lit windows, stars, moon.
 const DAY := [
-	[0.0, [Color(0.46, 0.66, 1.0), 0.95, Color(0.32, 0.42, 0.70), 0.92, Color(0.060, 0.090, 0.21), 0.0030], [Vector3(0.10, 0.17, 0.36), Vector3(0.030, 0.065, 0.20), Vector3(0.008, 0.016, 0.075), Vector3(0.12, 0.17, 0.34), Vector3(0.035, 0.055, 0.15), Vector3.ZERO], 1.0, 1.0, 1.0],
-	[4.8, [Color(0.46, 0.66, 1.0), 0.95, Color(0.32, 0.42, 0.70), 0.92, Color(0.060, 0.090, 0.21), 0.0030], [Vector3(0.12, 0.10, 0.22), Vector3(0.030, 0.045, 0.13), Vector3(0.006, 0.012, 0.040), Vector3(0.10, 0.10, 0.19), Vector3(0.018, 0.022, 0.055), Vector3.ZERO], 1.0, 1.0, 0.7],
+	[0.0, [Color(0.46, 0.64, 1.0), 0.78, Color(0.34, 0.44, 0.74), 1.0, Color(0.060, 0.090, 0.21), 0.0030], [Vector3(0.10, 0.17, 0.36), Vector3(0.030, 0.065, 0.20), Vector3(0.008, 0.016, 0.075), Vector3(0.12, 0.17, 0.34), Vector3(0.035, 0.055, 0.15), Vector3.ZERO], 1.0, 1.0, 1.0],
+	[4.8, [Color(0.46, 0.64, 1.0), 0.78, Color(0.34, 0.44, 0.74), 1.0, Color(0.060, 0.090, 0.21), 0.0030], [Vector3(0.12, 0.10, 0.22), Vector3(0.030, 0.045, 0.13), Vector3(0.006, 0.012, 0.040), Vector3(0.10, 0.10, 0.19), Vector3(0.018, 0.022, 0.055), Vector3.ZERO], 1.0, 1.0, 0.7],
 	[6.3, [Color(1.0, 0.70, 0.56), 1.6, Color(0.42, 0.46, 0.80), 0.60, Color(0.80, 0.54, 0.56), 0.0030], [Vector3(0.95, 0.52, 0.38), Vector3(0.38, 0.36, 0.56), Vector3(0.06, 0.13, 0.34), Vector3(0.95, 0.58, 0.50), Vector3(0.22, 0.20, 0.32), Vector3(0.9, 0.5, 0.3)], 0.55, 0.0, 0.0],
 	[8.5, [Color(1.0, 0.93, 0.78), 1.45, Color(0.46, 0.62, 0.94), 0.50, Color(0.46, 0.70, 0.96), 0.0010], [Vector3(0.56, 0.78, 0.94), Vector3(0.19, 0.47, 0.88), Vector3(0.045, 0.20, 0.64), Vector3(0.98, 0.97, 0.96), Vector3(0.58, 0.70, 0.88), Vector3(0.45, 0.40, 0.30)], 0.10, 0.0, 0.0],
 	[15.5, [Color(1.0, 0.86, 0.64), 1.75, Color(0.50, 0.57, 0.88), 0.48, Color(0.72, 0.72, 0.86), 0.0018], [Vector3(0.66, 0.73, 0.82), Vector3(0.25, 0.45, 0.76), Vector3(0.065, 0.19, 0.52), Vector3(0.96, 0.94, 0.94), Vector3(0.55, 0.60, 0.70), Vector3(0.6, 0.45, 0.28)], 0.10, 0.0, 0.0],
 	[17.8, [], [], 0.85, 0.0, 0.0], # the evening of LIGHT and SKY
 	[18.6, [], [], 0.90, 0.15, 0.0],
-	[20.0, [Color(0.46, 0.66, 1.0), 0.95, Color(0.32, 0.42, 0.70), 0.92, Color(0.060, 0.090, 0.21), 0.0030], [Vector3(0.16, 0.18, 0.38), Vector3(0.040, 0.070, 0.21), Vector3(0.009, 0.017, 0.080), Vector3(0.15, 0.17, 0.34), Vector3(0.040, 0.055, 0.15), Vector3.ZERO], 1.0, 0.9, 0.9],
+	[20.0, [Color(0.46, 0.64, 1.0), 0.78, Color(0.34, 0.44, 0.74), 1.0, Color(0.060, 0.090, 0.21), 0.0030], [Vector3(0.16, 0.18, 0.38), Vector3(0.040, 0.070, 0.21), Vector3(0.009, 0.017, 0.080), Vector3(0.15, 0.17, 0.34), Vector3(0.040, 0.055, 0.15), Vector3.ZERO], 1.0, 0.9, 0.9],
 	[24.0, [], [], 1.0, 1.0, 1.0]]
 ## Where the sun stands, so that light falls from the side and a little against the camera: long shadows, bright rims.
 const SUNS := {"metro": Vector3(-0.8, 0.6, -0.34), "tale": Vector3(-0.62, 0.66, -0.52), "forest": Vector3(-0.62, 0.8, -0.42), "desert": Vector3(-0.88, 0.38, -0.36), "ice": Vector3(-0.7, 0.48, -0.5), "sea": Vector3(-0.34, 1.0, -0.3), "castle": Vector3(-0.72, 0.55, -0.5)}
@@ -98,6 +98,10 @@ var _grade: GradientTexture1D
 var _night := 0.85
 var _shown := -1.0
 var _who := Vector3.ZERO
+var _since := 0.0 # seconds since the map is ready
+var _close := false # an open break is near: only the music knows
+var _look := 0.0
+var _raid := -1 # the break that stands for the old gate of the city, see set_gate
 
 func _ready() -> void:
 	sky.shader = load("res://shaders/world/sky.gdshader")
@@ -177,7 +181,12 @@ func load_map(n: String) -> void:
 	add_child(map)
 	map.plan(solids)
 	finds.plan(map, n if n != "vault" else "vault." + came_from, solids) # every dungeon has its own hidden room
-	gate.place(map.GATE, map.GATE_SCALE, map.GATE_CALM)
+	if map.has_method("portal_at"): # the gate of the city stands in a frame in the hunters' centre
+		gate.place(map.portal_at().origin, 0.205, true, map.portal_at().basis.get_euler().y, 1.14, true)
+	else:
+		gate.place(map.GATE, map.GATE_SCALE, map.GATE_CALM)
+	_raid = -1
+	_since = 0.0
 	if map.has_signal("roots_cleared"):
 		map.roots_cleared.connect(func(): roots_cleared.emit())
 	_shown = -1.0
@@ -219,7 +228,8 @@ func _process(dt: float) -> void:
 			_paint_day()
 			_mood(gate.k)
 			_tune()
-	sound.gate(gate.position, gate.k)
+	_since += dt
+	_hum(dt)
 	var cam := get_viewport().get_camera_3d()
 	if cam:
 		fill.global_basis = cam.global_basis * Basis(Vector3.RIGHT, -0.45) * Basis(Vector3.UP, 0.35)
@@ -271,9 +281,8 @@ func _mood(k: float) -> void:
 	env.ambient_light_energy = lerpf(a[3], b[3], k) * SOFT.get(map_name, 0.80) # deep shade, crisp light
 	env.fog_light_color = a[4].lerp(b[4], k)
 	env.fog_density = lerpf(a[5], b[5], k)
-	sky.set_shader_parameter("wound", 0.0 if map.GATE_CALM else k)
+	sky.set_shader_parameter("wound", 0.0 if gate.calm else k)
 	sky.set_shader_parameter("wound_tint", gate.sky_tint())
-	map.danger(gate.open, k)
 
 ## Colours of this map, or of this hour in the home city.
 func _paint_day() -> void:
@@ -296,7 +305,11 @@ func _paint_day() -> void:
 		var a := (hour if hour < 12.0 else hour - 24.0) * 0.13
 		moon = Vector4(0.35 + a, 0.55 - absf(a) * 0.3, -1.0, 0.045 * m)
 		var high := 0.75 + 0.5 * maxf(0.0, cos((hour - 12.0) / 12.0 * PI))
-		sun.look_at_from_position(Vector3(-0.86, high * 0.72, -0.30), Vector3.ZERO)
+		# From late in the day until dawn the light comes down the long street in the south: no house stands
+		# in its way, so nine tenths of the square lie in it. In the west the roofs would shade most of it.
+		var late := smoothstep(15.0, 17.6, hour) + 1.0 - smoothstep(5.0, 8.0, hour)
+		var way := deg_to_rad(lerpf(251.0, 338.0, late))
+		sun.look_at_from_position(Vector3(sin(way) * 0.91, lerpf(high * 0.72, 0.68, late), cos(way) * 0.91), Vector3.ZERO)
 	else:
 		sun.look_at_from_position(SUNS[map_name] if SUNS.has(map_name) else map.SUN if "SUN" in map else Vector3(-0.85, 0.75, 0.42), Vector3.ZERO)
 	_light = l
@@ -324,7 +337,7 @@ static func _blend(a: Array, b: Array, u: float) -> Array:
 func _tune() -> void:
 	if map_name != "metro":
 		sound.scene(map_name)
-	elif gate.open:
+	elif _close:
 		sound.scene("danger")
 	else:
 		sound.scene("night" if hour < 6.0 or hour > 19.2 else "metro")
@@ -387,7 +400,17 @@ func arrival() -> Transform3D:
 	return spawn()
 
 # ---------------------------------------------------------------- gate and dungeons
+## In the city this is the old way: one call for the break nearest to the square and the gate in the hunters' centre
+## together, for a game that does not know breaks() yet. Such a break closes with mend() or set_gate(false).
 func set_gate(open: bool, to := "tale") -> void:
+	if map_name == "metro":
+		set_portal(to if open else "")
+		if open and _since > 0.1: # coming home while the gate stands open is no raid
+			open_break(0)
+			_raid = 0
+		elif not open:
+			_end_raid()
+		return
 	if open != gate.open and not gate.calm:
 		sound.play("gate_open" if open else "gate_close", gate.position + Vector3(0, 8, 0), 4.0)
 	gate.set_open(open, to)
@@ -396,11 +419,78 @@ func set_gate(open: bool, to := "tale") -> void:
 		_tune()
 
 func gate_pos() -> Vector3:
-	return gate.position
+	return breaks()[_raid].pos if _raid >= 0 else gate.position
 
 ## Where the monsters want to go.
 func targets() -> Array:
+	if _raid >= 0:
+		return break_targets(_raid)
 	return map.targets() if map else []
+
+func _end_raid() -> void:
+	if _raid >= 0:
+		close_break(_raid)
+	_raid = -1
+
+# ---------------------------------------------------------------- breaks: monsters come out into the city, nobody goes in
+## Where the city can break: [{pos, yaw, out, open}]. out = the way the monsters come out. Empty in all other maps.
+func breaks() -> Array:
+	return map.breaks() if map and map.has_method("breaks") else []
+
+func open_break(i: int) -> void:
+	if map and map.has_method("open_break") and map.open_break(i, true):
+		sound.play("gate_open", breaks()[i].pos + Vector3(0, 4, 0), 4.0)
+		sound.play("crash", breaks()[i].pos + Vector3(0, 1, 0), 2.0)
+		_look = 0.0
+
+func close_break(i: int) -> void:
+	if map and map.has_method("open_break") and map.open_break(i, false):
+		sound.play("gate_close", breaks()[i].pos + Vector3(0, 4, 0), 4.0)
+		_look = 0.0
+
+## Fronts of houses that the monsters of break i go for, each in a straight line from it.
+func break_targets(i: int) -> Array:
+	return map.break_targets(i) if map and map.has_method("break_targets") else []
+
+## The gate in the hunters' centre leads to this dungeon; "" closes it. exit_at answers when it stands wide open.
+func set_portal(to: String) -> void:
+	if map_name != "metro":
+		return
+	var on := to != ""
+	if on != gate.open or (on and to != gate.to):
+		sound.play("gate_open" if on else "gate_close", gate.position + Vector3(0, 3, 0), 0.0)
+		if on and gate.open:
+			gate.k = 0.0 # it opens anew on another land
+	gate.set_open(on, to if on else gate.to)
+
+func portal_pos() -> Vector3:
+	return gate.position
+
+## The nearest open break or gate hums, and close to a break the music turns.
+func _hum(dt: float) -> void:
+	var at := gate.position
+	var k := gate.k
+	if map_name == "metro":
+		var d := _who.distance_to(at) if k > 0.0 else INF
+		var near := INF
+		for i in map.wounds.size():
+			var q = map.wounds[i]
+			if q.k > 0.0:
+				var e := _who.distance_to(q.position)
+				if q.open:
+					near = minf(near, e)
+				if e < d:
+					d = e
+					at = q.position
+					k = q.k
+		_look -= dt
+		if _look <= 0.0:
+			_look = 0.5
+			var was := _close
+			_close = near < (90.0 if was else 70.0)
+			if was != _close:
+				_tune()
+	sound.gate(at, k)
 
 ## Seals that keep the lord of the dungeon safe: thorn roots, spirit stones, sun obelisks, pearls. Empty elsewhere.
 func roots() -> Array:
@@ -527,6 +617,8 @@ func damage() -> Array:
 	return map.wreck.left() if map and "wreck" in map else []
 
 func mend(i := -1) -> void:
+	if i < 0:
+		_end_raid()
 	if map and "wreck" in map and not damage().is_empty():
 		sound.play("repair")
 		if i < 0:
@@ -535,13 +627,16 @@ func mend(i := -1) -> void:
 			map.wreck.mend(i)
 
 # ---------------------------------------------------------------- the small map
-## [{pos, kind, name}]; kind: gate, door, root, boss, guard, chest, warp, fire
+## [{pos, kind, name}]; kind: gate, portal, break, door, root, boss, guard, chest, warp, fire
 func marks() -> Array:
 	var o := []
 	if map == null:
 		return o
 	if gate.open:
-		o.append({"pos": gate.position, "kind": "gate", "name": NAMES.get(gate.to, "")})
+		o.append({"pos": gate.position, "kind": "portal" if map_name == "metro" else "gate", "name": NAMES.get(gate.to, "")})
+	for q in breaks():
+		if q.open:
+			o.append({"pos": q.pos, "kind": "break", "name": "เกจแตก"})
 	for e in exits():
 		if e.has("w"):
 			o.append({"pos": e.pos, "kind": "door", "name": NAMES.get(e.to, "")})

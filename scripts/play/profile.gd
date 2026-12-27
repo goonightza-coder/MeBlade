@@ -174,7 +174,7 @@ func arm_best(i := cur, gaps := false) -> void: # gaps: only where there is noth
 	var p: Dictionary = crew[i]
 	for q in p.arms + SLOT.slice(1): # both weapons, then the rest
 		var s: String = "weapon" if q in p.arms else q
-		if s == "shield" and not "tank" in p.arms: continue
+		if s == "shield" and (gaps or not may_shield(i) or (p.worn.get(s, 0) == 0 and (p.worn.has(s) or p.fav != "tank"))): continue # a shield is a choice: nobody puts it on for him who took it off
 		if gaps and not by_id(p.worn.get(q, 0)).is_empty(): continue
 		var best := {}
 		for t in items:
@@ -184,9 +184,20 @@ func arm_best(i := cur, gaps := false) -> void: # gaps: only where there is noth
 		if best.is_empty() and s in ["weapon", "armor", "shield"]:
 			best = add(thing(s, 0, 1, q))
 		if not best.is_empty(): p.worn[q] = best.id
-## Nobody stands there without a weapon, a coat and, with a sword, a shield.
+## Nobody stands there without a weapon and a coat.
 func whole_dress(i := cur) -> void:
-	if crew[i].arms.any(func(c): return worn_in("weapon", c, i).is_empty()) or worn_in("armor", "", i).is_empty() or ("tank" in crew[i].arms and worn_in("shield", "", i).is_empty()): arm_best(i, true)
+	if crew[i].arms.any(func(c): return worn_in("weapon", c, i).is_empty()) or worn_in("armor", "", i).is_empty(): arm_best(i, true)
+## Has somebody a hand for a shield, with one of his weapons? And is it on his arm while he holds this one?
+func may_shield(i := cur) -> bool: return crew[i].arms.any(func(c): return c in S.ONE)
+func board(i := cur, c := "") -> Dictionary: return worn_in("shield", "", i) if (c if c != "" else crew[i].cls) in S.ONE else {}
+func off_shield(i := cur) -> void: crew[i].worn.shield = 0
+## What the free hand gives: [what, hundredths], empty with a shield or a weapon for both hands.
+func free_hand(i := cur, c := "") -> Array:
+	if c == "": c = crew[i].cls
+	return free_gift(i, c) if c in S.ONE and board(i, c).is_empty() else []
+func free_gift(i: int, c: String) -> Array:
+	var t := worn_in("weapon", c, i)
+	return [S.FREE[c][0], S.FREE[c][1][t.get("g", 0)] * (1.0 + 0.03 * (t.get("lv", 1) - 1)) * (1.0 + 0.04 * t.get("up", 0))]
 func owner_of(t: Dictionary) -> int:
 	for i in crew.size():
 		if crew[i].worn.get(key_of(t), 0) == t.id: return i
@@ -279,7 +290,7 @@ func wear(t: Dictionary, i := cur, place := -1) -> void: # place: which of the t
 	crew[i].worn[key_of(t)] = t.id
 	if was >= 0 and was != i: # one thing, one owner
 		crew[was].worn.erase(key_of(t))
-		if t.slot in ["weapon", "armor", "shield"]: arm_best(was, true)
+		if t.slot in ["weapon", "armor"]: arm_best(was, true)
 func worn_in(slot: String, c := "", i := cur) -> Dictionary:
 	return by_id(crew[i].worn.get((c if c != "" else crew[i].cls) if slot == "weapon" else slot, 0))
 
@@ -301,7 +312,7 @@ func dress(i := cur) -> Array:
 	var o := []
 	for c in crew[i].arms: o.append(["weapon", worn_in("weapon", c, i)])
 	for s in SLOT.slice(1):
-		if s != "shield" or "tank" in crew[i].arms: o.append([s, worn_in(s, "", i)])
+		if s != "shield" or may_shield(i): o.append([s, worn_in(s, "", i)])
 	return o.filter(func(q): return not q[1].is_empty())
 ## How many pieces of each set somebody wears: {set: number}. Two weapons of one set count once.
 func sets_of(i := cur, _c := "") -> Dictionary:
@@ -379,12 +390,14 @@ func stats(c := "", i := cur) -> Dictionary:
 	if c == "": c = p.cls
 	var o := {"atk": 0.0, "hp": 0.0, "def": 0.0, "crit": 12.0, "cd": 0.0, "pow": 0.0, "walk": 0.0, "gold": 0.0, "regen": 0.0, "dash": 0.0, "cdmg": 0.0, "boss": 0.0, "leech": 0.0, "gauge": 0.0, "brk": 0.0}
 	var perks := {}
-	for x in [["weapon", worn_in("weapon", c, i)]] + dress(i).filter(func(q): return q[0] != "weapon"):
+	for x in [["weapon", worn_in("weapon", c, i)]] + dress(i).filter(func(q): return q[0] != "weapon" and (q[0] != "shield" or c in S.ONE)):
 		var t: Dictionary = x[1]
 		if not t.is_empty():
 			for q in gives(t) + opts(t):
 				o[q[0]] += q[1]
 			if t.get("perk", "") != "": perks[t.perk] = true
+	var hand_ := free_hand(i, c)
+	if not hand_.is_empty(): o[hand_[0]] += hand_[1]
 	var worn_sets := sets_of(i, c)
 	var full := ""
 	for s in worn_sets:
@@ -416,7 +429,7 @@ func stats(c := "", i := cur) -> Dictionary:
 	var grow := pow(1.09, lv - 1)
 	var trained := 1.0 + 0.01 * (mast_lv(c, i) - 1) # skill at arms
 	return {"lv": lv, "atk": k.atk * grow * trained * (1.0 + o.atk / 100.0), "hp": S.LIFE * grow * (1.0 + o.hp / 100.0), "def": minf(o.def, 60.0), "crit": minf(o.crit, 70.0), "cd": minf(o.cd, 45.0),
-		"pow": o.pow, "walk": minf(o.walk, 40.0), "gold": o.gold, "regen": o.regen, "dash": int(o.dash), "skill": known_well, "kit": hand(i, c), "big": big(i, c), "last": last(i, c), "god": god_of(i),
+		"pow": o.pow, "walk": minf(o.walk, 40.0), "gold": o.gold, "regen": o.regen, "dash": int(o.dash), "skill": known_well, "kit": hand(i, c), "big": big(i, c), "shield": not board(i, c).is_empty(), "quick": S.FREE_CUT if c == "tank" and not hand_.is_empty() else 1.0, "last": last(i, c), "god": god_of(i),
 		"cdmg": o.cdmg, "boss": o.boss, "leech": minf(o.leech, 12.0), "gauge": o.gauge, "brk": o.brk, "perk": perks, "whole": full, "six": Sets.SET[full].six if full != "" else {}}
 
 # ---------------------------------------------------------------- servants

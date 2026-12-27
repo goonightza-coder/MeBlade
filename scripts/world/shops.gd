@@ -10,6 +10,8 @@ const DEEP := 170.0 # walls are drawn up to here, a dim light in the door from h
 const ROOM := {"guild": Vector3(32, 11, 25), "forge": Vector3(12, 7, 24), "dojo": Vector3(12, 7, 24)}
 const TONE := {"guild": Color(0.35, 0.78, 1.0), "forge": Color(1.0, 0.55, 0.22), "dojo": Color(1.0, 0.60, 0.45)}
 const FILL := {"guild": Vector3(0.44, 0.48, 0.58), "forge": Vector3(0.38, 0.35, 0.36), "dojo": Vector3(0.52, 0.46, 0.38)}
+## The gate to the dungeons in the hall: its foot, and it looks into the room.
+const PORTAL := Transform3D(Basis(Vector3(0, 0, 1), Vector3(0, 1, 0), Vector3(-1, 0, 0)), Vector3(15.0, 0.32, 0.4))
 const NAME := {"guild": "ศูนย์ฮันเตอร์", "forge": "ร้านตีบวก", "dojo": "โรงฝึกดาบ"}
 var gap := Vector3(0, 3.2, 4.2) # the door: where along the wall, how wide, how high
 var house := Vector3.ONE # width, height and depth of the house round the room
@@ -307,14 +309,19 @@ func _hall() -> void:
 		var y := 6.9 + 3.95 * sqrt(1.0 - x * x / 114.5)
 		Form.block(s, _put_at(x, y - 0.14, 0), Vector3(0.12, 0.10, 25.0), GOLD, Form.GOLD, true)
 	for q in [-1.0, 1.0]: # galleries, and tall windows full of sky above them
-		Form.block(s, _put_at(13.3 * q, 5.55, 0), Vector3(5.4, 0.42, 25.0), PEARL * 0.9, Form.PLAIN, true)
-		solids.add(Vector3(13.4 * q, 5.8, 0), Vector3(5.2, 0.4, 25.0))
-		Form.block(s, _put_at(10.62 * q, 5.66, 0), Vector3(0.10, 0.12, 25.0), blue, Form.LIGHT)
-		Form.block(s, _put_at(10.72 * q, 6.86, 0), Vector3(0.12, 0.10, 25.0), GOLD, Form.GOLD, true)
-		for i in 26:
-			Form.block(s, _put_at(10.72 * q, 5.95, -12.0 + i * 0.96), Vector3(0.05, 0.92, 0.05), PEARL)
+		for z in [[-12.5, 12.5]] if q < 0.0 else [[-12.5, -2.6], [3.4, 12.5]]: # on the right it makes room for the gate
+			var mid := (z[0] + z[1]) * 0.5 as float
+			var run := z[1] - z[0] as float
+			Form.block(s, _put_at(13.3 * q, 5.55, mid), Vector3(5.4, 0.42, run), PEARL * 0.9, Form.PLAIN, true)
+			solids.add(Vector3(13.4 * q, 5.8, mid), Vector3(5.2, 0.4, run))
+			Form.block(s, _put_at(10.62 * q, 5.66, mid), Vector3(0.10, 0.12, run), blue, Form.LIGHT)
+			Form.block(s, _put_at(10.72 * q, 6.86, mid), Vector3(0.12, 0.10, run), GOLD, Form.GOLD, true)
+			for i in int(run / 0.96):
+				Form.block(s, _put_at(10.72 * q, 5.95, z[0] + 0.5 + i * 0.96), Vector3(0.05, 0.92, 0.05), PEARL)
 		for i in 4:
 			var z := 9.3 - i * 6.0
+			if q > 0.0 and (i == 1 or i == 2):
+				continue
 			var xf := _spin(Vector3(15.88 * q, 6.4, z), -PI / 2 * q)
 			_window(xf, 2.9, 4.2, Color(0.50, 0.66, 0.80), Color(0.16, 0.36, 0.66))
 			_window_rim(xf, 2.9, 4.2, 0.22, PEARL, Form.PLAIN, 2)
@@ -322,6 +329,8 @@ func _hall() -> void:
 			_pool(Vector3(5.6 * q, 0.03, z), Vector2(6.4, 3.4), Color(0.13, 0.19, 0.27))
 		for i in 3: # sofas that curve, with a light under them
 			var z := 6.4 - i * 6.0
+			if q > 0.0 and i == 1:
+				continue
 			var c := Color(0.10, 0.16, 0.33)
 			Form.loft(s, _put_at(14.4 * q, 0.10, z), [[0.0, 0.70, 1.7, 5.0], [0.30, 0.76, 1.78, 5.0], [0.42, 0.68, 1.7, 5.0]], 18, c, Form.PLAIN)
 			Form.loft(s, _put_at(15.15 * q, 0.10, z), [[0.0, 0.30, 1.78, 5.0], [0.95, 0.24, 1.72, 5.0], [1.05, 0.14, 1.6, 5.0]], 16, c * 1.25, Form.PLAIN)
@@ -333,6 +342,9 @@ func _hall() -> void:
 		var z := 6.4 - i * 6.0
 		_box(m, _spin(Vector3(-15.88, 1.55, z), PI / 2), Vector3(4.4, 2.6, 0.1), blue, [SCREEN, -1.0, -1.0, -1.0], -1.0)
 		words.append([Vector3(-15.7, 4.78, z), PI / 2, [Sym.GATE_OPEN, Sym.CITY, Sym.WANTED][i], 0.8, blue])
+		if i == 1:
+			_crossing()
+			continue
 		var niche := _spin(Vector3(15.9, 1.25, z), -PI / 2)
 		_window(niche, 3.8, 3.7, Color(0.10, 0.24, 0.38), Color(0.05, 0.12, 0.24))
 		_window_rim(niche, 3.8, 3.7, 0.16, GOLD, Form.GOLD)
@@ -386,7 +398,7 @@ func _hall() -> void:
 		words.append([mid + u * 5.75 + Vector3(0, 2.75, 0), a, [Sym.SCROLL, Sym.PARTY, Sym.PRESENT][i], 0.85, Color(0.70, 0.94, 1.0)])
 		glints.append([mid + u * 5.75 + Vector3(0, 2.75, 0), 2.4, Color(0.25, 0.65, 1.0, 0.45)])
 		_disc(mid + u * 7.15 + Vector3(0, 0.022, 0), 0.62, 0.72, 20, blue)
-		places.append([mid + u * 7.15, ["รับภารกิจ", "จัดทีม", "ส่งของรางวัล"][i]])
+		places.append([mid + u * 7.15, ["รับภารกิจ", "เปลี่ยนตัวละคร", "ส่งของรางวัล"][i]])
 	# the crest on the end wall, between two falls of water
 	var crest := Vector3(0, 7.2, -12.3)
 	var up := Transform3D(Basis(Vector3.RIGHT, PI / 2), crest)
@@ -438,6 +450,52 @@ func _hoop_into(m: Array, r: float, w: float, col: Color, kind: float) -> void:
 		var a := TAU * i / 40
 		pts.append(Vector3(sin(a) * r, 0, cos(a) * r))
 	Form.sweep(m, pts, [Vector2(w, w)], Vector3.UP, col, kind, 6, 2.4)
+
+## The frame of the gate to the dungeons: a tall bow of pearl between two columns, night behind it while it sleeps.
+## Its light and its picture come from the gate itself (gate.gd), which the world puts here.
+func _crossing() -> void:
+	var s := _soft()
+	var navy := Color(0.065, 0.10, 0.19)
+	var blue := Color(0.42, 0.62, 1.0)
+	var foot := PORTAL * Transform3D(Basis.IDENTITY, Vector3(0, -PORTAL.origin.y, 0))
+	for i in 2: # two low steps, round towards the room
+		var r := 3.9 - 0.75 * i
+		Form.loft(s, foot * _put_at(0, 0.16 * i, 0), [[0.0, 2.95 - 0.2 * i, r, 3.0], [0.12, 2.95 - 0.2 * i, r, 3.0], [0.16, 2.90 - 0.2 * i, r - 0.05, 3.0]], 32, PEARL * (0.80 + 0.12 * i), Form.PLAIN)
+		Form.loft(s, foot * _put_at(0, 0.16 * i, 0), [[0.05, 2.97 - 0.2 * i, r + 0.02, 3.0], [0.09, 2.97 - 0.2 * i, r + 0.02, 3.0]], 32, blue if i == 1 else GOLD, Form.LIGHT if i == 1 else Form.GOLD, false)
+		solids.add(foot * Vector3(0, 0.08 + 0.16 * i, r * 0.5 - 0.5), Vector3(5.6 - 0.4 * i, 0.16, r + 0.9), -PI / 2)
+	var back := PORTAL * _put_at(0, 0, -0.62)
+	_window(back, 4.9, 8.9, Color(0.055, 0.085, 0.20), Color(0.020, 0.030, 0.085))
+	var bow := func(w: float, h: float, z: float, size: Array, col: Color, kind: float) -> void:
+		var pts := []
+		for y in [-0.1, 1.2, 2.8, 4.4]:
+			pts.append(PORTAL * Vector3(-w - 0.10 * sin(y * 0.7), y, z))
+		for k in range(0, 13):
+			var a := PI * k / 12.0
+			pts.append(PORTAL * Vector3(-cos(a) * w, 5.4 + sin(a) * (h - 5.4), z))
+		for y in [4.4, 2.8, 1.2, -0.1]:
+			pts.append(PORTAL * Vector3(w + 0.10 * sin(y * 0.7), y, z))
+		Form.sweep(s, pts, size, PORTAL.basis.z, col, kind, 10, 3.2)
+	bow.call(2.62, 9.15, -0.10, [Vector2(0.62, 0.95)], PEARL, Form.PLAIN)
+	bow.call(2.62, 9.15, 0.36, [Vector2(0.26, 0.10)], GOLD, Form.GOLD)
+	bow.call(2.30, 8.82, 0.20, [Vector2(0.09, 0.12)], blue, Form.LIGHT)
+	for q in [-1.0, 1.0]: # a socle on each side, with a stone that glows
+		var p := foot * Vector3(2.62 * q, 0, 0.0)
+		Form.loft(s, _spin(p, 0.0), [[0.0, 0.62, 0.52, 5.0], [1.05, 0.56, 0.46, 5.0], [1.20, 0.66, 0.56, 5.0], [1.30, 0.62, 0.52, 5.0]], 16, navy * 1.8, Form.PLAIN)
+		Form.loft(s, _spin(p, 0.0), [[1.06, 0.60, 0.50, 5.0], [1.12, 0.69, 0.59, 5.0], [1.18, 0.60, 0.50, 5.0]], 16, GOLD, Form.GOLD, false)
+		solids.add(p + Vector3(0, 4.0, 0), Vector3(1.0, 8.0, 0.75))
+		_blob(p, Vector2(2.2, 2.0), 0.5)
+	# the shield over it, held by a ring that turns
+	var top := PORTAL * Vector3(0, 9.05, 0.42)
+	Form.loft(s, Transform3D(PORTAL.basis * Basis(Vector3.RIGHT, PI / 2), top), [[-0.12, 0.72, 0.72], [0.10, 0.72, 0.72]], 24, navy, Form.PLAIN)
+	_hoop(Transform3D(PORTAL.basis, top + PORTAL.basis.z * 0.08), 0.76, 0.15, GOLD, Form.GOLD, 28)
+	words.append([top + PORTAL.basis.z * 0.16, PORTAL.basis.get_euler().y, Sym.GATE_OPEN, 1.15, Color(0.80, 0.86, 1.0)])
+	glints.append([top + PORTAL.basis.z * 0.3, 2.6, Color(0.35, 0.50, 1.0, 0.5)])
+	# a way of light on the floor, from the round table to the steps
+	for i in 4:
+		var x := 9.4 + i * 0.62
+		for q in [-1.0, 1.0]:
+			_face(s, Vector3(x, 0.022, 0.4), Vector3(x - 0.34, 0.022, 0.4 + 0.85 * q), Vector3(x - 0.18, 0.022, 0.4 + 0.85 * q), Vector3(x + 0.16, 0.022, 0.4), blue, Form.LIGHT, Vector3(x, 9, 0.4))
+	_pool(Vector3(11.4, 0.034, 0.4), Vector2(6.4, 6.0), Color(0.10, 0.16, 0.40))
 
 # ---------------------------------------------------------------- the forge, and the shop beside the door
 func _smithy() -> void:
