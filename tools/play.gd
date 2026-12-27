@@ -372,6 +372,7 @@ func raid() -> void:
 	g.story.arrive("metro")
 	var pace: float = g.place.world.clock_speed
 	var hour: float = g.place.world.hour
+	g.me.put(Vector3(0, 0, 25), 0.0) # one may have come back into the guild
 	br.t = 0.1
 	await frames(10)
 	check("the first gate bursts near the player", br.state == br.OPEN and br.to == "station" and br.far() < 50.0 and br.real)
@@ -482,18 +483,13 @@ func raid() -> void:
 	check("and opens the choice", g.hud.page == "quest" and g.hud.arg == "door")
 	g.hud.close(); await frames(130)
 	g.me.put(g.story.door_pos() + g.story.door_out() * 2.5, atan2(g.story.door_out().x, g.story.door_out().z)); g.eye.behind(g.me)
-	g.story.want(""); await frames(100)
-	g._gate_wait = 0.0
-	stick(Vector2(0, -1)); await frames(40); stick(Vector2.ZERO)
-	check("walking in without a choice asks for one", g.hud.page == "quest" and g.hud.arg == "door")
-	g.hud.close(); g.story.want("desert")
-	g.me.put(g.story.door_pos() + g.story.door_out() * 2.5, atan2(g.story.door_out().x, g.story.door_out().z)); g.eye.behind(g.me)
 	await frames(100)
+	g._gate_wait = 0.0
 	stick(Vector2(0, -1)); await frames(40); stick(Vector2.ZERO)
 	for i in 900:
 		await frames(1)
 		if g.ready_to_walk and g.place.world.map_name == "desert": break
-	check("one is there", g.place.world.map_name == "desert" and g.story.wanted == "")
+	check("walking in leads to the one that was chosen", g.place.world.map_name == "desert" and g.story.wanted == "")
 	await frames(5)
 	g.travel("metro")
 	for i in 900:

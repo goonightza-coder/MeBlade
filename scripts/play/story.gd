@@ -106,12 +106,9 @@ func want(d: String) -> void: # chosen on the page far away from the door: the w
 func leave() -> void:
 	if here == "metro": breach.leave()
 
-## Whoever walks into it without having chosen is asked first.
+## Whoever walks into it gets where the picture in it shows. The throne has no picture of its own.
 func through(to: String) -> String:
-	if here != "metro" or not S.DUN.has(to) or w().breaks().is_empty(): return to
-	if wanted != "": return wanted
-	main.hud.open("quest", "door")
-	return ""
+	return wanted if here == "metro" and to == "castle" and wanted == "throne" else to
 
 func tick(dt: float) -> void:
 	if here == "metro": breach.tick(dt)

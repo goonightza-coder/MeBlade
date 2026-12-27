@@ -555,7 +555,7 @@ func _event(what: String, d: Dictionary, h, mine: bool, hero, r, me, yaw: float)
 				play("swing2", -4.0, 0.7)
 			var c: Array = cc(h)
 			for i in 4:
-				fx.later(0.02 + i * 0.05, func(): fx.ghost(hero.rig, c, 0.32, 0.6))
+				fx.later(0.02 + i * 0.05, func(): if is_instance_valid(hero.rig): fx.ghost(hero.rig, c, 0.32, 0.6))
 		"skill": _skill(d.id, d)
 		"area": _area(d.id, d)
 		"burst":

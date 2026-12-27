@@ -227,9 +227,7 @@ func _process(real: float) -> void:
 		if _gate_wait <= 0.0 and up:
 			var to: String = place.world.exit_at(me.position)
 			if to != "":
-				to = story.through(to)
-				_gate_wait = 3.0
-				if to != "": travel(to)
+				travel(story.through(to))
 	_keep_t += real
 	if _keep_t > 45.0:
 		keep()
@@ -249,7 +247,7 @@ func _look_round() -> void:
 		near = {"kind": "warp", "i": i, "word": "หินวาร์ป" if w.warps()[i].on else "จุดหินวาร์ป"}
 		return
 	if story.at_door():
-		near = {"kind": "door", "i": 0, "word": "ประตูดันเจี้ยน"}
+		near = {"kind": "door", "i": 0, "word": "เลือกดันเจี้ยน"}
 		return
 	for s in w.spots():
 		if s.pos.distance_to(p) < 2.8:

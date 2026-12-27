@@ -60,7 +60,7 @@ func think(b, h, dt: float) -> void:
 		step(Vector3.ZERO, dt, world)
 		return
 	wait -= dt
-	if post != Vector3.INF and position.distance_to(post) < 34.0:
+	if post != Vector3.INF and (position.distance_to(post) < 34.0 or prey != null):
 		_fight(b, h, dt)
 		return
 	prey = null
@@ -98,14 +98,14 @@ func _round(b, go_: Vector3) -> Vector3:
 
 func _fight(b, h, dt: float) -> void:
 	var world: Node3D = b.world
-	if prey and (not prey.alive() or prey.locked or prey.pos.distance_to(post) > 40.0): prey = null
+	if prey and (not prey.alive() or prey.locked or prey.pos.distance_to(post) > 75.0): prey = null
 	if wait <= 0.0:
 		wait = b.rng.randf_range(0.3, 0.6)
 		if b.rng.randf() < 0.2: side = -side
 		var best := 1e9
 		var got = null
 		for f in b.foes:
-			if not f.alive() or f.locked or f.tag != tag: continue
+			if not f.alive() or f.locked or f.tag != tag or f.pos.distance_to(post) > 75.0: continue
 			var s: float = f.pos.distance_to(position) + (0.0 if f == prey else 2.0) + (4.0 if b.folk.any(func(q): return q != h and q.body.prey == f) else 0.0) # they share the foes out
 			if s < best:
 				best = s
