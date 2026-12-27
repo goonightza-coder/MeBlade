@@ -23,7 +23,7 @@ var fx # the effects node
 ## A thing of light: a mesh from the sets, the arms or the gods.
 func lit(n: String, xf: Transform3D, c: Array, dur: float, k := 1.7, wait := 0.0) -> Dictionary:
 	var m := MeshInstance3D.new()
-	for d in ["sets", "arms", "gods"]:
+	for d in ["sets", "arms", "gods", "robes"]:
 		if ResourceLoader.exists("res://assets/%s/%s.res" % [d, n]):
 			m.mesh = load("res://assets/%s/%s.res" % [d, n])
 			break
@@ -482,5 +482,6 @@ func aura(h, r: Node3D) -> void:
 		fx.drop(k)
 		r.set_meta("aura", h.whole)
 	fx.hold(k, r, func():
+		if fx.swarm.AURA.has(h.whole): return fx.swarm.ring(h.whole)
 		var c: Array = AURA[h.whole]
 		return [fx.put("floor", "sigil", fx.T(Vector3(0, 0.05, 0), 0, 1.05), c, 1.0, Vector4({"lion": 12.0, "moth": 4.0, "lotus": 8.0, "magma": 5.0, "tort": 6.0, "bird": 8.0, "drag": 6.0, "tiger": 4.0, "zeus": 12.0, "ra": 8.0, "odin": 3.0, "death": 6.0}[h.whole], 1, 0, 0))])

@@ -223,7 +223,9 @@ func _fallen(f) -> void:
 	var own: Array = P.Sets.SET.keys().filter(func(q): return P.Sets.SET[q].from == here and P.Sets.SET[q].g < 4) # the lord keeps the set of its place
 	if not own.is_empty() and rng.randf() < 0.55:
 		var q: String = own[rng.randi() % own.size()]
-		var c: String = P.Sets.SET[q].of[0]
+		var of: Array = P.Sets.SET[q].of
+		var fit: Array = of.filter(func(x): return pf.crew.any(func(p): return x in p.arms)) # of a set with several weapons one that somebody carries
+		var c: String = fit[rng.randi() % fit.size()] if not fit.is_empty() else of[rng.randi() % of.size()]
 		var L: Array = P.Sets.slots(q, c)
 		loot.append(P.piece(q, L[rng.randi() % L.size()], f.lv, c, rng))
 	if f.kind == "b_demon":

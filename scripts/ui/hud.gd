@@ -5,6 +5,7 @@ const LAY := {"attack": [0, 0, 76], "dodge": [-158, -28, 52], "hold": [-57, -149
 const SKILL_C := {"fire": Color(1.0, 0.50, 0.20), "bolt": Color(0.50, 0.62, 1.0), "ice": Color(0.50, 0.90, 1.0), "meteor": Color(1.0, 0.38, 0.18), "heal": Color(0.50, 1.0, 0.60), "rage": Color(1.0, 0.30, 0.25), "vanish": Color(0.62, 0.42, 1.0)}
 const RANK := [[100, "SSS", Color(1.0, 0.30, 0.26)], [70, "SS", Color(1.0, 0.42, 0.75)], [45, "S", Color(1.0, 0.72, 0.28)], [28, "A", Color(0.85, 0.52, 1.0)], [14, "B", Color(0.45, 0.72, 1.0)], [5, "C", Color(0.62, 0.95, 0.80)], [0, "", Color(0.85, 0.88, 1.0)]]
 const Lit = preload("res://scripts/fx/arms.gd")
+const Swarm = preload("res://scripts/fx/swarm.gd")
 var last := 0.0
 var msg := ""
 var msg_t := 0.0
@@ -588,7 +589,7 @@ func _art(where: String, name_: String, id: String, h, col: Color) -> void:
 		return
 	var left: float = h.cd.get(id, 0.0)
 	var ok := left <= 0.0
-	var sc: Color = SKILL_C.get(id, Lit.OF[id][1].lerp(Lit.OF[id][0], 0.5) if id.begins_with("w_") else (col if not id.begins_with("g_") else god_col(id)))
+	var sc: Color = SKILL_C.get(id, _glow(id) if id.begins_with("w_") else (col if not id.begins_with("g_") else god_col(id)))
 	hexa(c, p.z * 1.10, sc, 1.0 if ok else 0.15)
 	ic(id, c, p.z * 0.78, Color(sc.lerp(PALE, 0.72), 1.0 if ok else 0.22))
 	hexl(c, p.z * 1.10, Color(sc.lerp(PALE, 0.35), 0.95 if ok else 0.25), 2.5)
@@ -600,3 +601,7 @@ func _art(where: String, name_: String, id: String, h, col: Color) -> void:
 	var nz := 17
 	while nz > 11 and fb.get_string_size(Sk.SKILL[id].name, HORIZONTAL_ALIGNMENT_LEFT, -1, nz).x > (112 if name_ == where else 92): nz -= 1
 	txt(c + Vector2(0, p.z * 1.10 + 15), Sk.SKILL[id].name, nz, Color(PALE, 0.85 if ok else 0.45), 1, fb, 4)
+
+static func _glow(id: String) -> Color:
+	var c: Array = Lit.OF.get(id, Swarm.OF.get(id, [Color.WHITE, Color.WHITE]))
+	return c[1].lerp(c[0], 0.5) if not id.begins_with("w_brush") else Color(0.86, 0.80, 0.68)
