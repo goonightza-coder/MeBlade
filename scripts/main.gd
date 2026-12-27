@@ -27,7 +27,6 @@ var ready_to_walk := false
 var save_path := "user://meblade_world.save"
 var start_map := "metro"
 var near := {} # what can be done right here: {kind, i, word}
-var _from := "" # the map one comes from
 var _gate_wait := 0.0 # after arriving, a gate does not take one straight back
 var _keep_t := 0.0
 var _want_arm := 0.0
@@ -154,17 +153,9 @@ func _arrived(at: Transform3D) -> void:
 	eye.behind(me)
 	_gate_wait = 1.5
 	ready_to_walk = true
-	var back: bool = S.DUN.has(_from) and place.world.map_name == "metro"
-	_from = ""
 	servant()
 	if battle.pet: battle.pet.body.put(me.position + Vector3(-1.2, 0, 1.2).rotated(Vector3.UP, me.yaw), me.yaw)
 	story.arrive(place.world.map_name)
-	if back and me.beast.is_empty(): # out of the gate in the guild again
-		var q: Transform3D = story.back_at()
-		me.put(q.origin, q.basis.get_euler().y)
-		place.world.focus(me.position, Vector3.ZERO)
-		eye.behind(me)
-		if battle.pet: battle.pet.body.put(me.position + Vector3(-1.2, 0, 1.2).rotated(Vector3.UP, me.yaw), me.yaw)
 	if place.world.map_name == "metro" and not prof.taught.has("start"):
 		lesson.begin()
 	elif prof.taught.has("start") and not prof.taught.has("pet"): # who has played before hears of it once
@@ -183,7 +174,6 @@ func _arrived(at: Transform3D) -> void:
 
 func travel(map: String) -> void:
 	ready_to_walk = false
-	_from = story.here
 	hud.page = ""
 	touch.clear()
 	story.leave()
@@ -237,8 +227,9 @@ func _process(real: float) -> void:
 		if _gate_wait <= 0.0 and up:
 			var to: String = place.world.exit_at(me.position)
 			if to != "":
-				if story.may_enter(to):
-					travel(to)
+				to = story.through(to)
+				_gate_wait = 3.0
+				if to != "": travel(to)
 	_keep_t += real
 	if _keep_t > 45.0:
 		keep()
@@ -281,7 +272,7 @@ func use() -> void:
 			var n: String = near.word
 			if n.contains("ตีบวก"): hud.open("gear", "forge")
 			elif n.contains("ซื้อขาย"): hud.open("shop")
-			elif n.contains("จัดทีม"): hud.open("who")
+			elif n.contains("เปลี่ยนตัวละคร"): hud.open("who")
 			elif n.contains("ท่าดาบ"): hud.open("skill")
 			elif n.contains("ลานซ้อม"): practice()
 			else: hud.open("quest")

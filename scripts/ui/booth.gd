@@ -4,6 +4,8 @@ const People = preload("res://scripts/body/people.gd")
 const Flyer = preload("res://scripts/body/flyer.gd")
 const Actor = preload("res://scripts/body/actor.gd")
 const Pet = preload("res://scripts/body/pet.gd")
+const Flock = preload("res://scripts/fx/flock.gd")
+var flock: Flock # the arms that fly round him
 const ROOM := {"wolf": [5.6, 0.95], "tiger": [5.8, 0.95], "horse": [6.6, 1.25], "qilin": [6.3, 1.2], "pega": [6.6, 1.35], "sphinx": [7.0, 1.35], "bird": [7.6, 1.2], "drag": [9.6, 1.0], "lava": [8.8, 1.5]} # how far the camera stands, how high it looks
 var turn := 0.35
 var act: Actor
@@ -122,6 +124,10 @@ func _build(q: Dictionary, god: Dictionary, armed: bool, alone := true) -> void:
 	r.set_meta("size", r.scale)
 	act = Actor.new(r, q.cls)
 	act.arm(armed, true)
+	if flock: flock.free_()
+	flock = Flock.new(r.get_meta("swarm"), self) if armed and alone and r.get_meta("swarm", "") != "" and god.is_empty() else null
+func _float(dt: float) -> void:
+	if flock and act and is_instance_valid(flock.n): flock.tick(dt, act.rig.position, act.rig.rotation.y, 1.0, not near and mount.is_empty())
 
 ## The picture of somebody down to the waist in what is worn, null until it is taken.
 func bust_of(q: Dictionary) -> Texture2D:
@@ -178,6 +184,7 @@ func tick(dt: float) -> void:
 		if near: cam.position += Vector3(-0.07, 0, 0.30)
 		act.lock = maxf(act.lock, 0.0)
 		act.tick(dt, Vector2.ZERO, PI - turn)
+		_float(dt)
 		if not mount.is_empty():
 			mount[-1].rotation.y = PI - turn
 			Flyer.follow(mount, act.stance)

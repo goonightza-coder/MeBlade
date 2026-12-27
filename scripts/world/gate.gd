@@ -92,9 +92,10 @@ func _embers() -> void:
 	embers.position.y = 1.0
 	add_child(embers)
 
-func place(p: Vector3, size: float, quiet: bool) -> void:
-	position = p
-	scale = Vector3.ONE * size
+## tall = how much higher than wide. A bare gate stands in a frame of its own: no cracks in the ground.
+func place(p: Vector3, size: float, quiet: bool, yaw := 0.0, tall := 1.0, bare := false) -> void:
+	transform = Transform3D(Basis(Vector3.UP, yaw) * Basis.from_scale(Vector3(size, size * tall, size)), p)
+	ground.visible = not bare
 	calm = quiet
 	lamp.omni_range = 38.0 * size
 	sky_node.visible = not calm
@@ -127,9 +128,10 @@ func set_quality(level: int) -> void:
 ## True while the look of the world has to follow.
 ## The gate never stands between the camera and the one who is played: just arrived, or fighting with the back to it.
 func clear_view(eye: Vector3, who: Vector3) -> void:
-	var a := eye.z - position.z
-	var b := who.z - position.z
-	var hide := a * b < 0.0 and absf(a) < 9.0 and absf(b) < 9.0 and absf(eye.x - position.x) < W * scale.x
+	var z := global_basis.z.normalized()
+	var a := z.dot(eye - position)
+	var b := z.dot(who - position)
+	var hide := a * b < 0.0 and absf(a) < 9.0 and absf(b) < 9.0 and absf(global_basis.x.normalized().dot(eye - position)) < W * scale.x
 	hole.visible = not hide
 	embers.visible = not hide
 

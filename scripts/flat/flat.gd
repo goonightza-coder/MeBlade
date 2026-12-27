@@ -206,3 +206,9 @@ func load_found(d: Dictionary) -> void:
 func spots() -> Array: return []
 func marks() -> Array: return []
 func set_quality(_q: int) -> void: pass
+func breaks() -> Array: return [] # nothing bursts on the test ground
+func open_break(_i: int) -> void: pass
+func close_break(_i: int) -> void: pass
+func break_targets(_i: int) -> Array: return []
+func set_portal(_to: String) -> void: pass
+func portal_pos() -> Vector3: return Vector3(0, -999, 0)

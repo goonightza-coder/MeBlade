@@ -113,8 +113,12 @@ func _ready() -> void:
 		if e.pos.distance_to(w.gate.position) < 1.0:
 			var foot: float = w.gate.hole.global_position.y - w.Gate.H * 0.5 * w.gate.scale.y
 			for x in [-0.35, 0.0, 0.35]:
-				var to: Vector3 = e.pos + Vector3(e.size.x * x, 0, 0)
-				var at := _walk(w, w.spawn().origin, to)
+				var to: Vector3 = e.pos + Vector3(e.size.x * x, 0, 0).rotated(Vector3.UP, e.get("yaw", 0.0))
+				var from: Vector3 = w.spawn().origin
+				if n == "metro": # through the hall, not through the houses
+					from = w.map.step_out("tale").origin
+					check("from the square one reaches the gate", _reach(w, w.spawn().origin, from))
+				var at := _walk(w, from, to)
 				check("one walks into the gate at %s" % x, w.exit_at(at) != "" and absf(at.y - w.floor_at(at.x, at.y, at.z)) < 0.1 and foot < at.y + 0.05)
 	w.set_gate(false)
 	for i in 200:
@@ -249,14 +253,7 @@ func _city(w: World) -> void:
 	print("people and cars: %.3f ms a frame" % [(Time.get_ticks_usec() - t) / 3600000.0])
 	check("cars keep their distance (%d)" % bump, bump == 0)
 	check("people keep out of walls (%d of 6720)" % inwall, inwall < 70)
-	w.set_gate(true, "tale")
-	for i in 900:
-		w.map.tick(1.0 / 30.0)
-	check("everybody has fled", c.people.filter(func(q): return not q[9] and q[0].distance_to(w.gate_pos()) < 60.0).is_empty())
-	w.set_gate(false)
-	for i in 1200:
-		w.map.tick(1.0 / 30.0)
-	check("and comes back", c.people.filter(func(q): return not q[9]).size() > 20)
+	_breaks(w)
 	for i in 15:
 		w.strike(w.targets()[i % 7] + Vector3(0, 0, i * 0.1 * (i / 7) * 40.0))
 	check("damage burns (%d)" % w.damage().size(), w.damage().size() > 5 and w.damage().size() <= 12)
@@ -271,6 +268,87 @@ func _city(w: World) -> void:
 		await get_tree().process_frame
 		if w.chart.ready: break
 	check("the small map is drawn", w.chart.ready and w.marks().size() > 5)
+
+## Breaks: room to fight, nobody goes in, only the streets near them take notice, and the sky does not.
+func _breaks(w: World) -> void:
+	var c = w.map.crowd
+	var all := w.breaks()
+	check("there are 8 to 10 places for breaks (%d)" % all.size(), all.size() >= 8 and all.size() <= 10)
+	var look := [w.env.ambient_light_color, w.env.ambient_light_energy, w.env.fog_light_color, w.env.fog_density, w.sun.light_color, w.sun.light_energy, w.sun.global_basis]
+	var hour := w.hour
+	for i in all.size():
+		var b: Dictionary = all[i]
+		var side := Vector3(b.out.z, 0, -b.out.x)
+		check("break %d is shut and the street is free" % i, not b.open and not w.blocked(b.pos.x, 0, b.pos.z, 0.5))
+		var tight := 0
+		for x in range(-7, 8):
+			for z in range(2, 23):
+				var q: Vector3 = b.pos + side * x + b.out * z
+				if w.blocked(q.x, 0.05, q.z, 0.4):
+					tight += 1
+		check("break %d has room to fight, 14 by 20 m (%d)" % [i, tight], tight == 0)
+		check("break %d stands apart from the others and from the square" % i, all.all(func(o): return o.pos == b.pos or o.pos.distance_to(b.pos) > 60.0) and maxf(absf(b.pos.x), absf(b.pos.z)) > 38.0)
+		check("break %d can be walked to" % i, _reach(w, b.pos + b.out * 22.0, b.pos + b.out * 3.0))
+		w.open_break(i)
+		w.open_break(i) # twice does no harm
+		check("break %d is open" % i, w.breaks()[i].open and w.map.wounds[i].visible)
+		check("break %d: one cannot go through" % i, _walk(w, b.pos + b.out * 5.0, b.pos - b.out * 5.0).distance_to(b.pos - b.out * 5.0) > 4.0)
+		var out := true
+		for x in [-1.5, 0.0, 1.5]:
+			for z in [-1.0, -0.4, 0.0, 0.4, 1.0, 2.0]:
+				out = out and w.exit_at(b.pos + side * x + b.out * z + Vector3(0, 0.1, 0)) == ""
+		check("break %d leads nowhere" % i, out)
+		var goals := w.break_targets(i)
+		check("break %d: its monsters have goals (%d)" % [i, goals.size()], goals.size() >= 4)
+		for g in goals:
+			var at := _walk(w, b.pos + b.out * 3.0, g)
+			if at.distance_to(g) > 1.0 or w.blocked(g.x, g.y, g.z, 0.5):
+				check("break %d: goal %s is reached" % [i, g.round()], false)
+		check("break %d is on the small map" % i, w.marks().any(func(m): return m.kind == "break" and m.pos == b.pos))
+		w.focus(b.pos + b.out * 14.0, Vector3.ZERO)
+		for k in 1000:
+			w.map.tick(1.0 / 30.0)
+		check("break %d: the people near it have fled, elsewhere life goes on" % i, c.people.all(func(q): return q[9] or q[0].distance_to(b.pos) > 50.0) and c.people.filter(func(q): return not q[9]).size() > 10)
+		var near := 0
+		for l in c.lanes:
+			for a in l[3]:
+				var p := Vector3(l[1], 0, a[0] * l[2]) if l[0] else Vector3(a[0] * l[2], 0, l[1])
+				if p.distance_to(b.pos) < c.CLOSED - 5.0:
+					near += 1
+		check("break %d: no car drives into it (%d)" % [i, near], near == 0)
+		w.close_break(i)
+		for k in 200:
+			w.map.tick(1.0 / 30.0)
+		check("break %d closes" % i, not w.breaks()[i].open and not w.map.wounds[i].visible and _walk(w, b.pos + b.out * 5.0, b.pos - b.out * 5.0).distance_to(b.pos - b.out * 5.0) < 0.6)
+	w._process(0.0)
+	check("sky, light and hour have not changed", look == [w.env.ambient_light_color, w.env.ambient_light_energy, w.env.fog_light_color, w.env.fog_density, w.sun.light_color, w.sun.light_energy, w.sun.global_basis] and w.hour == hour)
+	w.focus(Vector3(0, 0, 25), Vector3.ZERO)
+	for i in 1200:
+		w.map.tick(1.0 / 30.0)
+	check("and all come back", c.people.filter(func(q): return not q[9]).size() > 20)
+	check("the square is open: no gate, nothing in the middle", w.exits().all(func(e): return Vector2(e.pos.x, e.pos.z).length() > 30.0) and not w.blocked(0, 0, -6, 3.0))
+	# the gate in the hunters' centre
+	w.set_portal("ice")
+	for i in 200:
+		w._process(1.0 / 60.0)
+	var g := w.portal_pos()
+	check("the gate of the centre leads to the ice", w.exit_at(g + Vector3(0, 0.1, 0)) == "ice" and w.map.rooms.any(func(r): return r.called == "guild" and r.holds(g)))
+	check("it is on the small map and no break is", w.marks().any(func(m): return m.kind == "portal" and m.name != "") and not w.marks().any(func(m): return m.kind == "break"))
+	check("and no alarm goes off", c.alarms.is_empty() and w.targets().size() == 7)
+	w.set_portal("")
+	for i in 200:
+		w._process(1.0 / 60.0)
+	check("shut it leads nowhere", w.exit_at(g + Vector3(0, 0.1, 0)) == "")
+	var o: Transform3D = w.map.step_out("tale")
+	check("from a dungeon one comes out before it", o.origin.distance_to(g) < 5.0 and not w.blocked(o.origin.x, o.origin.y, o.origin.z, 0.5) and w.exit_at(o.origin) == "" and w.map.rooms.any(func(r): return r.holds(o.origin)))
+	w.focus(w.spawn().origin, Vector3.ZERO)
+	# a game that knows only the old call
+	w.set_gate(true, "tale")
+	check("the old call opens the first break and the gate", w.breaks()[0].open and w.gate_pos() == all[0].pos and w.gate.open and w.targets() == w.break_targets(0))
+	w.mend()
+	check("once the city is safe the way leads to the centre", not w.breaks()[0].open and w.gate_pos() == g and w.gate.open)
+	w.set_gate(false)
+	check("and the gate shuts", not w.gate.open)
 
 ## Up all the stairs of the castle, floor by floor, with the gates closed first and open after.
 func _climb(w: World) -> void:

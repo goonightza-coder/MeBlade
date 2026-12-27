@@ -3,7 +3,6 @@ extends RefCounted
 ## Whoever helps gets his share; whoever does not loses nothing. Far away from the player it is only counted, near him it is real.
 const S = preload("res://scripts/play/skills.gd")
 const Books = preload("res://scripts/play/books.gd")
-const Rift = preload("res://scripts/play/rift.gd")
 const Hunter = preload("res://scripts/play/hunter.gd")
 const Guard = preload("res://scripts/world/foes.gd")
 const TAG := -9 # of everything that came out of such a gate
@@ -14,10 +13,6 @@ const BIG := 0.22 # how often it is a great one
 const LOSE := 0.35 # how often the hunters cannot hold a great one by themselves
 const AT_ONCE := 4 # so many monsters are out at the same time
 const MOST := 3 # and so many hunters
-const SIZE := [0.30, 0.42]
-## where: [foot, the way out]. In the middle of the streets, with a free crossing in front.
-const SPOT := [[Vector3(46, 0, 23), Vector3(-1, 0, 0)], [Vector3(-46, 0, 23), Vector3(1, 0, 0)], [Vector3(23, 0, 92), Vector3(0, 0, -1)], [Vector3(-23, 0, -92), Vector3(0, 0, 1)], [Vector3(69, 0, -46), Vector3(0, 0, 1)],
-	[Vector3(-69, 0, 46), Vector3(0, 0, -1)], [Vector3(115, 0, 0), Vector3(0, 0, 1)], [Vector3(-92, 0, -23), Vector3(1, 0, 0)], [Vector3(69, 0, 92), Vector3(0, 0, -1)], [Vector3(-69, 0, -92), Vector3(0, 0, 1)], [Vector3(0, 0, 115), Vector3(1, 0, 0)]]
 const PLAZA := [Vector3(-17, 0, 16), Vector3(17, 0, 16), Vector3(0, 0, 22), Vector3(-20, 0, -4), Vector3(20, 0, -2), Vector3(9, 0, -24), Vector3(-9, 0, -24), Vector3(12, 0, 6), Vector3(-12, 0, 7)]
 enum { QUIET, OPEN, LOST, SHUT }
 var main: Node
@@ -40,7 +35,7 @@ var due := 0.0 # when they are there
 var gap := 0.0
 var away := 0.0
 var once := false # the hunters have lost here once
-var rift: Rift
+var spot := -1 # which of the places of the world, see breaks() in WORLD.md
 var _stroll := 0.0
 
 func w() -> Node3D: return main.place.world
@@ -60,16 +55,12 @@ func arrive() -> void: # the player is in the city again
 	real = false
 	if not busy(): lv = main.prof.lv
 	_stroll = 1.0
-	if rift: rift.queue_free()
-	rift = null
 	if state == SHUT: _calm()
 	if busy(): _stand()
 	elif state == QUIET and not first(): t = clampf(t, 25.0, 60.0)
 func leave() -> void: # he goes somewhere else; what is out there is only counted again
 	if real: _fold()
 	b().folk.clear()
-	if rift: rift.queue_free()
-	rift = null
 
 func first() -> bool: return main.prof.known.is_empty() and main.prof.books.is_empty() and main.prof.cleared.is_empty() and not main.prof.taught.has("breach")
 
@@ -78,23 +69,27 @@ func _calm() -> void:
 	t = rng.randf_range(EVERY[0], EVERY[1])
 
 func _stand() -> void:
-	rift = Rift.new()
-	main.add_child(rift)
-	rift.put(Vector3(at.x, w().floor_at(at.x, 1.0, at.z), at.z), out, SIZE[int(big)])
-	rift.show_to(to)
+	w().open_break(spot)
+	var m = w().map
+	if "wounds" in m: m.wounds[spot].scale = Vector3.ONE * (1.35 if big else 1.0)
+func before(p: Vector3) -> float: return (p - at).dot(out) # how far in front of it
+func beside(p: Vector3) -> float: return absf((p - at).dot(Vector3(out.z, 0, -out.x)))
 
 ## One bursts. spot: which place, -1 = by chance (the first one of a new game near the player)
-func burst(spot := -1, great := -1) -> void:
-	var L: Array = SPOT.duplicate()
+func burst(where_ := -1, great := -1) -> void:
+	var L: Array = w().breaks()
+	if L.is_empty(): return
 	var me: Vector3 = main.me.position
-	if first():
-		L.sort_custom(func(p, q): return absf(p[0].distance_to(me) - 26.0) < absf(q[0].distance_to(me) - 26.0))
-		spot = 0
-	else:
-		L = L.filter(func(p): return p[0].distance_to(at) > 5.0 and p[0].distance_to(me) > 14.0) if spot < 0 else L
-	var q: Array = L[spot if spot >= 0 else rng.randi() % L.size()]
-	at = q[0]
-	out = q[1]
+	if first(): # the nearest that is not before one's feet
+		where_ = 0
+		for i in L.size():
+			if L[i].pos.distance_to(me) > 14.0 and L[i].pos.distance_to(me) < L[where_].pos.distance_to(me): where_ = i
+	elif where_ < 0:
+		var fit: Array = range(L.size()).filter(func(i): return i != spot and L[i].pos.distance_to(me) > 14.0)
+		where_ = fit[rng.randi() % fit.size()]
+	spot = where_
+	at = L[spot].pos
+	out = L[spot].out
 	var pf = main.prof
 	lv = maxi(1, pf.lv)
 	big = rng.randf() < BIG if great < 0 else great == 1
@@ -125,7 +120,6 @@ func burst(spot := -1, great := -1) -> void:
 	state = OPEN
 	real = false
 	_stand()
-	w().sound.play("gate_open", at + Vector3(0, 4, 0), 2.0)
 	main.story._struck = 0
 	var where := "ทะลักมาจาก%s  ฝั่ง%s  %d ม." % [main.place.name_of(to), side(), roundi(far())]
 	if far() < 90.0: main.hud.banner("เกจใหญ่แตก!" if big else "เกจแตก!", where, Color(1.0, 0.36, 0.26))
@@ -133,28 +127,19 @@ func burst(spot := -1, great := -1) -> void:
 	main.show_.play("roar", -4.0 if far() < 90.0 else -14.0, 0.6)
 	pf.taught.breach = true
 
-## Only a way out: whoever walks into it is pushed back to the side he came from.
+## The world lets nobody in; whoever tries is told why.
 var _said := 0.0
-func _keep_out(dt: float) -> void:
+func _word(dt: float) -> void:
 	_said -= dt
-	var me = main.me
-	var d := rift.before(me.position)
-	if absf(d) > 0.9 or rift.beside(me.position) > rift.wide * 0.85 or me.position.y - rift.position.y > rift.wide * 2.6: return
-	var s := 1.0 if d >= 0.0 else -1.0
-	var p: Vector3 = me.position + out * (s * 0.9 - d)
-	me.position = Vector3(p.x, me.position.y, p.z)
-	if _said <= 0.0 and rift.gate.open:
-		_said = 4.0
-		main.hud.say("เกจแตก เข้าไปไม่ได้ มีแต่มอนสเตอร์ออกมา")
+	if _said > 0.0 or absf(before(main.me.position)) > 1.1 or beside(main.me.position) > 1.6 or main.me.position.y > 6.0: return
+	_said = 5.0
+	main.hud.say("เกจแตก เข้าไปไม่ได้ มีแต่มอนสเตอร์ออกมา")
 
 func _tell(s: String, c: Color) -> void:
 	main.hud.feed_.append({"s": s, "c": c, "t": -2.5})
 
 # ---------------------------------------------------------------- time
 func tick(dt: float) -> void:
-	if rift:
-		rift.tick(dt, main.eye.global_position, main.me.position)
-		_keep_out(dt)
 	match state:
 		QUIET:
 			t -= dt
@@ -162,12 +147,11 @@ func tick(dt: float) -> void:
 			if t <= 0.0: burst()
 		SHUT:
 			_walkers(dt)
-			if rift == null or rift.gone():
-				if rift: rift.queue_free()
-				rift = null
-				_calm()
+			t -= dt
+			if t <= 0.0: _calm()
 		_:
 			t += dt
+			_word(dt)
 			var d := far()
 			if not real and d < NEAR: _unfold()
 			elif real and d > FAR: _fold()
@@ -181,20 +165,24 @@ func tick(dt: float) -> void:
 func _near(dt: float) -> void:
 	var L := mine()
 	gap -= dt
-	if gap <= 0.0 and rift.ready_():
+	if gap <= 0.0:
 		if come > 0 and L.size() < AT_ONCE:
 			var n := mini(come, 2 if rng.randf() < 0.45 and L.size() < AT_ONCE - 1 else 1)
-			for i in n: _out(S.DUN[to].foes[rng.randi() % S.DUN[to].foes.size()] if not S.DUN[to].foes.is_empty() else "stalker", (i - (n - 1) * 0.5) * 2.0)
+			for i in n: _out(S.DUN[to].foes[rng.randi() % S.DUN[to].foes.size()] if not S.DUN[to].foes.is_empty() else "stalker", (i - (n - 1) * 0.5) * 1.5)
 			come -= n
 			gap = rng.randf_range(1.8, 3.2)
 		elif come == 0 and not led and L.size() <= 1:
 			led = true
 			_out(chief, 0.0)
 			main.show_.play("roar", 0.0, 0.7)
-	for f in L: # through the gate they cannot be touched
-		if f.locked and rift.before(f.pos) > 1.6 + f.k.rad:
+	for f in L: # on the way through nothing can touch it, and the wall of the world does not hold it back
+		if not f.locked: continue
+		var go: Vector3 = out * minf(f.k.walk * 0.8, 3.0)
+		f.pos += go * dt
+		f.vel = go
+		if before(f.pos) > 0.55 + f.k.rad:
 			f.locked = false
-			f.goal = _aims()[(f.id) % 3]
+			f.goal = _aims()[f.id % _aims().size()]
 			f.st = b().MARCH
 	if state == OPEN and t > due:
 		for i in men:
@@ -205,19 +193,18 @@ func _near(dt: float) -> void:
 
 ## Where the monsters go when nobody stops them.
 func _aims() -> Array:
-	var s := Vector3(out.z, 0, -out.x)
-	return [at + out * 15.0, at + out * 11.0 + s * 5.0, at + out * 11.0 - s * 5.0]
+	var o: Array = w().break_targets(spot)
+	return o if not o.is_empty() else [at + out * 15.0]
 
 func _out(kind: String, off: float) -> void:
 	var s := Vector3(out.z, 0, -out.x)
-	var f = b().add_foe(kind, at - out * (1.4 + 0.6 * float(kind.begins_with("g_"))) + s * off, lv)
+	var f = b().add_foe(kind, at + s * off, lv)
 	f.tag = TAG
 	f.locked = true
-	f.pos.y = rift.position.y
-	f.goal = at + out * 9.0 + s * off * 1.4
-	f.st = b().MARCH
+	f.pos = at + s * off - out * (0.5 + f.k.rad * 1.3)
+	f.home = f.pos
 	f.yaw = atan2(-out.x, -out.z)
-	f.set_meta("gate", [at, out])
+	f.set_meta("gate", [at + out * 0.05, out])
 	b().happened.emit("come", {"foe": f})
 
 ## Hunters come round the next corner, not out of the air: a street end that nobody looks at.
@@ -266,7 +253,6 @@ func _count(dt: float) -> void:
 func _unfold() -> void:
 	real = true
 	gap = 0.6 if t > 4.0 else gap
-	_alarm(true)
 	if t > due + 3.0 and state == OPEN: # they are at it already
 		for i in men.size():
 			_hunter(men[i], at + out * (7.0 + i) + Vector3(out.z, 0, -out.x) * (i - 1) * 3.0, false)
@@ -275,7 +261,9 @@ func _unfold() -> void:
 			var f = b().foes[-1]
 			f.pos = w().push(at + out * (5.0 + i), f.k.rad)
 			f.locked = false
-			f.goal = _aims()[i]
+			f.remove_meta("gate")
+			f.goal = _aims()[i % _aims().size()]
+			f.st = b().MARCH
 			come -= 1
 func _fold() -> void:
 	real = false
@@ -284,11 +272,6 @@ func _fold() -> void:
 		else: come += 1
 	b().foes = b().foes.filter(func(f): return f.tag != TAG)
 	b().folk.clear()
-	_alarm(false)
-
-func _alarm(on: bool) -> void: # people run and cars are gone as long as one is near
-	var m = w().map
-	if m and "crowd" in m: m.crowd.set_alarm(on)
 
 ## He runs to the gate.
 func _call(h) -> void:
@@ -309,9 +292,8 @@ func share() -> float: return help / maxf(all, 1.0)
 
 func _close(here_: bool) -> void:
 	state = SHUT
-	if rift: rift.shut()
-	w().sound.play("gate_close", at + Vector3(0, 4, 0), 0.0)
-	_alarm(false)
+	w().close_break(spot)
+	t = 2.5
 	var pf = main.prof
 	var k := share()
 	for h in b().folk:

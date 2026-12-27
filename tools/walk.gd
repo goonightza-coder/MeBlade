@@ -1,7 +1,7 @@
 extends Node
 ## Plays the real game through touch events and checks the calls of WORLD.md on whichever world is in the project.
 ## godot --headless --fixed-fps 30 res://tools/walk.tscn [-- --shots=/tmp/x]
-const CALLS := ["load_map", "focus", "push", "floor_at", "ceiling", "ray", "blocked", "hurts", "exit_at", "arrival", "set_gate", "gate_pos", "targets", "strike", "damage", "mend", "set_time", "time_text", "camps", "boss_pos", "roots", "root_alive", "break_root", "open_floor", "spawn_at", "floor_of", "floor_count", "isles", "near_chest", "open_chest", "near_warp", "light_warp", "warps", "warp_to", "found", "load_found", "spots", "marks", "set_quality"]
+const CALLS := ["load_map", "focus", "push", "floor_at", "ceiling", "ray", "blocked", "hurts", "exit_at", "arrival", "set_gate", "gate_pos", "targets", "strike", "damage", "mend", "set_time", "time_text", "camps", "boss_pos", "roots", "root_alive", "break_root", "open_floor", "spawn_at", "floor_of", "floor_count", "isles", "near_chest", "open_chest", "near_warp", "light_warp", "warps", "warp_to", "found", "load_found", "spots", "marks", "set_quality", "breaks", "open_break", "close_break", "break_targets", "set_portal", "portal_pos"]
 const SIGNALS := ["map_ready", "roots_cleared", "chest_opened"]
 var g: Node
 var bad := 0

@@ -4,6 +4,8 @@ const Figs = preload("res://scripts/body/people.gd")
 const More = preload("res://scripts/fx/more.gd")
 const Arms = preload("res://scripts/fx/arms.gd")
 const Pets = preload("res://scripts/fx/pets.gd")
+const Swarm = preload("res://scripts/fx/swarm.gd")
+var swarm := Swarm.new()
 var arms := Arms.new()
 var pets := Pets.new()
 var more := More.new()
@@ -48,6 +50,7 @@ func _ready() -> void:
 	more.fx = self
 	arms.fx = self
 	pets.fx = self
+	swarm.fx = self
 	lamp.omni_range = 10.0
 	lamp.light_energy = 0.0
 	lamp.visible = false
@@ -388,6 +391,7 @@ func lose(r: Node3D) -> void:
 
 func clear() -> void:
 	more.clear()
+	swarm.clear()
 	for e in live:
 		e.n.queue_free()
 	live.clear()
@@ -401,6 +405,7 @@ func clear() -> void:
 
 func tick(dt: float) -> void:
 	more.tick(dt)
+	swarm.tick(dt)
 	if dt > 0.0:
 		for c in get_children():
 			if c is MeshInstance3D and c.has_meta("spin"):
@@ -460,6 +465,7 @@ func tick(dt: float) -> void:
 ## What flies: a ball of fire or light, blades, a disc, a wave of the sword.
 func shot(id: String, k: float, col := ICE) -> Node3D:
 	var own := arms.shot(id) if not id.begins_with("sv_") else pets.shot(id)
+	if own == null: own = swarm.shot(id)
 	if own: return own
 	if id == "g_ghost":
 		var o := Node3D.new()
@@ -534,6 +540,9 @@ func shot(id: String, k: float, col := ICE) -> Node3D:
 func trace(id: String, at: Vector3, was: Vector3) -> void:
 	if id.begins_with("sv_"):
 		pets.trace(id, at, was)
+		return
+	if Swarm.FLY.has(id):
+		if was.distance_to(at) < 3.0: streak(at, was, 0.34, Swarm.OF[id], 0.4)
 		return
 	if Arms.FLY.has(id):
 		if was.distance_to(at) < 3.0: streak(at, was, 0.30, Arms.OF[id], 0.35)
@@ -653,6 +662,7 @@ func clash(at: Vector3, c: Array, s: float) -> void:
 func keep(h, r: Node3D) -> void:
 	more.auras(h, r)
 	arms.aura(h, r)
+	swarm.keep(h, r)
 	var up := Vector3(0, 1.05, 0)
 	var k := str(h.id)
 	var want := {"aegis": h.has("aegis"), "rage": h.has("rage"), "poison": h.has("poison")}
@@ -678,7 +688,7 @@ func cast(id: String, r: Node3D, yaw: float, at: Vector3) -> void:
 	if id.begins_with("sv_"):
 		pets.cast(id, r, yaw, at)
 		return
-	if arms.cast(id, r, yaw, at) or more.cast(id, r, yaw, at):
+	if swarm.cast(id, r, yaw, at) or arms.cast(id, r, yaw, at) or more.cast(id, r, yaw, at):
 		return
 	var o := r.global_position
 	var up := Vector3(0, 1.1, 0)
@@ -830,7 +840,7 @@ func hit(id: String, r: Node3D, yaw: float, at: Vector3, rad: float, d := {}) ->
 	if id.begins_with("sv_"):
 		pets.hit(id, r, yaw, at, rad, d)
 		return
-	if arms.hit(id, r, yaw, at, rad, d) or more.hit(id, r, yaw, at, rad, d):
+	if swarm.hit(id, r, yaw, at, rad, d) or arms.hit(id, r, yaw, at, rad, d) or more.hit(id, r, yaw, at, rad, d):
 		return
 	var o := r.global_position
 	var up := Vector3(0, 1.1, 0)

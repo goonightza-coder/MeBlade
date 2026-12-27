@@ -1,5 +1,6 @@
 extends Node3D
-## Life in the streets: people who walk, wait at the lights, chat and run from the gate; cars that keep their distance.
+## Life in the streets: people who walk, wait at the lights, chat and run from a break; cars that keep their distance.
+## Only those near a break take notice: the rest of the city lives on.
 ## Everyone is one of two MultiMeshes, so the whole crowd costs two draws.
 const Base = preload("res://scripts/world/map_base.gd")
 const P := 46.0
@@ -9,11 +10,13 @@ const HALF := 253.0
 const LANE := 2.1
 const CYCLE := 26.0 # traffic lights: first the cars along z go, then those along x
 const COATS := [Color(0.55, 0.10, 0.10), Color(0.10, 0.20, 0.42), Color(0.70, 0.66, 0.58), Color(0.10, 0.10, 0.12), Color(0.16, 0.36, 0.30), Color(0.78, 0.50, 0.12), Color(0.45, 0.24, 0.48), Color(0.34, 0.42, 0.52), Color(0.72, 0.36, 0.40)]
-var gate := Vector3.ZERO
-var alarm := false
+const FLEE := 56.0 # who is nearer to a break than this runs
+const SAFE := 74.0 # and is out of danger here
+const CLOSED := 44.0 # cars stop before this and leave from inside
+var alarms: Array = [] # where a break stands open now
 var most := 48
 var people: Array = [] # [place, corner, block, -, mode, speed, wait, own, coat, hidden]
-var lanes: Array = [] # [along z?, road, direction, [[u, v, gone, paint], ...]]
+var lanes: Array = [] # [along z?, road, direction, [[u, v], ...]]
 var pm := MultiMesh.new()
 var cm := MultiMesh.new()
 var who := MultiMeshInstance3D.new()
@@ -22,9 +25,8 @@ var here := Vector3.ZERO
 var _t := 0.0
 var _back := 0.0
 
-func start(car: Mesh, paint: Material, gate_at: Vector3) -> void:
+func start(car: Mesh, paint: Material) -> void:
 	rng.seed = 77
-	gate = gate_at
 	pm.transform_format = MultiMesh.TRANSFORM_3D
 	pm.use_custom_data = true
 	pm.mesh = _body()
@@ -48,7 +50,7 @@ func start(car: Mesh, paint: Material, gate_at: Vector3) -> void:
 			for d in [1.0, -1.0]:
 				var l := []
 				for i in 5:
-					l.append([-HALF + i * HALF * 0.4 + rng.randf_range(0, 60), 8.0, false])
+					l.append([-HALF + i * HALF * 0.4 + rng.randf_range(0, 60), 8.0])
 				lanes.append([along, (r + 0.5) * P, d, l])
 	cm.instance_count = lanes.size() * 5
 	var tint := [Color(0.75, 0.76, 0.80), Color(0.06, 0.07, 0.09), Color(0.50, 0.06, 0.05), Color(0.08, 0.18, 0.42), Color(0.90, 0.66, 0.10), Color(0.90, 0.66, 0.10), Color(0.32, 0.34, 0.38)]
@@ -117,9 +119,11 @@ func _settle(q: Array, near: float, far: float) -> void:
 		if q[2] == b: # somewhere along the house, never in the middle of a road
 			q[0] = q[0].lerp(corner(b, q[1]), rng.randf())
 		q[9] = false
+		if _danger(q[0]) < SAFE:
+			continue
 		if Vector2(q[0].x - here.x, q[0].z - here.z).length() >= near * 0.8:
 			return
-	q[9] = near > 30.0
+	q[9] = near > 30.0 or _danger(q[0]) < SAFE
 
 ## Chooses the next corner: round the block, or over the road. q[1] is always the corner one walks to.
 func _turn(q: Array) -> void:
@@ -133,10 +137,11 @@ func _turn(q: Array) -> void:
 	ways.append([b, Vector2i(-c.x, c.y), false])
 	ways.append([b, Vector2i(c.x, -c.y), false])
 	var w: Array = ways[rng.randi() % ways.size()]
-	if alarm:
+	var run := _runs(q)
+	if run:
 		var best := -1.0
 		for x in ways:
-			var d := corner(x[0], x[1]).distance_to(gate)
+			var d := _danger(corner(x[0], x[1]))
 			if d > best:
 				best = d
 				w = x
@@ -144,13 +149,13 @@ func _turn(q: Array) -> void:
 		q[4] = 0
 		q[6] = rng.randf_range(3.0, 12.0)
 		return
-	if w[2] and not alarm and not _may_cross(w[0] - b, b):
+	if w[2] and not run and not _may_cross(w[0] - b, b):
 		q[4] = 0
 		q[6] = 0.5
 		return
 	q[2] = w[0]
 	q[1] = w[1]
-	q[4] = 2 if alarm else 1
+	q[4] = 2 if run else 1
 
 func _may_cross(d: Vector2i, b: Vector2i) -> bool:
 	var road := (mini(b.x, b.x + d.x) if d.x != 0 else mini(b.y, b.y + d.y))
@@ -159,15 +164,18 @@ func _may_cross(d: Vector2i, b: Vector2i) -> bool:
 	var t := fposmod(_t, CYCLE)
 	return (t > 13.4 and t < 16.0) if d.x != 0 else (t > 0.4 and t < 3.0)
 
-func set_alarm(on: bool) -> void:
-	if alarm == on:
-		return
-	alarm = on
-	_back = 0.0
-	if on:
-		for q in people:
-			q[6] = rng.randf_range(0.0, 0.9) if q[4] == 0 else 0.0
-			q[4] = 2
+## How far the nearest open break is.
+func _danger(p: Vector3) -> float:
+	var d := INF
+	for a in alarms:
+		d = minf(d, Vector2(p.x - a.x, p.z - a.z).length())
+	return d
+
+func _runs(q: Array) -> bool:
+	return not alarms.is_empty() and _danger(q[0]) < (SAFE if q[4] == 2 else FLEE)
+
+func set_alarms(at: Array) -> void:
+	alarms = at
 
 func _people(dt: float) -> void:
 	_back -= dt
@@ -176,13 +184,18 @@ func _people(dt: float) -> void:
 		if i >= most:
 			q[9] = true
 		if q[9]:
-			if not alarm and _back <= 0.0 and i < most:
+			if _back <= 0.0 and i < most:
 				_back = 0.35
 				_settle(q, 45.0, 95.0)
 				q[4] = 1
 			else:
 				pm.set_instance_transform(i, Transform3D(Basis.from_scale(Vector3.ONE * 0.001), Vector3(0, -50, 0)))
 				continue
+		if q[4] != 2 and _runs(q):
+			q[6] = rng.randf_range(0.0, 0.9) if q[4] == 0 else 0.0 # a start, then away
+			q[4] = 2
+			if q[6] <= 0.0:
+				_turn(q)
 		if q[6] > 0.0: # waits or chats
 			q[6] -= dt
 			if q[6] <= 0.0:
@@ -197,14 +210,14 @@ func _people(dt: float) -> void:
 				q[6] = 1.0
 			elif n <= s:
 				q[0] = to
-				if alarm and to.distance_to(gate) > 72.0: # safe in a house
+				if q[4] == 2 and _danger(to) > SAFE: # safe in a house
 					q[9] = true
 				else:
 					_turn(q)
 			else:
 				q[0] += d / n * s
 			var far := Vector2(q[0].x - here.x, q[0].z - here.z).length()
-			if far > 115.0 and not alarm:
+			if far > 115.0 and q[4] != 2:
 				_settle(q, 60.0, 100.0)
 		var dir := corner(q[2], q[1]) - (q[0] as Vector3)
 		var yaw := atan2(-dir.x, -dir.z) if dir.length_squared() > 0.01 and q[4] > 0 else float(q[7]) * TAU
@@ -225,33 +238,36 @@ func _cars(dt: float) -> void:
 			var c: Array = l[3][i]
 			var u: float = c[0]
 			var space := 60.0
-			if not c[2]:
-				var first: Array = l[3][(i + 1) % 5]
-				if not first[2]:
-					space = fposmod(first[0] - u, HALF * 2.0) - 7.0
-				if not go:
-					var stop := fposmod(P * 0.5 - 15.8 - u, P) # the line before the next crossing
-					if stop < 30.0:
-						space = minf(space, stop)
-				if beside:
-					var d := mine - u
-					if d > -1.0 and d < 26.0:
-						space = minf(space, d - 4.6)
-				var want := minf(17.0 if alarm else 11.0, sqrt(maxf(space, 0.0) * 9.0))
-				c[1] = move_toward(c[1], want, dt * (4.0 if want > c[1] else 16.0))
-				if space <= 0.05:
-					c[1] = 0.0
-				u += c[1] * dt
-				if u > HALF:
-					u -= HALF * 2.0
-					c[2] = alarm
-				c[0] = u
-			elif not alarm:
-				c[2] = false
-				c[0] = -HALF
-				c[1] = 8.0
+			var first: Array = l[3][(i + 1) % 5]
+			space = fposmod(first[0] - u, HALF * 2.0) - 7.0
+			var hurry := false
+			for a in alarms:
+				var off := absf((a.x if l[0] else a.z) - side)
+				if off < CLOSED:
+					var half := sqrt(CLOSED * CLOSED - off * off)
+					var d: float = fposmod((a.z if l[0] else a.x) * l[2] - half - u, HALF * 2.0) # to the edge of the closed part
+					if d > HALF * 2.0 - half * 2.0:
+						hurry = true
+					else:
+						space = minf(space, d)
+			if not go and not hurry:
+				var stop := fposmod(P * 0.5 - 15.8 - u, P) # the line before the next crossing
+				if stop < 30.0:
+					space = minf(space, stop)
+			if beside:
+				var d := mine - u
+				if d > -1.0 and d < 26.0:
+					space = minf(space, d - 4.6)
+			var want := minf(17.0 if hurry else 11.0, sqrt(maxf(space, 0.0) * 9.0))
+			c[1] = move_toward(c[1], want, dt * (4.0 if want > c[1] else 16.0))
+			if space <= 0.05:
+				c[1] = 0.0
+			u += c[1] * dt
+			if u > HALF:
+				u -= HALF * 2.0
+			c[0] = u
 			var x: float = u * l[2]
-			var at := Vector3(side, 0.0 if not c[2] else -40.0, x) if l[0] else Vector3(x, 0.0 if not c[2] else -40.0, side)
+			var at := Vector3(side, 0.0, x) if l[0] else Vector3(x, 0.0, side)
 			var yaw := (PI if l[2] > 0.0 else 0.0) if l[0] else (-PI / 2 if l[2] > 0.0 else PI / 2)
 			cm.set_instance_transform(id, Transform3D(Basis(Vector3.UP, yaw), at))
 			id += 1
@@ -267,7 +283,7 @@ func push(p: Vector3, r: float) -> Vector3:
 			continue
 		for c in l[3]:
 			var b: float = (p.z if l[0] else p.x) - c[0] * l[2]
-			if c[2] or absf(b) > 2.2 + r:
+			if absf(b) > 2.2 + r:
 				continue
 			if 2.2 + r - absf(b) < 0.95 + r - absf(a):
 				b = (2.2 + r) * signf(b) - b

@@ -21,7 +21,7 @@ const NAMES := {"metro": "เมืองหลัก", "tale": "เมือง
 	"guild": "ศูนย์ฮันเตอร์", "forge": "ร้านตีบวก", "dojo": "โรงฝึกดาบ", "vault": "ห้องสมบัติลับ"}
 const DUNGEONS := ["station", "tale", "forest", "ice", "desert", "sea", "castle"] # where the gate of the city can lead, from easy to hard
 ## light of the day and of an open gate: sun, its strength, shade colour, its strength, haze, its thickness
-const LIGHT := {"metro": [[Color(1.0, 0.68, 0.42), 1.72, Color(0.56, 0.51, 0.80), 0.76, Color(1.0, 0.6, 0.42), 0.0014], [Color(0.75, 0.60, 0.85), 0.8, Color(0.40, 0.32, 0.50), 0.8, Color(0.20, 0.06, 0.07), 0.0017]],
+const LIGHT := {"metro": [[Color(1.0, 0.68, 0.42), 1.72, Color(0.56, 0.51, 0.80), 0.76, Color(1.0, 0.6, 0.42), 0.0014], []],
 	"tale": [[Color(1.0, 0.84, 0.6), 1.95, Color(0.6, 0.6, 0.92), 0.58, Color(0.9, 0.76, 0.92), 0.0011], []],
 	"castle": [[Color(1.0, 0.74, 0.6), 1.25, Color(0.44, 0.42, 0.8), 0.92, Color(0.5, 0.11, 0.14), 0.0016], [Color(1.0, 0.74, 0.6), 1.25, Color(0.44, 0.42, 0.8), 0.92, Color(0.5, 0.11, 0.14), 0.0016]],
 	"throne": [[Color(1.0, 0.25, 0.16), 0.0, Color(0.55, 0.30, 0.46), 0.9, Color(0.26, 0.04, 0.06), 0.012], [Color(1.0, 0.25, 0.16), 0.0, Color(0.55, 0.30, 0.46), 0.9, Color(0.26, 0.04, 0.06), 0.012]],
@@ -98,6 +98,10 @@ var _grade: GradientTexture1D
 var _night := 0.85
 var _shown := -1.0
 var _who := Vector3.ZERO
+var _since := 0.0 # seconds since the map is ready
+var _close := false # an open break is near: only the music knows
+var _look := 0.0
+var _raid := -1 # the break that stands for the old gate of the city, see set_gate
 
 func _ready() -> void:
 	sky.shader = load("res://shaders/world/sky.gdshader")
@@ -177,7 +181,12 @@ func load_map(n: String) -> void:
 	add_child(map)
 	map.plan(solids)
 	finds.plan(map, n if n != "vault" else "vault." + came_from, solids) # every dungeon has its own hidden room
-	gate.place(map.GATE, map.GATE_SCALE, map.GATE_CALM)
+	if map.has_method("portal_at"): # the gate of the city stands in a frame in the hunters' centre
+		gate.place(map.portal_at().origin, 0.205, true, map.portal_at().basis.get_euler().y, 1.14, true)
+	else:
+		gate.place(map.GATE, map.GATE_SCALE, map.GATE_CALM)
+	_raid = -1
+	_since = 0.0
 	if map.has_signal("roots_cleared"):
 		map.roots_cleared.connect(func(): roots_cleared.emit())
 	_shown = -1.0
@@ -219,7 +228,8 @@ func _process(dt: float) -> void:
 			_paint_day()
 			_mood(gate.k)
 			_tune()
-	sound.gate(gate.position, gate.k)
+	_since += dt
+	_hum(dt)
 	var cam := get_viewport().get_camera_3d()
 	if cam:
 		fill.global_basis = cam.global_basis * Basis(Vector3.RIGHT, -0.45) * Basis(Vector3.UP, 0.35)
@@ -271,9 +281,8 @@ func _mood(k: float) -> void:
 	env.ambient_light_energy = lerpf(a[3], b[3], k) * SOFT.get(map_name, 0.80) # deep shade, crisp light
 	env.fog_light_color = a[4].lerp(b[4], k)
 	env.fog_density = lerpf(a[5], b[5], k)
-	sky.set_shader_parameter("wound", 0.0 if map.GATE_CALM else k)
+	sky.set_shader_parameter("wound", 0.0 if gate.calm else k)
 	sky.set_shader_parameter("wound_tint", gate.sky_tint())
-	map.danger(gate.open, k)
 
 ## Colours of this map, or of this hour in the home city.
 func _paint_day() -> void:
@@ -328,7 +337,7 @@ static func _blend(a: Array, b: Array, u: float) -> Array:
 func _tune() -> void:
 	if map_name != "metro":
 		sound.scene(map_name)
-	elif gate.open:
+	elif _close:
 		sound.scene("danger")
 	else:
 		sound.scene("night" if hour < 6.0 or hour > 19.2 else "metro")
@@ -391,7 +400,17 @@ func arrival() -> Transform3D:
 	return spawn()
 
 # ---------------------------------------------------------------- gate and dungeons
+## In the city this is the old way: one call for the break nearest to the square and the gate in the hunters' centre
+## together, for a game that does not know breaks() yet. Such a break closes with mend() or set_gate(false).
 func set_gate(open: bool, to := "tale") -> void:
+	if map_name == "metro":
+		set_portal(to if open else "")
+		if open and _since > 0.1: # coming home while the gate stands open is no raid
+			open_break(0)
+			_raid = 0
+		elif not open:
+			_end_raid()
+		return
 	if open != gate.open and not gate.calm:
 		sound.play("gate_open" if open else "gate_close", gate.position + Vector3(0, 8, 0), 4.0)
 	gate.set_open(open, to)
@@ -400,11 +419,78 @@ func set_gate(open: bool, to := "tale") -> void:
 		_tune()
 
 func gate_pos() -> Vector3:
-	return gate.position
+	return breaks()[_raid].pos if _raid >= 0 else gate.position
 
 ## Where the monsters want to go.
 func targets() -> Array:
+	if _raid >= 0:
+		return break_targets(_raid)
 	return map.targets() if map else []
+
+func _end_raid() -> void:
+	if _raid >= 0:
+		close_break(_raid)
+	_raid = -1
+
+# ---------------------------------------------------------------- breaks: monsters come out into the city, nobody goes in
+## Where the city can break: [{pos, yaw, out, open}]. out = the way the monsters come out. Empty in all other maps.
+func breaks() -> Array:
+	return map.breaks() if map and map.has_method("breaks") else []
+
+func open_break(i: int) -> void:
+	if map and map.has_method("open_break") and map.open_break(i, true):
+		sound.play("gate_open", breaks()[i].pos + Vector3(0, 4, 0), 4.0)
+		sound.play("crash", breaks()[i].pos + Vector3(0, 1, 0), 2.0)
+		_look = 0.0
+
+func close_break(i: int) -> void:
+	if map and map.has_method("open_break") and map.open_break(i, false):
+		sound.play("gate_close", breaks()[i].pos + Vector3(0, 4, 0), 4.0)
+		_look = 0.0
+
+## Fronts of houses that the monsters of break i go for, each in a straight line from it.
+func break_targets(i: int) -> Array:
+	return map.break_targets(i) if map and map.has_method("break_targets") else []
+
+## The gate in the hunters' centre leads to this dungeon; "" closes it. exit_at answers when it stands wide open.
+func set_portal(to: String) -> void:
+	if map_name != "metro":
+		return
+	var on := to != ""
+	if on != gate.open or (on and to != gate.to):
+		sound.play("gate_open" if on else "gate_close", gate.position + Vector3(0, 3, 0), 0.0)
+		if on and gate.open:
+			gate.k = 0.0 # it opens anew on another land
+	gate.set_open(on, to if on else gate.to)
+
+func portal_pos() -> Vector3:
+	return gate.position
+
+## The nearest open break or gate hums, and close to a break the music turns.
+func _hum(dt: float) -> void:
+	var at := gate.position
+	var k := gate.k
+	if map_name == "metro":
+		var d := _who.distance_to(at) if k > 0.0 else INF
+		var near := INF
+		for i in map.wounds.size():
+			var q = map.wounds[i]
+			if q.k > 0.0:
+				var e := _who.distance_to(q.position)
+				if q.open:
+					near = minf(near, e)
+				if e < d:
+					d = e
+					at = q.position
+					k = q.k
+		_look -= dt
+		if _look <= 0.0:
+			_look = 0.5
+			var was := _close
+			_close = near < (90.0 if was else 70.0)
+			if was != _close:
+				_tune()
+	sound.gate(at, k)
 
 ## Seals that keep the lord of the dungeon safe: thorn roots, spirit stones, sun obelisks, pearls. Empty elsewhere.
 func roots() -> Array:
@@ -531,6 +617,8 @@ func damage() -> Array:
 	return map.wreck.left() if map and "wreck" in map else []
 
 func mend(i := -1) -> void:
+	if i < 0:
+		_end_raid()
 	if map and "wreck" in map and not damage().is_empty():
 		sound.play("repair")
 		if i < 0:
@@ -539,13 +627,16 @@ func mend(i := -1) -> void:
 			map.wreck.mend(i)
 
 # ---------------------------------------------------------------- the small map
-## [{pos, kind, name}]; kind: gate, door, root, boss, guard, chest, warp, fire
+## [{pos, kind, name}]; kind: gate, portal, break, door, root, boss, guard, chest, warp, fire
 func marks() -> Array:
 	var o := []
 	if map == null:
 		return o
 	if gate.open:
-		o.append({"pos": gate.position, "kind": "gate", "name": NAMES.get(gate.to, "")})
+		o.append({"pos": gate.position, "kind": "portal" if map_name == "metro" else "gate", "name": NAMES.get(gate.to, "")})
+	for q in breaks():
+		if q.open:
+			o.append({"pos": q.pos, "kind": "break", "name": "เกจแตก"})
 	for e in exits():
 		if e.has("w"):
 			o.append({"pos": e.pos, "kind": "door", "name": NAMES.get(e.to, "")})

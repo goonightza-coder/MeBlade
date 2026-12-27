@@ -112,6 +112,7 @@ func pic(n: String) -> Texture2D:
 			if ResourceLoader.exists(f % n):
 				o = load(f % n)
 				break
+		if o == null and n.begins_with("coat_") and not n.begins_with("coat_all_"): o = pic("coat_all_" + n.get_slice("_", 2)) # clothes that are the same for every class
 		pics[n] = o
 	return pics[n]
 
@@ -916,12 +917,12 @@ func _about_up(t: Dictionary, I: Rect2) -> void:
 func _shop_sets(a: Rect2) -> void:
 	var pf = main.prof
 	var i := 0
-	var w := (a.size.x - 5 * 8) / 6.0
+	var w := (a.size.x - 8 * 6) / 9.0
 	for s in Pf.Sets.SET:
 		var q: Dictionary = Pf.Sets.SET[s]
-		var r := Rect2(a.position + Vector2((i % 6) * (w + 8), 46 + (i / 6) * 44), Vector2(w, 38))
+		var r := Rect2(a.position + Vector2((i % 9) * (w + 6), 46 + (i / 9) * 44), Vector2(w, 38))
 		keys["fam_" + s] = r
-		chip(r, q.name, GRADE_INK[q.g], fam == s, 17)
+		chip(r, q.name, GRADE_INK[q.g], fam == s, _fit(q.name, w - 12, 17))
 		i += 1
 	var q: Dictionary = Pf.Sets.SET[fam]
 	var c := Color(q.col[4]).lerp(PALE, 0.3)
@@ -1176,3 +1177,8 @@ func _found() -> void:
 	box("read", Rect2(x, r.end.y - 104, 252, 64), "เรียนเลย", true, 27)
 	box("take", Rect2(x + 264, r.end.y - 104, 186, 64), "เก็บไว้ก่อน", false, 21)
 func _clip(_id: String, _r: Rect2, _c: Color) -> void: pass
+
+## The biggest letters, up to z, in which a word still fits.
+func _fit(t: String, w: float, z: int) -> int:
+	while z > 11 and fb.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, z).x > w: z -= 1
+	return z

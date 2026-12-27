@@ -7,9 +7,10 @@ const P := 46.0 # one block and one road
 const N := 6 # blocks to each side of the square
 const EDGE := 262.0 # how far a person can go
 const TOP := 175.0
-const GATE := Vector3(0, 0, -6)
-const GATE_SCALE := 0.6
-const GATE_CALM := false # an open gate turns the sky
+## Where the city can break: [place, way the monsters come out]. All stand in quiet streets before a crossing, so that
+## there is room to fight: 14 m wide and 20 m deep at the least. The first one is the nearest to the square.
+const BREAKS := [[Vector3(23, 0, 46), PI], [Vector3(-92, 0, -23), PI / 2], [Vector3(92, 0, 23), -PI / 2], [Vector3(-23, 0, 92), 0.0], [Vector3(-23, 0, -138), 0.0],
+	[Vector3(161, 0, -92), 0.0], [Vector3(-161, 0, 92), PI], [Vector3(46, 0, 161), PI / 2], [Vector3(161, 0, 138), PI], [Vector3(-161, 0, -138), 0.0]]
 const WHITE := Color(0.60, 0.59, 0.57)
 const ROOF := [Color(0.17, 0.27, 0.075), Color(0.47, 0.33, 0.24), Color(0.20, 0.30, 0.085), Color(0.30, 0.38, 0.40), Color(0.44, 0.38, 0.30)]
 const SAND := Color(0.66, 0.58, 0.48)
@@ -23,6 +24,7 @@ const TINT := [Color(0.16, 0.42, 0.58), Color(0.14, 0.46, 0.50), Color(0.22, 0.3
 const Crowd = preload("res://scripts/world/crowd.gd")
 const Wreck = preload("res://scripts/world/wreck.gd")
 const Shop = preload("res://scripts/world/shops.gd")
+const Breach = preload("res://scripts/world/breach.gd")
 ## Houses one can walk into: [kind, foot of the door, which way it looks, width and height of the door]
 const OPEN := [["guild", Vector3(0, 1.42, -36.0), 0.0, Vector2(6.0, 6.4)], ["forge", Vector3(-32.0, 0.06, -8.0), PI / 2, Vector2(3.4, 4.3)], ["dojo", Vector3(-32.0, 0.06, 7.0), PI / 2, Vector2(3.4, 4.3)]]
 var rooms: Array = []
@@ -32,7 +34,10 @@ var wreck := Wreck.new()
 var roofs: Array = [] # [middle, size] of flat roofs
 var finds: Array = []
 var stones: Array = []
-var alarmed := 0.0
+var wounds: Array = [] # the breaks, open or not
+var bars: Array = [] # their walls
+var beacons: Array = [] # the red signs round each
+var aims: Array = [] # [place, away from the wall] for each
 var gm := ShaderMaterial.new()
 var fm := ShaderMaterial.new()
 var sea := ShaderMaterial.new()
@@ -67,6 +72,11 @@ func plan(s: Solids) -> void:
 	_square()
 	_railway()
 	_cars()
+	for i in BREAKS.size():
+		wounds.append(Breach.new())
+		bars.append(-1)
+		beacons.append([])
+		aims.append(_aims_of(i))
 	wreck.solids = s
 	stones = [[_spot(15, 21, 1.6), -2.4, "จัตุรัสกลางเมือง"], [Vector3(-7, 124, -57), 0.0, "ยอดศูนย์ฮันเตอร์"], [_spot(-92, 46, 1.6), 0.0, "สวนตะวันตก"], [_spot(184, 92, 1.6), 0.0, "สวนตะวันออก"], [_spot(-46, 138, 1.6), 0.0, "สวนทางใต้"]]
 	finds = [[Vector3(8, 124, -58), 0.6, 2], [_spot(-98, 38), 0.4, 0], [_spot(92, -52), 2.0, 0], [_spot(190, 84), 1.0, 0], [_spot(-40, 146), 2.6, 1]]
@@ -442,8 +452,11 @@ func _cars() -> void:
 		taken[key] = true
 		var at := road + side * 5.7
 		var p := Vector3(u, 0, at) if along else Vector3(at, 0, u)
+		var hue: Color = paint[rng.randi() % paint.size()]
+		if BREAKS.any(func(q): return absf((p - q[0]).dot(Basis(Vector3.UP, q[1]) * Vector3(1, 0, 0))) < 10.0 and absf((p - q[0]).dot(Basis(Vector3.UP, q[1]) * Vector3(0, 0, 1)) - 14.0) < 24.0): # room to fight
+			continue
 		var yaw := (PI / 2 if side > 0 else -PI / 2) if along else (PI if side > 0 else 0.0)
-		_put(cars, p, [Transform3D(Basis(Vector3.UP, yaw), p), paint[rng.randi() % paint.size()]])
+		_put(cars, p, [Transform3D(Basis(Vector3.UP, yaw), p), hue])
 		solids.add(p + Vector3(0, 0.8, 0), Vector3(4.4, 1.6, 1.9) if along else Vector3(1.9, 1.6, 4.4))
 
 ## A round shield of night blue with a golden rim and a symbol that glows on it. r = its radius.
@@ -506,8 +519,13 @@ func build() -> void:
 	_train()
 	add_child(wreck)
 	add_child(crowd)
-	crowd.start(car, prop, GATE)
-	danger(false, 0.0)
+	crowd.start(car, prop)
+	for i in BREAKS.size():
+		wounds[i].position = BREAKS[i][0]
+		wounds[i].rotation.y = BREAKS[i][1]
+		add_child(wounds[i])
+	_warn()
+	daylight(night)
 
 ## The sea, a long white bridge, and blue mountains in three rows.
 func _horizon(noise: Texture2D) -> void:
@@ -584,27 +602,117 @@ func tick(dt: float) -> void:
 			r.tick(dt)
 			r.stand(here)
 	wreck.tick(dt)
+	for q in wounds:
+		q.tick(dt)
 	for q in spin:
 		q[0].basis = q[1] * Basis(Vector3.UP, _t * q[2])
 	if train:
 		train.position = Vector3(fposmod(_t * 17.0, 900.0) - 450.0, 12.7, P * 1.5)
 
-## The city notices the gate: signs warn, shop fronts turn red, windows light up.
-func danger(on: bool, k: float) -> void:
-	fm.set_shader_parameter("alarm", k)
-	alarmed = k
-	daylight(night)
-	crowd.set_alarm(on)
+# ---------------------------------------------------------------- breaks
+## Everything one may know about them: where, which way the monsters come out, whether it is open now.
+func breaks() -> Array:
+	var o := []
+	for i in BREAKS.size():
+		o.append({"pos": BREAKS[i][0], "yaw": BREAKS[i][1], "out": Basis(Vector3.UP, BREAKS[i][1]) * Vector3(0, 0, 1), "open": wounds[i].open})
+	return o
+
+## The sky, the light and the clock take no notice. People, cars and signs near the place do.
+func open_break(i: int, on := true) -> bool:
+	if i < 0 or i >= wounds.size() or wounds[i].open == on:
+		return false
+	wounds[i].set_open(on)
+	if on: # nobody walks into it, from neither side
+		if bars[i] < 0:
+			bars[i] = solids.add(BREAKS[i][0] + Vector3(0, 4.0, 0), Vector3(3.0, 8.0, 0.7), BREAKS[i][1])
+		else:
+			solids.put_back(bars[i], 0.0, 8.0)
+		_beacons(i)
+	else:
+		solids.remove(bars[i])
+	for b in beacons[i]:
+		b.visible = on
+	_warn()
+	return true
+
+## What its monsters go for: fronts of houses round the place, each in a straight line from the break.
+func break_targets(i: int) -> Array:
+	return aims[i].map(func(q): return q[0]) if i >= 0 and i < aims.size() else []
+
+func _aims_of(i: int) -> Array:
+	var o := []
+	var b := Basis(Vector3.UP, BREAKS[i][1])
+	var door: Vector3 = BREAKS[i][0] + b * Vector3(0, 1.0, 3.0)
+	var seen := [] # [where one looks from, which way]: first from the break itself, then from the crossing before it
+	for a in [0.20, -0.24, 0.42, -0.46, 0.74, -0.78, 0.15, -0.17, 0.30, -0.34, 0.58, -0.62, 0.11, -0.12, 1.0, -1.05]:
+		seen.append([door, b * Vector3(sin(a), 0, cos(a))])
+	for k in 32:
+		seen.append([door + b * Vector3(0, 0, 20.0), b * Vector3(sin(TAU * k / 32), 0, cos(TAU * k / 32))])
+	for q in seen:
+		var from: Vector3 = q[0]
+		var way: Vector3 = q[1] * 46.0
+		var k := solids.ray(from, from + way)
+		if k >= 1.0 or k * 46.0 < 7.0:
+			continue
+		var wall := true # a lamp or a tree is not a house: beside this point the wall must go on
+		for e: float in [-0.8, 0.8]:
+			var side := Vector3(way.z, 0, -way.x) / 46.0 * e
+			var u := solids.ray(from + side, from + side + way)
+			var d := side + way * (u - k)
+			wall = wall and u < 1.0 and minf(absf(d.x), absf(d.z)) < 0.4
+		var p := from + way * (k - 1.4 / 46.0)
+		if not wall or solids.blocked(p.x, 0.0, p.z, 0.6) or o.any(func(g): return g[0].distance_to(Vector3(p.x, 0, p.z)) < 5.0):
+			continue
+		var across := (p - door).cross(Vector3.UP).normalized() * 0.6 # wide enough for a big one, all the way
+		if solids.ray(door + across, p + across) < 0.985 or solids.ray(door - across, p - across) < 0.985:
+			continue
+		var n := Vector3(-signf(way.x), 0, 0)
+		if solids.ray(p, p - n * 3.0) >= 1.0:
+			n = Vector3(0, 0, -signf(way.z))
+		p.y = 0.0
+		o.append([p, n])
+		if o.size() == 6:
+			break
+	for e in [Vector3(-6, 0, 19), Vector3(6, 0, 21), Vector3(-5, 0, 27)]: # beside a garden there are few houses: the road itself
+		var p: Vector3 = BREAKS[i][0] + b * e
+		if o.size() < 5 and not solids.blocked(p.x, 0.0, p.z, 0.6) and not o.any(func(g): return g[0].distance_to(p) < 5.0):
+			o.append([p, Vector3.ZERO])
+	return o
+
+## Red signs over the lamps round a break: they are there only while it is open.
+func _beacons(i: int) -> void:
+	if not beacons[i].is_empty():
+		return
+	var at: Vector3 = BREAKS[i][0]
+	var l := []
+	var b := Vector2i(roundi(at.x / P), roundi(at.z / P))
+	for x in range(b.x - 1, b.x + 2):
+		for z in range(b.y - 1, b.y + 2):
+			if Vector2i(x, z) == Vector2i.ZERO: # no lamps there
+				continue
+			for q in [Vector3(15.2, 0, 15.2), Vector3(-15.2, 0, -15.2), Vector3(15.2, 0, -15.2), Vector3(-15.2, 0, 15.2)]:
+				l.append(Vector3(x * P, 0, z * P) + q)
+	l.sort_custom(func(u, v): return u.distance_squared_to(at) < v.distance_squared_to(at))
+	for p in l.slice(0, 8):
+		var s := _symbol(p + Vector3(0, 9.2, 0), 0.0, Sym.DANGER, 2.6, Color(1.9, 0.30, 0.20))
+		s.billboard = BaseMaterial3D.BILLBOARD_FIXED_Y
+		beacons[i].append(s)
+
+func _warn() -> void:
+	var at := breaks().filter(func(q): return q.open).map(func(q): return q.pos)
+	crowd.set_alarms(at)
 	for s in signs:
 		var l: Sprite3D = s[0]
+		var on := at.any(func(p): return Vector2(p.x - l.position.x, p.z - l.position.z).length() < 62.0)
 		var c: Color = Color(1.0, 0.20, 0.14) if on and s[3] != s[1] else s[2]
 		l.frame = s[3] if on else s[1]
 		l.modulate = Color(c.r * 1.5 + 0.12, c.g * 1.5 + 0.12, c.b * 1.5 + 0.12)
 
-## Lamps and windows follow the hour, and the gate darkens every day.
+# ---------------------------------------------------------------- the hour
+## Lamps and windows follow the hour.
 func daylight(n: float) -> void:
 	night = n
-	var k := lerpf(n, 1.0, alarmed)
+	var k := n
 	fm.set_shader_parameter("night", k)
 	gm.set_shader_parameter("glow", lerpf(0.25, 1.5, k))
 	var day := 1.0 - k
@@ -644,14 +752,28 @@ func spots() -> Array:
 				o.append({"pos": r.transform * q[0], "name": q[1]})
 	return o
 
-## In front of the door of a shop, for those who come out of the old separate rooms.
+## In front of the door of a shop, for those who come out of the old separate rooms. Whoever comes from a dungeon steps
+## out of the gate in the hunters' centre.
 func step_out(kind: String) -> Transform3D:
 	for r in rooms:
 		if r.called == kind:
 			var z: Vector3 = r.transform.basis.z
 			var p: Vector3 = r.door_at() + z * 2.4
 			return Transform3D(Basis(Vector3.UP, atan2(-z.x, -z.z)), Vector3(p.x, solids.floor_at(p.x, p.y + 0.3, p.z, 0.0), p.z))
-	return spawn()
+	if kind == called:
+		return spawn()
+	var g := portal_at()
+	var o := g.origin + g.basis.z * 3.6
+	o.y = solids.floor_at(o.x, o.y + 0.3, o.z, 0.0)
+	focus(o, Vector3.ZERO) # the ceiling is low in there
+	return Transform3D(g.basis.rotated(Vector3.UP, PI), o)
+
+## The foot of the gate to the dungeons, in the hall of the hunters' centre. +Z is the way out of it.
+func portal_at() -> Transform3D:
+	for r in rooms:
+		if r.called == "guild":
+			return r.transform * r.PORTAL
+	return Transform3D.IDENTITY
 
 var drill := false
 
@@ -676,6 +798,10 @@ func strike(p: Vector3, size: float) -> int:
 	for i in SHOP_AT.size():
 		if p.distance_to(targets()[i + 1]) < 4.0:
 			n = Basis(Vector3.UP, SHOP_AT[i][1]) * Vector3(0, 0, 1)
+	for l in aims:
+		for q in l:
+			if p.distance_to(q[0]) < 4.0:
+				n = q[1]
 	return wreck.strike(p, size, n)
 
 func chests() -> Array:
@@ -714,6 +840,6 @@ func top() -> float:
 	var r := _room()
 	return r.lid() if r else TOP
 
-## The gate is the only way out, and where it leads is decided when it opens.
+## The gate in the hunters' centre is the only way out, and where it leads is decided when it opens. A break leads nowhere.
 func exits() -> Array:
-	return [{"pos": GATE, "size": Vector3(10.0, 18.0, 1.6), "to": "gate"}] + doors
+	return [{"pos": portal_at().origin, "yaw": portal_at().basis.get_euler().y, "size": Vector3(3.6, 8.0, 0.8), "to": "gate"}] + doors

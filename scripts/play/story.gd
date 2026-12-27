@@ -5,14 +5,9 @@ const S = preload("res://scripts/play/skills.gd")
 const P = preload("res://scripts/play/profile.gd")
 const Guard = preload("res://scripts/world/foes.gd")
 const Books = preload("res://scripts/play/books.gd")
-const Rift = preload("res://scripts/play/rift.gd")
 const Breach = preload("res://scripts/play/breach.gd")
-const DOOR := [Vector3(14.9, 0, 0.6), -PI / 2, 0.19] # in the hall of the guild: its foot, which way it looks, how big
 var main: Node
 var breach := Breach.new() # gates that burst in the streets
-var door: Rift # the quiet gate in the guild
-var door_at := Transform3D(Basis.IDENTITY, Vector3(0, 1.4, -40))
-var _door_t := 0.0
 const DRILL := -7 # tag of those one only trains with
 var wanted := "" # the dungeon one is on the way to
 var here := "" # the map we are in
@@ -40,10 +35,8 @@ func arrive(map: String) -> void:
 	main.battle.folk.clear()
 	_struck = 0
 	if map == wanted: wanted = ""
-	if door: door.queue_free()
-	door = null
 	if map == "metro":
-		_set_door()
+		_door_view()
 		breach.arrive()
 	elif S.DUN.has(map):
 		_fill(map)
@@ -97,49 +90,31 @@ func _unlocked() -> void:
 
 # ---------------------------------------------------------------- the city
 ## The gate in the guild: every dungeon can be entered from the beginning, in any order.
-func door_pos() -> Vector3: return door_at.origin
-func door_out() -> Vector3: return door_at.basis.z
+func door_pos() -> Vector3: return w().portal_pos()
+func door_out() -> Vector3: return Basis(Vector3.UP, w().gate.rotation.y) * Vector3(0, 0, 1)
 func at_door() -> bool:
-	return here == "metro" and door != null and main.me.position.distance_to(door_at.origin) < 4.2
-## Where one stands when one comes back out of it.
-func back_at() -> Transform3D:
-	var o := door_out()
-	return Transform3D(Basis(Vector3.UP, atan2(-o.x, -o.z)), door_at.origin + o * 5.0)
-
-func _set_door() -> void:
-	for r in w().map.rooms:
-		if r.called == "guild": door_at = r.transform * Transform3D(Basis(Vector3.UP, DOOR[1]), DOOR[0])
-	door = Rift.new()
-	main.add_child(door)
-	door.put(door_at.origin, door_out(), DOOR[2])
-	door.gate.ground.visible = false
-	_door_view()
-func _door_view() -> void:
-	door.show_to(wanted if wanted != "" else (main.prof.next_dungeon() if main.prof.next_dungeon() != "" else "castle"))
+	return here == "metro" and main.me.position.distance_to(door_pos()) < 4.4
+func _door_view() -> void: # what one sees in it: where one wants to go, or the next of the story
+	var next: String = main.prof.next_dungeon()
+	var d: String = wanted if wanted != "" else (next if next != "" else "castle")
+	w().set_portal(d if d != "throne" else "castle")
 
 func want(d: String) -> void: # chosen on the page far away from the door: the way there is shown
 	wanted = d
-	if door: _door_view()
+	if here == "metro": _door_view()
 
 func leave() -> void:
 	if here == "metro": breach.leave()
-	if door: door.queue_free()
-	door = null
 
-func may_enter(to: String) -> bool:
-	return not (here == "metro" and S.DUN.has(to)) # the old way through the square is shut for good
+## Whoever walks into it without having chosen is asked first.
+func through(to: String) -> String:
+	if here != "metro" or not S.DUN.has(to) or w().breaks().is_empty(): return to
+	if wanted != "": return wanted
+	main.hud.open("quest", "door")
+	return ""
 
 func tick(dt: float) -> void:
-	if here != "metro": return
-	breach.tick(dt)
-	if door:
-		door.tick(dt, main.eye.global_position, main.me.position)
-		door.visible = main.me.position.distance_to(door_at.origin) < 60.0
-		_door_t = maxf(_door_t - dt, 0.0)
-		var p: Vector3 = main.me.position
-		if _door_t <= 0.0 and absf(door.before(p)) < 0.7 and door.beside(p) < door.wide * 0.8 and absf(p.y - door_at.origin.y) < 4.0: # walked right into it
-			_door_t = 4.0
-			main.hud.open("quest", "door")
+	if here == "metro": breach.tick(dt)
 
 # ---------------------------------------------------------------- blows and their consequences
 func _on(what: String, d: Dictionary) -> void:
@@ -194,7 +169,9 @@ func _fallen(f) -> void:
 	var own: Array = P.Sets.SET.keys().filter(func(q): return P.Sets.SET[q].from == here and P.Sets.SET[q].g < 4) # the lord keeps the set of its place
 	if not own.is_empty() and rng.randf() < 0.55:
 		var q: String = own[rng.randi() % own.size()]
-		var c: String = P.Sets.SET[q].of[0]
+		var of: Array = P.Sets.SET[q].of
+		var fit: Array = of.filter(func(x): return pf.crew.any(func(p): return x in p.arms)) # of a set with several weapons one that somebody carries
+		var c: String = fit[rng.randi() % fit.size()] if not fit.is_empty() else of[rng.randi() % of.size()]
 		var L: Array = P.Sets.slots(q, c)
 		loot.append(P.piece(q, L[rng.randi() % L.size()], f.lv, c, rng))
 	if f.kind == "b_demon":

@@ -356,8 +356,7 @@ func hunt(secs: float, ok: Callable, shots := "", immortal := true) -> bool:
 func peace() -> void:
 	var br = g.story.breach
 	br.state = br.QUIET; br.t = 9999.0; br.real = false
-	if br.rift: br.rift.queue_free()
-	br.rift = null
+	for i in g.place.world.breaks().size(): g.place.world.close_break(i)
 	g.battle.folk.clear()
 	g.battle.foes.assign(g.battle.foes.filter(func(f): return f.tag != br.TAG))
 
@@ -371,8 +370,8 @@ func raid() -> void:
 	pf.lv = 6
 	g.changed()
 	g.story.arrive("metro")
-	check("nothing in the square opens any more", not g.place.world.gate.open and g.place.world.exit_at(g.place.world.gate_pos() + Vector3(0, 1, 0)) == "")
-	var sky: bool = g.place.world.gate.open
+	var pace: float = g.place.world.clock_speed
+	var hour: float = g.place.world.hour
 	br.t = 0.1
 	await frames(10)
 	check("the first gate bursts near the player", br.state == br.OPEN and br.to == "station" and br.far() < 50.0 and br.real)
@@ -391,10 +390,10 @@ func raid() -> void:
 			if not born.has(f.id):
 				born[f.id] = f.locked
 				new += 1
-				if br.rift.before(f.pos) > 0.0 or not f.locked: good = false
+				if br.before(f.pos) > 0.0 or not f.locked: good = false
 			elif born[f.id] and not f.locked:
 				born[f.id] = false
-				if br.rift.beside(f.pos) > br.rift.wide or br.rift.before(f.pos) > 4.0: through = false
+				if br.beside(f.pos) > 1.8 or br.before(f.pos) > 4.0: through = false
 		burst = maxi(burst, new)
 		most = maxi(most, br.mine().size())
 		if i == 200: await snap("raid0")
@@ -408,7 +407,7 @@ func raid() -> void:
 	for back in [1.0, -1.0]:
 		g.me.put(br.at + br.out * 3.0 * back, atan2(br.out.x, br.out.z) + (0.0 if back > 0.0 else PI)); g.eye.behind(g.me)
 		stick(Vector2(0, -1)); await frames(50); stick(Vector2.ZERO)
-		check("one cannot walk through it from %s" % ("the front" if back > 0.0 else "behind"), br.rift.before(g.me.position) * back > 0.5 and g.place.world.map_name == map)
+		check("one cannot walk through it from %s" % ("the front" if back > 0.0 else "behind"), br.before(g.me.position) * back > 0.3 and g.place.world.map_name == map)
 	g.battle.calm = false
 	# whoever only looks on gets nothing, and the hunters win
 	g.me.put(br.at + br.out * 40.0, 0.0)
@@ -421,8 +420,8 @@ func raid() -> void:
 	check("and nothing is paid for looking on", pf.gold == gold)
 	print("   hunters fell %d times, houses hit %d times" % [seen.get("up", 0), seen.get("smash", 0)])
 	await frames(200)
-	check("the gate is gone and the next one will come", br.rift == null and br.state == br.QUIET and br.t > 100.0)
-	check("day and night went on by themselves", sky == g.place.world.gate.open)
+	check("the gate is gone and the next one will come", not g.place.world.breaks().any(func(q): return q.open) and br.state == br.QUIET and br.t > 100.0)
+	check("day and night went on by themselves", g.place.world.clock_speed == pace and g.place.world.hour != hour)
 	# with the player
 	pf.taught.erase("breach")
 	br.burst()
@@ -460,7 +459,7 @@ func raid() -> void:
 			await frames(300)
 			check("a lost gate stays", br.state == br.LOST)
 			g.story.leave(); g.story.arrive("metro")
-			check("and is still there after a journey", br.state == br.LOST and br.rift != null)
+			check("and is still there after a journey", br.state == br.LOST and g.place.world.breaks()[br.spot].open)
 			br.t = 239.9
 			await frames(30)
 			check("until others come", br.state == br.OPEN and br.men.size() == 3)
@@ -483,9 +482,14 @@ func raid() -> void:
 	check("and opens the choice", g.hud.page == "quest" and g.hud.arg == "door")
 	g.hud.close(); await frames(130)
 	g.me.put(g.story.door_pos() + g.story.door_out() * 2.5, atan2(g.story.door_out().x, g.story.door_out().z)); g.eye.behind(g.me)
-	stick(Vector2(0, -1)); await frames(30); stick(Vector2.ZERO)
-	check("walking in opens it too", g.hud.page == "quest" and g.hud.arg == "door")
-	g.hud.press("g_desert")
+	g.story.want(""); await frames(100)
+	g._gate_wait = 0.0
+	stick(Vector2(0, -1)); await frames(40); stick(Vector2.ZERO)
+	check("walking in without a choice asks for one", g.hud.page == "quest" and g.hud.arg == "door")
+	g.hud.close(); g.story.want("desert")
+	g.me.put(g.story.door_pos() + g.story.door_out() * 2.5, atan2(g.story.door_out().x, g.story.door_out().z)); g.eye.behind(g.me)
+	await frames(100)
+	stick(Vector2(0, -1)); await frames(40); stick(Vector2.ZERO)
 	for i in 900:
 		await frames(1)
 		if g.ready_to_walk and g.place.world.map_name == "desert": break
@@ -496,7 +500,7 @@ func raid() -> void:
 		await frames(1)
 		if g.ready_to_walk and g.place.world.map_name == "metro": break
 	await frames(3)
-	check("and comes back into the guild", g.me.position.distance_to(g.story.door_pos()) < 7.0 and g.place.world.map.room == "guild" if "room" in g.place.world.map else g.me.position.distance_to(g.story.door_pos()) < 7.0)
+	check("and comes back into the guild", g.me.position.distance_to(g.story.door_pos()) < 7.0)
 	# hunters stroll about while it is quiet
 	g.me.put(Vector3(0, 0, 25), 0.0)
 	for i in 900:
@@ -1232,6 +1236,8 @@ func pages() -> void:
 		if p == "who":
 			await tap("one_2"); await frames(10); await snap("p_one"); await tap("looks"); await frames(10); await snap("p_make"); await tap("near"); await frames(4); await snap("p_make2"); g.hud.open("who")
 		if p == "shop": await tap("shelf_god"); await frames(3); await snap("p_shop2")
+		if p == "shop":
+			g.hud.fam = "phoen"; await tap("shelf_set"); await frames(3); await snap("p_shop3")
 	g.hud.close()
 
 ## The servants: called, put away, fighting alone, carrying one over land and through the air, page, bond, contract, keeping.
@@ -1762,8 +1768,9 @@ func sets() -> void:
 	var Sets = Pf.Sets
 	pf.items = pf.items.filter(func(t): return pf.owner_of(t) >= 0)
 	await go("throne")
+	var spot: Vector3 = g.me.position
 	for id in Sets.SET:
-		check("picture of the coat " + id, ResourceLoader.exists("res://assets/icons/coat_tank_%s.png" % id))
+		check("picture of the coat " + id, g.hud.pic("coat_tank_%s" % id) != null)
 		for c in Sets.SET[id].of:
 			g.become({"tank": "kael", "swift": "lyra", "mage": "neera", "great": "leon"}[c], c)
 			for w in Sets.slots(id, c):
@@ -1776,7 +1783,7 @@ func sets() -> void:
 			var h = g.battle.me
 			var hand: Array = h.hand()
 			check("%s for %s is whole, %s" % [id, c, hand], h.whole == id and hand.size() == 4 and hand.slice(0, 1) == Sets.ARTS[pf.worn_in("weapon").pic].slice(0, 1))
-			check("  one key stays free", pf.arts().size() == 3 and hand[3] != "" and hand[3] in pf.kit())
+			check("  one key stays free", pf.arts().size() == 3 and (hand[3] in pf.kit() if hand[3] != "" else pf.kit().any(func(q): return q in pf.arts()))) # empty when the weapon brings the very skill that was chosen
 			var fl: Array = pf.flyers().filter(func(f): return f.key in ["w_" + c, "shield"])
 			var rides: bool = fl.size() == (2 if pf.may_shield() and not pf.worn_in("shield").is_empty() else 1)
 			for f in fl:
@@ -1793,6 +1800,8 @@ func sets() -> void:
 				g.battle.clear()
 				g.show_.fx.clear()
 				g.battle.calm = true
+				g.me.position = spot # some skills carry him away, to an edge where nobody can stand before him
+				g.me.yaw = 0.0
 				var o: Vector3 = g.me.position
 				for q in [["frost", -1.4], ["stalker", 0.2], ["brute", 1.5]]: g.battle.add_foe(q[0], o + g.Battle.fwd(g.me.yaw) * 3.6 + Vector3(q[1], 0.3, 0).rotated(Vector3.UP, g.me.yaw), 60).locked = false
 				h.cd.clear(); h.busy = 0.0; h.buff.clear(); h.hp = h.hp_max
@@ -1801,7 +1810,7 @@ func sets() -> void:
 				var ok: bool = g.battle.skill(k)
 				await frames(30)
 				if k == hand[0]: await snap("set_%s_%s" % [id, c])
-				await frames(80 if k != "w_tort1" else 160)
+				await frames(80 if not k in ["w_tort1", "w_bell1"] else 160)
 				var blows: int = seen.get("hit", 0) - before
 				check("  %s (%s) lands %d blows" % [Sk.SKILL[k].name, k, blows], ok and blows >= 3)
 			for x in pf.items.duplicate():

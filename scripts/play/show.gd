@@ -272,9 +272,12 @@ func tick(dt: float) -> void:
 		a.rig.position = f.pos + Vector3(0, f.air, 0)
 		var far: float = a.rig.position.distance_to(main.eye.position)
 		a.rig.visible = far < (70.0 if not f.boss else 130.0) and f.gone < 0.9
-		if f.locked and f.has_meta("gate"): # still behind the picture of the gate: from the back nobody sees it before it is through
+		if f.has_meta("gate"): # it steps out of the break: what is still inside is not there
 			var g: Array = f.get_meta("gate")
-			a.rig.visible = (main.eye.position - g[0]).dot(g[1]) > 0.0 or (f.pos - g[0]).dot(g[1]) > f.k.rad
+			if f.locked: People.cut(a.rig, g[0], g[1])
+			elif (f.pos - g[0]).dot(g[1]) > 1.4 * f.k.rad + 0.6:
+				People.cut(a.rig)
+				f.remove_meta("gate")
 		var fine: bool = far < (13.0 if not f.boss else 24.0)
 		if fine and not f.boss and not b.folk.is_empty(): # many are about: only two of them with all their lines and shadows
 			fine = far < 9.0 and lines < 2
@@ -962,6 +965,10 @@ func _skill(id: String, d: Dictionary) -> void:
 const NEW := {"w_lion1": ["rtl", "roar", 0, 0.9], "w_lion2": ["call", "roar", 0, 1.1], "w_moth1": ["charge", "shadow", 0, 1.5], "w_moth2": ["cast", "poison", 0, 1.3], "w_lotus1": ["big", "ice", 0, 0.8], "w_lotus2": ["cast", "blades", -2, 1.5], "w_magma1": ["smash", "swing_big", 0, 0.55], "w_magma2": ["charge", "rage", 0, 0.8],
 	"w_tort1": ["shield", "light", 0, 0.7], "w_tort2": ["down", "poison", 0, 0.6], "w_bird1": ["rise", "fire", 0, 1.3], "w_bird2": ["cast", "fire", 0, 1.5], "w_drag1": ["big", "roar", 1, 0.6], "w_drag2": ["big", "storm", 0, 0.6], "w_tiger1": ["whirl", "roar", 0, 1.35, 1.0, 0.4], "w_tiger2": ["down", "roar", 0, 1.2],
 	"w_spear": ["call", "charge", 0, 0.7], "w_sea": ["rtl", "wave", 1, 0.5], "w_khop": ["charge", "shadow", 0, 0.8], "w_wand1": ["big", "charge", 0, 1.3], "w_hamm": ["ltr", "charge", 0, 0.9], "w_gung": ["call", "charge", 0, 0.55], "w_reap": ["whirl", "swing_big", 0, 0.6, 1.0, 0.45], "w_fang1": ["charge", "shadow", 0, 0.7],
+	"w_jade1": ["cast", "blades", 1, 1.2], "w_jade2": ["whirl", "blades", 0, 0.8, 1.0, 0.45], "w_star1": ["call", "charge", 0, 0.6], "w_star2": ["down", "light", 0, 0.7], "w_qin1": ["cast", "light", 1, 1.3], "w_qin2": ["call", "light", 1, 0.8], "w_ink1": ["rtl", "roar", 1, 0.55], "w_ink2": ["rise", "shadow", 0, 0.8],
+	"w_sickle1": ["whirl", "swing_big", 0, 0.65, 1.0, 0.45], "w_sickle2": ["whirl", "storm", -1, 1.3, 3.0, 1.2], "w_ice1": ["big", "ice", 0, 0.7], "w_ice2": ["cast", "blades", -2, 1.6], "w_umb1": ["whirl", "storm", -2, 1.4, 2.0, 1.2], "w_umb2": ["cast", "wave", -2, 1.4], "w_flame1": ["rise", "fire", 0, 1.2], "w_flame2": ["cast", "fire", 0, 1.5],
+	"w_fan1": ["big", "charge", 0, 1.4], "w_fan2": ["cast", "storm", 0, 0.9], "w_sun1": ["ltr", "fire", 0, 0.8], "w_sun2": ["call", "charge", 0, 0.75], "w_ring1": ["charge", "blades", 0, 0.9], "w_ring2": ["whirl", "blades", 0, 1.4, 2.0, 1.3], "w_storm1": ["call", "charge", 0, 0.7], "w_storm2": ["charge", "swing_big", 0, 0.9],
+	"w_bell1": ["shield", "light", 1, 0.5], "w_bell2": ["call", "light", 1, 0.45], "w_brush1": ["rtl", "wave", 0, 0.9], "w_brush2": ["cast", "shadow", 0, 1.6],
 	"judge": ["down", "charge", -4, 1.3], "rock": ["smash", "swing_big", -4, 0.7], "chain": ["rtl", "wave", -2, 1.2], "taunt": ["call", "roar", 0, 1.15], "thorn": ["call", "light", 0, 0.8], "banner": ["call", "win", -6, 1.3],
 	"rain": ["rise", "blades", 0, 0.9], "disc": ["whirl", "storm", -3, 1.2, 1.0, 0.45], "step": ["charge", "shadow", 0, 1.35], "smoke": ["down", "burn", -4, 0.7], "drain": ["call", "poison", 0, 0.8], "mark": ["ltr", "blades", -2, 1.4],
 	"hole": ["big", "shadow", 0, 0.6], "tornado": ["cast", "storm", 0, 0.75], "ray": ["cast", "charge", -1, 1.6], "chainbolt": ["cast", "charge", -5, 2.0], "firewall": ["cast", "fire", 0, 0.7], "slow": ["big", "warp", 0, 0.6],
@@ -972,6 +979,9 @@ const NEW := {"w_lion1": ["rtl", "roar", 0, 0.9], "w_lion2": ["call", "roar", 0,
 const LAND := {"w_lion1": ["slam", 0, 0.9, 0.9], "w_lion2": ["burn", 0, 0.8, 0.8], "w_moth1": ["swing2", -2, 1.6, 0.35], "w_moth2": ["zap", -14, 0.5, 0.1], "w_lotus1": ["ice", 0, 0.9, 0.6], "w_magma1": ["slam", 2, 0.6, 1.2], "w_magma2": ["slam", 0, 0.9, 1.0],
 	"w_tort1": ["thunder", 1, 0.6, 1.3], "w_tort2": ["bash", -6, 0.7, 0.35], "w_bird1": ["burn", 1, 0.7, 0.9], "w_bird2": ["burn", -7, 1.3, 0.25], "w_drag1": ["thunder", 1, 0.8, 1.1], "w_drag2": ["zap", -5, 0.8, 0.25], "w_tiger1": ["crit", 0, 0.9, 0.8], "w_tiger2": ["thunder", -2, 1.4, 0.8],
 	"w_spear": ["thunder", 1, 0.9, 1.1], "w_sea": ["slam", 0, 0.55, 0.9], "w_khop": ["crit", -1, 0.8, 0.6], "w_wand1": ["burn", 0, 0.9, 0.5], "w_hamm": ["thunder", 0, 0.7, 0.9], "w_gung": ["meteor", -8, 1.5, 0.35], "w_reap": ["slam", -2, 0.8, 0.8], "w_fang1": ["crit", -1, 0.65, 0.6],
+	"w_jade1": ["blades", -5, 1.3, 0.2], "w_jade2": ["swing1", -6, 1.5, 0.15], "w_star1": ["slam", -2, 1.3, 0.5], "w_star2": ["ice", -6, 0.7, 0.3], "w_qin1": ["light", -2, 1.5, 0.4], "w_qin2": ["light", -7, 1.1, 0.12], "w_ink1": ["thunder", 0, 0.7, 1.0], "w_sickle1": ["crit", 0, 0.7, 0.7], "w_sickle2": ["swing_big", -5, 1.4, 0.25],
+	"w_ice1": ["ice", 0, 0.8, 0.6], "w_umb1": ["swing2", -5, 1.3, 0.2], "w_umb2": ["blades", -8, 1.5, 0.12], "w_flame1": ["burn", 1, 0.8, 0.9], "w_flame2": ["burn", -7, 1.4, 0.25], "w_fan1": ["thunder", -2, 1.5, 0.7], "w_fan2": ["storm", -9, 1.0, 0.25], "w_sun1": ["burn", 0, 0.7, 0.6], "w_sun2": ["meteor", -2, 1.2, 1.2], "w_ring1": ["clang2", -2, 1.5, 0.3], "w_ring2": ["blades", -9, 1.6, 0.12],
+	"w_storm1": ["zap", -4, 0.9, 0.35], "w_storm2": ["thunder", 0, 1.1, 0.9], "w_bell1": ["thunder", 1, 0.5, 1.3], "w_bell2": ["slam", 0, 0.5, 0.8], "w_brush1": ["wave", -1, 0.8, 0.5],
 	"judge": ["light", 0, 1.0, 0.8], "rock": ["slam", 0, 0.8, 0.6], "chain": ["clang2", 0, 0.7, 0.4], "rain": ["blades", -6, 1.1, 0.25], "disc": ["swing1", -7, 1.4, 0.15], "spin": ["swing_big", -5, 1.2, 0.3], "step": ["swing2", -1, 1.3, 0.4], "smoke": ["bash", -3, 0.6, 0.4], "mark": ["zap", -8, 0.7, 0.2],
 	"hole": ["zap", -10, 0.5, 0.3], "tornado": ["storm", -9, 0.9, 0.2], "ray": ["thunder", -2, 1.5, 0.8], "chainbolt": ["zap", -2, 1.2, 0.35], "firewall": ["burn", -8, 0.9, 0.12], "slow": ["ice", -2, 0.6, 0.3], "erupt": ["slam", 1, 0.7, 1.0], "stab": ["crit", 0, 0.8, 0.6], "execute": ["slam", 0, 1.1, 0.9], "pull": ["bash", 0, 0.8, 0.7],
 	"g_storm": ["thunder", 2, 1.0, 1.2], "g_spear": ["thunder", 0, 1.3, 1.0], "g_tide": ["slam", 0, 0.55, 0.9], "g_whirl": ["wave", -9, 0.7, 0.2], "g_sand": ["storm", -9, 0.7, 0.2], "g_scale": ["slam", 0, 1.0, 0.9], "g_sun": ["burn", -2, 0.7, 0.5], "g_gung": ["meteor", 2, 1.0, 1.3], "g_rune": ["ice", 1, 0.8, 0.8], "g_smash": ["thunder", 2, 0.8, 1.3], "g_roar": ["zap", -3, 0.9, 0.4], "g_raven": ["hit1", -10, 1.5, 0.1], "g_dead": ["slam", -2, 0.6, 0.6], "g_reap": ["crit", 0, 0.7, 0.8], "g_fear": ["shadow", 0, 0.5, 0.9],
