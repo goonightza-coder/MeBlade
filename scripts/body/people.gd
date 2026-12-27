@@ -489,6 +489,53 @@ static func more_of(q: Dictionary) -> Dictionary:
 	if q.has("other"): o.other = q.other
 	return o
 
+## The hands of all outfits hold a handle. For bare hands the fingers close: the same mesh with the loop of the fingers drawn tight.
+static var _closed := {} # mesh -> the same with fists
+static func fists(r: Rig, on: bool) -> void:
+	var L: Array = r.get_meta("parts", [])
+	if L.is_empty() or r.get_meta("fists", false) == on: return
+	r.set_meta("fists", on)
+	var b: MeshInstance3D = L[0]
+	if on:
+		if not _closed.has(b.mesh): _closed[b.mesh] = _close(b.mesh, b.skin, r.skel)
+		r.set_meta("open", b.mesh)
+		_swap(b, _closed[b.mesh])
+	else: _swap(b, r.get_meta("open"))
+static func _swap(b: MeshInstance3D, m: Mesh) -> void:
+	var mats := range(b.mesh.get_surface_count()).map(func(i): return b.get_surface_override_material(i))
+	b.mesh = m
+	for i in mats.size(): b.set_surface_override_material(i, mats[i])
+static func _close(from: ArrayMesh, skin: Skin, skel: Skeleton3D) -> ArrayMesh:
+	var m: ArrayMesh = from.duplicate()
+	var hand := {} # number of the bone in the skin -> 1 right, -1 left
+	for i in skin.get_bind_count():
+		var n: String = skel.get_bone_name(skin.get_bind_bone(i)) if skin.get_bind_bone(i) >= 0 else String(skin.get_bind_name(i))
+		if n in ["hd_r", "hd_l"]: hand[i] = 1.0 if n == "hd_r" else -1.0
+	for s in m.get_surface_count():
+		if m.surface_get_format(s) & Mesh.ARRAY_FLAG_COMPRESS_ATTRIBUTES: continue
+		var a := m.surface_get_arrays(s)
+		var V: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
+		var B: PackedInt32Array = a[Mesh.ARRAY_BONES]
+		var W: PackedFloat32Array = a[Mesh.ARRAY_WEIGHTS]
+		var k := B.size() / V.size()
+		var moved := false
+		for i in V.size():
+			for j in k:
+				if W[i * k + j] < 0.6 or not hand.has(B[i * k + j]): continue
+				var t := skin.get_bind_pose(B[i * k + j])
+				var p := t * V[i]
+				var sg: float = hand[B[i * k + j]]
+				if p.x < -0.045: break
+				var u := atan2(p.x, p.z * sg) # round the handle: 0 the back of the hand, a quarter the fingers in front, half the palm
+				if u < 0.0: u += TAU
+				var c := smoothstep(0.5, 2.0, u) * (1.0 - smoothstep(4.0, 4.7, u)) * smoothstep(-0.045, -0.015, p.x)
+				p = Vector3(lerpf(p.x, p.x * 0.60 - 0.004, c), p.y * (1.0 - 0.06 * c), lerpf(p.z, p.z * 0.88, c))
+				V[i] = t.affine_inverse() * p
+				moved = true
+				break
+		if moved: m.surface_update_vertex_region(s, 0, V.to_byte_array())
+	return m
+
 static func show_arms(r: Rig, on: bool) -> void:
 	for a in r.get_meta("arms", []):
 		a.visible = on and not r.has_meta("blade")

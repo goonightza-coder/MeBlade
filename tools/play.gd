@@ -72,7 +72,7 @@ func _ready() -> void:
 	await start(true)
 	if arg.has("store"): check("the version to give away starts small", g.prof.gold == 3000 and g.prof.stones == 20 and g.battle.rule.is_empty())
 	var only: String = arg.get("only", "all")
-	for q in [["look", look], ["bag", bag], ["fight", fight], ["fly", fly], ["raid", raid], ["lords", lords], ["guards", guards], ["story", story], ["book", book], ["gods", gods], ["sets", sets], ["pets", pets], ["nano", nano], ["arms", arms], ["hold", hold], ["alone", alone], ["boards", boards], ["tomes", tomes], ["bare", bare], ["person", person], ["lesson", lesson], ["master", master], ["keep", keep]]:
+	for q in [["look", look], ["bag", bag], ["fight", fight], ["fly", fly], ["upright", upright], ["raid", raid], ["lords", lords], ["guards", guards], ["story", story], ["book", book], ["gods", gods], ["sets", sets], ["pets", pets], ["nano", nano], ["arms", arms], ["hold", hold], ["alone", alone], ["boards", boards], ["tomes", tomes], ["bare", bare], ["person", person], ["lesson", lesson], ["master", master], ["keep", keep]]:
 		if only == "all" or q[0] in only.split(","):
 			print("== ", q[0])
 			await q[1].call()
@@ -1859,6 +1859,40 @@ func ride() -> void:
 		await frames(2)
 		await snap("ride%d" % i)
 	g.set_process(true)
+
+## Nobody leans back or bends his back hollow in the air, with whatever carries him: hovering, starting, racing, climbing, stopping.
+func upright() -> void:
+	for q in [["sword", "tank", "", "weapon"], ["board", "tank", "", "shield"], ["skate", "swift", "", "weapon"], ["seat", "mage", "", "weapon"], ["wing", "tank", "hammer", "w_tank"], ["machine", "tank", "", "weapon"]]:
+		if g.me.riding: g.me.dismount()
+		g.prof.crew[g.prof.cur].worn = {}
+		g.become("kael", q[1])
+		g.prof.wear(g.prof.add(g.prof.thing("weapon", 2, 20, q[1]) if q[2] == "" else Pf.holy(q[2], 24)))
+		g.prof.wear(g.prof.add(g.prof.thing("armor", 2, 20)))
+		if q[1] == "tank": g.prof.wear(g.prof.add(g.prof.thing("shield", 2, 20)))
+		g.prof.crew[g.prof.cur].fly = q[3]
+		g.prof.pet_out = false
+		g.prof.nano_out = q[0] == "machine"
+		g.changed()
+		if q[0] == "machine" and not g.battle.me.suit: g.battle.transform(); await frames(50)
+		g.me.put(Vector3(0, 60, 150), 0.0)
+		g.press("fly"); g.eye.behind(g.me); g.eye.tilt = -0.24
+		await frames(20)
+		var lo := [99.0, 99.0]
+		for i in 230:
+			stick(Vector2(0, -1) if i > 60 and i < 180 else Vector2.ZERO)
+			g.eye.tilt = -0.24 if i < 120 else 0.35
+			await frames(1)
+			var r = g.show_.hero.rig
+			var f := Vector3(0, 0, -1).rotated(Vector3.UP, g.me.yaw)
+			var d: Vector3 = r.b["head"].global_position - r.b["pelvis"].global_position
+			var up := func(n): return rad_to_deg(atan2(r.b[n].global_basis.y.dot(f), r.b[n].global_basis.y.y))
+			lo = [minf(lo[0], rad_to_deg(atan2(d.dot(f), d.y))), minf(lo[1], up.call("chest") - up.call("pelvis"))]
+		stick(Vector2.ZERO)
+		check("%s: never leans back in the air (%.0f), the back is not hollow (%.0f)" % [q[0], lo[0], lo[1]], g.me.riding and lo[0] > 0.0 and lo[1] > -4.0)
+	if g.battle.me.suit: g.battle.transform()
+	g.prof.nano_out = false
+	g.me.dismount()
+	g.changed()
 
 func fly() -> void:
 	await go(arg.get("sky", "metro"))
