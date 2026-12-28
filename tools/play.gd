@@ -644,7 +644,7 @@ func book() -> void:
 	g.become("kael", "tank")
 	g.hud.open("skill"); await frames(2)
 	var n := 0
-	for c in ["tank", "swift", "mage", "great", "all"]:
+	for c in ["tank", "swift", "mage", "great", "fist", "all"]:
 		await tap("line_" + c); await frames(1)
 		for id in Sk.BOOK[c]:
 			await tap("b_" + id); await frames(1)
