@@ -31,6 +31,11 @@ var _gate_wait := 0.0 # after arriving, a gate does not take one straight back
 var _keep_t := 0.0
 var _want_arm := 0.0
 
+## A house gives way: felt the nearer one stands, a fall (2) much more than a hole (1).
+func _crumbled(at: Vector3, stage: int) -> void:
+	var near := clampf(1.0 - (Vector2(at.x - me.position.x, at.z - me.position.z).length() - 10.0) / 60.0, 0.0, 1.0)
+	show_.shake((1.2 if stage >= 2 else 0.55) * near)
+
 func _ready() -> void:
 	prof.read(save_path)
 	add_child(place)
@@ -39,6 +44,7 @@ func _ready() -> void:
 	add_child(eye)
 	battle.body = me
 	battle.world = place.world
+	place.world.crumbled.connect(_crumbled)
 	show_.main = self
 	show_.battle = battle
 	add_child(show_)

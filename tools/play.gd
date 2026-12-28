@@ -72,7 +72,7 @@ func _ready() -> void:
 	await start(true)
 	if arg.has("store"): check("the version to give away starts small", g.prof.gold == 3000 and g.prof.stones == 20 and g.battle.rule.is_empty())
 	var only: String = arg.get("only", "all")
-	for q in [["look", look], ["bag", bag], ["fight", fight], ["fly", fly], ["upright", upright], ["raid", raid], ["lords", lords], ["guards", guards], ["story", story], ["book", book], ["gods", gods], ["sets", sets], ["pets", pets], ["nano", nano], ["arms", arms], ["hold", hold], ["alone", alone], ["boards", boards], ["tomes", tomes], ["fists", fists], ["bare", bare], ["person", person], ["lesson", lesson], ["master", master], ["keep", keep]]:
+	for q in [["look", look], ["bag", bag], ["fight", fight], ["fly", fly], ["upright", upright], ["raid", raid], ["lords", lords], ["guards", guards], ["story", story], ["book", book], ["gods", gods], ["sets", sets], ["pets", pets], ["nano", nano], ["arms", arms], ["hold", hold], ["alone", alone], ["boards", boards], ["tomes", tomes], ["fists", fists], ["bare", bare], ["wreck", wreck], ["person", person], ["lesson", lesson], ["master", master], ["keep", keep]]:
 		if only == "all" or q[0] in only.split(","):
 			print("== ", q[0])
 			await q[1].call()
@@ -746,6 +746,37 @@ func gods() -> void:
 	g.battle.clear()
 
 ## The big key of every kind of weapon, the finishing move, strokes over the screen, the other hand.
+## Heavy skills break the city, leave a mark on the road, and a fall is felt.
+func wreck() -> void:
+	await go("metro")
+	var w = g.place.world
+	var hv = w.map.havoc
+	var h = hv.houses.filter(func(q): return not q.firm)[0]
+	var at := Vector3(h.p.x, 0.0, h.p.z + h.z + 2.0)
+	g.me.put(at, 0.0); await frames(4)
+	h = hv._beside(at) # whichever house takes the blow there
+	var blow := {"by": g.battle.me, "at": at, "r": 4.6, "i": 0, "n": 1}
+	var was: int = hv._scar
+	g.battle.happened.emit("area", blow.merged({"id": "bash"}))
+	g.battle.happened.emit("area", blow.merged({"id": "f_moon"}))
+	check("a heavy skill marks, a light one does not", hv._scar == was + 1 and h.power < 0.3)
+	g.battle.happened.emit("area", blow.merged({"id": "g_smash"}))
+	g.battle.happened.emit("area", blow.merged({"id": "g_smash", "i": 1}))
+	check("a heavy one marks the road once a cast and strikes the house (%.2f)" % h.power, hv._scar == was + 2 and h.power > 0.6 and h.power < 0.75)
+	g.eye.shake = 0.0
+	var felt := [0.0, 0.0]
+	w.crumbled.connect(func(_p, stage): felt[stage - 1] = g.eye.shake; g.eye.shake = 0.0)
+	for k in 2:
+		w.smash(at, 1.0)
+		for i in 600:
+			await frames(1)
+			OS.delay_msec(4)
+			if felt[k] > 0.0: break
+		if k == 0: await frames(60)
+	check("a hole shakes, a fall shakes harder (%.2f, %.2f)" % felt, felt[0] > 0.2 and felt[1] > felt[0])
+	await snap("wreck")
+	w.mend()
+
 func hold() -> void:
 	await go("dojo")
 	for c in Sk.ORDER:

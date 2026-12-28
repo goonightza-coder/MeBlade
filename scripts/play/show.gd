@@ -269,6 +269,7 @@ func _ride(on: bool, new := true) -> void:
 		play("step", 2.0, 0.7)
 
 func tick(dt: float) -> void:
+	for id in _wrecked: _wrecked[id] -= dt
 	var b := battle
 	var me: Node3D = main.me
 	var armed: bool = b.me.calm < 6.0 or b.me.suit
@@ -836,6 +837,8 @@ func _event(what: String, d: Dictionary, h, mine: bool, hero, r, me, yaw: float)
 			fx.later(S.SUPER_T[h.cls], func(): play("slam", 1.0, 0.85))
 			fx.finale(h.cls, r, yaw, d.at)
 			if mine:
+				var fell: Vector3 = me.position
+				fx.later(S.SUPER_T[h.cls], func(): wreck(fell, 0.5, 8.0, 1 if h.cls == "mage" else 2, yaw))
 				shake(1.0)
 				main.hud.pop(S.SUPER[h.cls], h.k.col)
 		"shoot":
@@ -1098,6 +1101,32 @@ const LAND := {"f_hundred": ["hit1", -4, 1.3, 0.2], "f_sky": ["crit", 0, 0.8, 0.
 	"g_storm": ["thunder", 2, 1.0, 1.2], "g_spear": ["thunder", 0, 1.3, 1.0], "g_tide": ["slam", 0, 0.55, 0.9], "g_whirl": ["wave", -9, 0.7, 0.2], "g_sand": ["storm", -9, 0.7, 0.2], "g_scale": ["slam", 0, 1.0, 0.9], "g_sun": ["burn", -2, 0.7, 0.5], "g_gung": ["meteor", 2, 1.0, 1.3], "g_rune": ["ice", 1, 0.8, 0.8], "g_smash": ["thunder", 2, 0.8, 1.3], "g_roar": ["zap", -3, 0.9, 0.4], "g_raven": ["hit1", -10, 1.5, 0.1], "g_dead": ["slam", -2, 0.6, 0.6], "g_reap": ["crit", 0, 0.7, 0.8], "g_fear": ["shadow", 0, 0.5, 0.9],
 	"strike": ["zap", -5, 1.3, 0.2], "star": ["ice", -7, 1.6, 0.2], "scales": ["ice", -8, 1.3, 0.1]}
 
+## A heavy skill of one's own breaks the city: the house beside it takes a blow and the road keeps a mark.
+## How hard is how much the picture shakes when it lands: from WRECK_FROM up, 0.2 to 0.5. Once for a cast, not for every hit of it.
+const WRECK_FROM := 0.7
+const WRECK := {"meteor": 1.1, "bolt": 0.9, "quake": 0.9, "split": 0.8, "leap": 0.8, "bash": 0.7, "charge": 0.7, "fire": 0.8} # those without a row in LAND
+const SLASH := ["split", "leap", "stab", "execute", "g_reap", "w_reap", "w_ink1", "w_sickle1", "w_khop", "w_fang1", "w_tiger1"]
+var _wrecked := {} # skill -> seconds before it marks the city again
+
+func heft(id: String) -> float:
+	if Fx.Pets.LAND.has(id): return Fx.Pets.LAND[id][3]
+	if LAND.has(id): return LAND[id][3]
+	if Fx.NanoFx.FALL.has(id): return Fx.NanoFx.FALL[id][3]
+	return WRECK.get(id, 0.0)
+
+func wreck(at: Vector3, power: float, size: float, kind: int, yaw: float) -> void:
+	main.place.world.smash(at, power)
+	main.place.world.scar(at, size, kind, yaw)
+
+func _wreck(id: String, d: Dictionary) -> void:
+	var k := heft(id)
+	if k < WRECK_FROM or _wrecked.get(id, 0.0) > 0.0 or (d.get("what", "") == "shot" and not d.has("i")):
+		return
+	_wrecked[id] = 1.5
+	var burnt: bool = id in ["fire", "meteor"] or S.SKILL.get(id, {}).has("burn")
+	var kind := 1 if burnt else 2 if id in SLASH else 0
+	wreck(d.get("to", d.at), clampf(remap(k, WRECK_FROM, 1.3, 0.2, 0.5), 0.2, 0.5), clampf(d.r * 1.3, 3.0, 8.0), kind, d.by.body.yaw)
+
 func _area(id: String, d: Dictionary) -> void:
 	if d.get("free", false): # lightning of its own accord, at the end of a long chain
 		fx.bolt(d.at + Vector3(randf_range(-2, 2), 13.0, randf_range(-2, 2)), d.at, 0.9, Fx.BOLT, 0.45)
@@ -1111,6 +1140,7 @@ func _area(id: String, d: Dictionary) -> void:
 	var hero = crew[d.by.id]
 	var mine: bool = d.by == battle.me or (d.by == battle.pet and battle.on_pet())
 	fx.hit(id, hero.rig, d.by.body.yaw, d.at, d.r, d)
+	if mine: _wreck(id, d)
 	if Fx.Pets.LAND.has(id):
 		var q: Array = Fx.Pets.LAND[id]
 		if d.i % 10 == 0 or d.i == 0 or d.get("n", 1) < 4: play(q[0], q[1], q[2])
