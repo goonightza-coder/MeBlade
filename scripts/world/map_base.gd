@@ -100,7 +100,7 @@ func _soft_tree(leaf: Material, tile: int, c1: Color, c2: Color, bark: Color, fi
 	return me
 
 ## The same things near by and, with fewer points, further off. d = square -> transforms.
-func _near_far(a: Mesh, b: Mesh, d: Dictionary, to: float, at := 56.0) -> void:
+func _near_far(a: Mesh, b: Mesh, d: Dictionary, to: float, at := 56.0, close: Material = null) -> void:
 	var fine := {}
 	for c in d:
 		for x in d[c]:
@@ -110,7 +110,9 @@ func _near_far(a: Mesh, b: Mesh, d: Dictionary, to: float, at := 56.0) -> void:
 				fine[k] = []
 			fine[k].append(x)
 	for c in fine:
-		_ranged(_many(a, fine[c]), 0.0, at, false)
+		var n := _ranged(_many(a, fine[c]), 0.0, at, false)
+		if close:
+			n.material_override = close
 		ranged.erase(get_child(get_child_count() - 1)) # the border between the two stays where it is
 		ranged.append(_ranged(_many(b, fine[c]), at, to, false))
 

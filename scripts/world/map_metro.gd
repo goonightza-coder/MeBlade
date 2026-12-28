@@ -34,8 +34,11 @@ var here := Vector3.ZERO
 var crowd := Crowd.new()
 var wreck := Wreck.new()
 var havoc := Havoc.new()
+var dim := {} # part of the city -> plain bodies a hand inside the houses: they throw the shadows, nobody sees them
+var plain := {} # part -> [from, to] in the index list of "hard": what has a plain body and need not throw one itself
 var boards := {} # part of the city -> lists of the bright boards over the shops
 var bm := ShaderMaterial.new()
+var lack := ShaderMaterial.new() # cars near by
 var lot := RandomNumberGenerator.new() # its own dice, so that boards move nothing else
 var low_town := {} # blocks beside the breaks: houses, which can fall
 var roofs: Array = [] # [middle, size] of flat roofs
@@ -132,6 +135,26 @@ func _leaf(p: Vector3, r: Vector3, n: int, size: float, tile := 0, pink := false
 
 ## Low town at the square, towers in a wide ring round it, low again at the sea: the crown of the hunters stands free.
 func _block(c: Vector3, i: int, j: int) -> void:
+	var k := _key(c)
+	var n0: int = _part(hard, c)[5].size()
+	_build(c, i, j)
+	if not plain.has(k):
+		plain[k] = []
+	plain[k].append([n0, _part(hard, c)[5].size()])
+
+## A body of the city, and a plain one for its shadow.
+func _hull(p: Vector3, xf: Transform3D, rings: Array, seg: int, col: Color, kind: float, cap := true) -> void:
+	Form.loft(_part(hard, p), xf, rings, seg, col, kind, cap)
+	var few := []
+	for i in rings.size():
+		if i % 2 == 0 or i == rings.size() - 1 or rings.size() < 4:
+			var r: Array = rings[i].duplicate()
+			r[1] = maxf(0.05, r[1] - 0.2)
+			r[2] = maxf(0.05, r[2] - 0.2)
+			few.append(r)
+	Form.loft(_part(dim, p), xf, few, 8, Color.WHITE, Form.PLAIN, false)
+
+func _build(c: Vector3, i: int, j: int) -> void:
 	var ring := maxi(absi(i), absi(j))
 	var low := ring == 1 or (j > 0 and absi(i) <= 1)
 	if low or ring >= 6 or low_town.has(Vector2i(i, j)) or rng.randf() < 0.16:
@@ -147,6 +170,7 @@ func _block(c: Vector3, i: int, j: int) -> void:
 
 func _roof_line(m: Array, xf: Transform3D, x: float, z: float, y: float, n: float, seg: int, c := WHITE) -> void:
 	Form.loft(m, xf, [[y - 0.55, x + 0.02, z + 0.02, n], [y + 0.25, x + 0.55, z + 0.55, n]], seg, c, Form.PLAIN, false)
+	Form.loft(_part(dim, xf.origin), xf, [[y - 0.1, x - 0.2, z - 0.2, n], [y + 0.12, x + 0.42, z + 0.42, n]], 8, c, Form.PLAIN)
 	var rim := PackedVector3Array()
 	for j in seg + 1:
 		var e := Form._edge(TAU * j / seg - (0.13 * sin(TAU * j / seg * 4.0) if n > 3.0 else 0.0), x + 0.52, z + 0.52, n)
@@ -166,9 +190,10 @@ func _houses(c: Vector3, ring: int, low: bool) -> void:
 		var col: Color = PAINT[rng.randi() % PAINT.size()] * rng.randf_range(0.94, 1.06)
 		var from: int = m[5].size()
 		var own := [["hard", _key(p), m[0].size()]]
+		var d0: int = _part(dim, p)[0].size()
 		var also := []
 		var box := -1
-		Form.loft(m, _at(p), [[0.0, x, z, 9.0], [h, x, z, 9.0]], 16, col, Form.HOUSE, false)
+		_hull(p, _at(p), [[0.0, x, z, 9.0], [h, x, z, 9.0]], 16, col, Form.HOUSE, false)
 		var open := _open(m, from, p, x, z, h + 0.25)
 		_roof_line(m, _at(p), x, z, h, 9.0, 16)
 		if not open:
@@ -177,10 +202,12 @@ func _houses(c: Vector3, ring: int, low: bool) -> void:
 		roofs.append([p + Vector3(0, h, 0), Vector2(x, z) * 2.0])
 		if rng.randf() < 0.55: # a set-back floor under a curved roof
 			var o := p + Vector3(x * 0.42 * (1 if rng.randf() < 0.5 else -1), h, -z * 0.35)
-			Form.loft(m, _at(o), [[0.0, x * 0.42, z * 0.48, 6.0], [3.4, x * 0.42, z * 0.48, 6.0]], 16, WHITE * 0.96, Form.GARDEN)
+			_hull(p, _at(o), [[0.0, x * 0.42, z * 0.48, 6.0], [3.4, x * 0.42, z * 0.48, 6.0]], 16, WHITE * 0.96, Form.GARDEN)
+			Form.loft(_part(dim, p), _at(o), [[3.4, x * 0.42 + 0.5, z * 0.48 + 0.5, 5.0], [4.9, 0.3, 0.3, 3.0]], 8, WHITE, Form.PLAIN, false)
 			Form.loft(m, _at(o), [[3.3, x * 0.42 + 0.7, z * 0.48 + 0.7, 5.0], [3.7, x * 0.42 + 0.7, z * 0.48 + 0.7, 5.0], [4.7, x * 0.26, z * 0.30, 4.0], [5.0, 0.05, 0.05, 2.0]], 16, [Color(0.20, 0.42, 0.48), Color(0.62, 0.27, 0.19), WHITE][rng.randi() % 3], Form.TILE, false)
 			also.append([solids.add(o + Vector3(0, 1.8, 0), Vector3(x * 0.84, 3.6, z * 0.96)), h, h + 3.6])
 		own[0].append(m[0].size())
+		own.append(["dim", _key(p), d0, _part(dim, p)[0].size()])
 		for q in 3: # gardens on the edge of the roof
 			var a := rng.randf() * TAU
 			var g := p + Vector3(clampf(sin(a) * 1.5, -1, 1) * (x - 1.0), h + 0.5, clampf(cos(a) * 1.5, -1, 1) * (z - 1.0))
@@ -264,9 +291,11 @@ func _open(m: Array, from: int, p: Vector3, x: float, z: float, h: float) -> boo
 func _podium(p: Vector3, col: Color) -> float:
 	var m := _part(hard, p)
 	var own := [["hard", _key(p), m[0].size()]]
-	Form.loft(m, _at(p), [[0.0, 14, 14, 6.0], [8.2, 14, 14, 6.0]], 20, col, Form.HOUSE, false)
+	var d0: int = _part(dim, p)[0].size()
+	_hull(p, _at(p), [[0.0, 14, 14, 6.0], [8.2, 14, 14, 6.0]], 20, col, Form.HOUSE, false)
 	_roof_line(m, _at(p), 14, 14, 8.2, 6.0, 20)
 	own[0].append(m[0].size())
+	own.append(["dim", _key(p), d0, _part(dim, p)[0].size()])
 	var box := solids.add(p + Vector3(0, 4.22, 0), Vector3(27.6, 8.45, 27.6))
 	var n0: int = _part(green, p)[0].size()
 	for k in 8:
@@ -294,7 +323,7 @@ func _ribbon(p: Vector3, h: float) -> void:
 		var u := float(k) / n
 		var s := w * (1.0 + 0.10 * sin(u * 7.0 + f)) * lerpf(1.0, 0.74, u * u)
 		r.append([y + (h - y) * u, s, s * 0.86, 3.0, u * 0.5 + f])
-	Form.loft(m, _at(p), r, 16, WHITE, Form.GARDEN, false)
+	_hull(p, _at(p), r, 16, WHITE, Form.GARDEN, false)
 	_crown(p, r[n], h)
 	solids.post(p + Vector3(0, y, 0), w * 0.93, h - y)
 
@@ -317,7 +346,7 @@ func _twist(p: Vector3, h: float) -> void:
 		var u := k / 8.0
 		var s := lerpf(10.0, 6.4, pow(u, 1.4))
 		r.append([y + (h - y) * u, s, s, 4.2, turn * u])
-	Form.loft(m, _at(p), r, 16, TINT[rng.randi() % TINT.size()], Form.GLASS)
+	_hull(p, _at(p), r, 16, TINT[rng.randi() % TINT.size()], Form.GLASS)
 	_crown(p, r[8], h)
 	solids.post(p + Vector3(0, y, 0), 9.4, h - y)
 	_needle(m, p + Vector3(0, h + 0.8, 0), 14.0)
@@ -336,7 +365,7 @@ func _steps(p: Vector3, h: float) -> void:
 	var n := 5
 	for k in n:
 		var t := maxf(6.8, h / n * lerpf(0.7, 1.3, float(k) / n))
-		Form.loft(m, _at(o), [[y, x, z, 4.0], [y + t, x, z, 4.0]], 16, PAINT[2] if k == 0 else WHITE, Form.HOUSE if k == 0 else Form.GARDEN, false)
+		_hull(p, _at(o), [[y, x, z, 4.0], [y + t, x, z, 4.0]], 16, PAINT[2] if k == 0 else WHITE, Form.HOUSE if k == 0 else Form.GARDEN, false)
 		_roof_line(m, _at(o), x, z, y + t, 4.0, 16)
 		solids.add(o + Vector3(0, y + t * 0.5 + 0.12, 0), Vector3(x * 1.86, t + 0.25, z * 1.86))
 		y += t
@@ -367,7 +396,7 @@ func _pair(p: Vector3, h: float) -> void:
 		for k in 7:
 			var u := k / 6.0
 			r.append([8.4 + (t - 8.4) * u, lerpf(5.0, 3.6, u * u), lerpf(8.6, 6.2, u * u), 2.8, 0.0, -q * 1.6 * sin(u * PI)])
-		Form.loft(m, _at(o, yaw), r, 14, WHITE if q > 0 else TINT[rng.randi() % 4], Form.GARDEN if q > 0 else Form.GLASS)
+		_hull(p, _at(o, yaw), r, 14, WHITE if q > 0 else TINT[rng.randi() % 4], Form.GARDEN if q > 0 else Form.GLASS)
 		_crown_at(o, yaw, r[6], t)
 		solids.add(o + Vector3(0, t * 0.5 + 0.4, 0), Vector3(8.6, t + 0.8, 14.6), yaw)
 	var b := p + Vector3(0, h * 0.58, 0)
@@ -390,7 +419,7 @@ func _sail(p: Vector3, h: float) -> void:
 		var u := k / 8.0
 		var s := sqrt(maxf(0.02, 1.0 - pow(u, 3.0)))
 		r.append([y + (h - y) * u, 5.6 * s + 0.6, 10.2 * s + 0.5, 2.2])
-	Form.loft(m, _at(p, yaw), r, 16, TINT[rng.randi() % TINT.size()], Form.GLASS)
+	_hull(p, _at(p, yaw), r, 16, TINT[rng.randi() % TINT.size()], Form.GLASS)
 	for q in [-1.0, 1.0]:
 		var pts := []
 		for k in 11:
@@ -589,10 +618,18 @@ func build() -> void:
 	g.material_override = gm
 	g.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(g)
+	var dark := StandardMaterial3D.new()
 	for k in hard:
-		havoc.meshes[["hard", k]] = _show(Form.mesh(hard[k], fm), true).mesh
+		havoc.meshes[["hard", k]] = _show(Form.mesh(hard[k], fm), false).mesh
+		var d := _rest(k)
+		if not d[5].is_empty():
+			var o := _show(Form.mesh(d, dark), true)
+			o.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+			havoc.meshes[["dim", k]] = o.mesh
 		await get_tree().process_frame
 	hard.clear()
+	dim.clear()
+	plain.clear()
 	bm.shader = load("res://shaders/world/board.gdshader")
 	bm.set_shader_parameter("signs", load("res://assets/world/signs.png"))
 	for k in boards:
@@ -630,22 +667,41 @@ func build() -> void:
 	await get_tree().process_frame
 	var car := _car_mesh()
 	var car_far := _car_mesh(false)
-	_near_far(car, car_far, cars, 170.0)
+	lack.shader = load("res://shaders/world/car.gdshader")
+	_near_far(car, car_far, cars, 170.0, 56.0, lack)
+	_under(cars)
 	_train()
 	add_child(wreck)
 	add_child(havoc)
 	havoc.skin = fm
 	havoc.car = car
-	havoc.paint = prop
+	havoc.paint = lack
 	havoc.start(noise)
 	add_child(crowd)
-	crowd.start(car, prop, car_far)
+	crowd.start(car, prop, car_far, lack)
 	for i in BREAKS.size():
 		wounds[i].position = BREAKS[i][0]
 		wounds[i].rotation.y = BREAKS[i][1]
 		add_child(wounds[i])
 	_warn()
 	daylight(night)
+
+## What throws the shadows in one part of the city: the plain bodies, and all of "hard" that has none.
+func _rest(k: Vector2i) -> Array:
+	var d: Array = dim.get(k, Form.lists())
+	var m: Array = hard[k]
+	var seen := {}
+	var from := 0
+	for q in plain.get(k, []) + [[m[5].size(), 0]]:
+		for i in range(from, q[0]):
+			var v: int = m[5][i]
+			if not seen.has(v):
+				seen[v] = d[0].size()
+				for e in 5:
+					d[e].append(m[e][v])
+			d[5].append(seen[v])
+		from = q[1]
+	return d
 
 ## The sea, a long white bridge, and blue mountains in three rows.
 func _horizon(noise: Texture2D) -> void:
@@ -699,13 +755,13 @@ static func _car_mesh(fine := true) -> Mesh:
 		if not fine:
 			seg = 5
 			if rings.size() > 4:
-				rings = [0, 2, 5, 7].map(func(i): return rings[i]) if rings.size() == 8 else [0, 1, 3, 4].map(func(i): return rings[i])
+				rings = [0, 1, 3, 6, 8].map(func(i): return rings[i]) if rings.size() == 9 else [0, 1, 3, 4].map(func(i): return rings[i])
 		Form.loft(m, along, rings, seg, c, 0.0)
 		for k in range(from, m[0].size()):
 			m[3][k] = Vector2(paint, gloss)
 			m[2][k] = Color(c.r, c.g, c.b, c.a)
 	# [place along the car, half width, half height, roundness, turn, x, -height above the road]
-	part.call([[-2.18, 0.60, 0.16, 3.0, 0.0, 0.0, -0.56], [-2.10, 0.80, 0.24, 3.6, 0.0, 0.0, -0.58], [-1.70, 0.90, 0.30, 4.5, 0.0, 0.0, -0.62], [-0.85, 0.93, 0.35, 5.0, 0.0, 0.0, -0.66], [0.9, 0.93, 0.37, 5.0, 0.0, 0.0, -0.68], [1.80, 0.90, 0.36, 4.5, 0.0, 0.0, -0.69], [2.12, 0.80, 0.29, 3.6, 0.0, 0.0, -0.67], [2.18, 0.62, 0.20, 3.0, 0.0, 0.0, -0.66]], 12, Color(1, 1, 1, 0), 1.0, 1.0)
+	part.call([[-2.195, 0.02, 0.01, 3.0, 0.0, 0.0, -0.56], [-2.18, 0.60, 0.16, 3.0, 0.0, 0.0, -0.56], [-2.10, 0.80, 0.24, 3.6, 0.0, 0.0, -0.58], [-1.70, 0.90, 0.30, 4.5, 0.0, 0.0, -0.62], [-0.85, 0.93, 0.35, 5.0, 0.0, 0.0, -0.66], [0.9, 0.93, 0.37, 5.0, 0.0, 0.0, -0.68], [1.80, 0.90, 0.36, 4.5, 0.0, 0.0, -0.69], [2.12, 0.80, 0.29, 3.6, 0.0, 0.0, -0.67], [2.18, 0.62, 0.20, 3.0, 0.0, 0.0, -0.66]], 12, Color(1, 1, 1, 0), 1.0, 1.0)
 	part.call([[-1.02, 0.70, 0.02, 4.0, 0.0, 0.0, -1.00], [-0.30, 0.72, 0.26, 4.0, 0.0, 0.0, -1.18], [0.35, 0.72, 0.30, 4.0, 0.0, 0.0, -1.20], [1.15, 0.70, 0.24, 4.0, 0.0, 0.0, -1.16], [1.72, 0.66, 0.04, 4.0, 0.0, 0.0, -1.02]], 8, Color(0.012, 0.014, 0.017, 0), 0.0, 1.0)
 	part.call([[-0.36, 0.60, 0.030, 4.0, 0.0, 0.0, -1.435], [0.30, 0.62, 0.035, 4.0, 0.0, 0.0, -1.490], [1.05, 0.60, 0.030, 4.0, 0.0, 0.0, -1.405]], 8, Color(1, 1, 1, 0), 1.0, 1.0)
 	part.call([[-1.9, 0.82, 0.10, 6.0, 0.0, 0.0, -0.30], [1.9, 0.82, 0.10, 6.0, 0.0, 0.0, -0.30]], 8, Color(0.015, 0.015, 0.016, 0), 0.0, 0.0)
@@ -752,6 +808,19 @@ static func _lamp_mesh() -> Mesh:
 	for k in range(from, m[0].size()):
 		m[3][k] = Vector2.ZERO
 	return Form.mesh(m)
+
+## The dark under the cars that stand at the kerb.
+func _under(d: Dictionary) -> void:
+	var l := []
+	for c in d:
+		for x in d[c]:
+			l.append([Transform3D(x[0].basis * Basis.from_scale(Vector3(2.5, 1.0, 5.2)), x[0].origin + Vector3(0, 0.02, 0)), Color(0.80, 1.0, 0, 0)])
+	var pl := PlaneMesh.new()
+	pl.size = Vector2.ONE
+	var m := ShaderMaterial.new()
+	m.shader = load("res://shaders/world/blob.gdshader")
+	add_child(_many(pl, l, m))
+	get_child(get_child_count() - 1).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 func _train() -> void:
 	var st := _start()
@@ -890,6 +959,7 @@ func daylight(n: float) -> void:
 	var k := n
 	fm.set_shader_parameter("night", k)
 	bm.set_shader_parameter("night", k)
+	lack.set_shader_parameter("night", k)
 	havoc.daylight(k)
 	if get_parent() is World:
 		fm.set_shader_parameter("sun_at", get_parent().sun.global_basis.z)

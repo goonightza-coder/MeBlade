@@ -277,6 +277,18 @@ void fragment() {
 		// soot and dust gather in patches, the lower part of a wall is darker
 		c *= mix(1.0, (0.82 + 0.36 * big) * (side ? 0.90 + 0.10 * smoothstep(0.0, 5.0, wp.y) : 1.0), bare);
 	}
+	if (side && k < 0.95) { // the lower and the narrower, the less sky
+		vec2 g = abs(mod(wp.xz + 23.0, 46.0) - 23.0);
+		float alley = facade && k > 0.35 ? smoothstep(13.75, 13.0, max(g.x, g.y)) : 0.0;
+		float low = smoothstep(16.0, 0.0, wp.y);
+		shade *= 1.0 - 0.60 * alley * (0.45 + 0.55 * low) - 0.16 * low * (1.0 - alley);
+		if (night > 0.5 && wp.y < 11.0) { // the lamps at the corners reach the walls
+			vec3 l = vec3(17.1, 6.6, 15.2) - vec3(g.x, wp.y, g.y);
+			vec2 s = sign(mod(wp.xz + 23.0, 46.0) - 23.0);
+			float d2 = dot(l, l);
+			e += c * vec3(1.0, 0.66, 0.34) * max(dot(vec3(n3.x * s.x, n3.y, n3.z * s.y), l) / sqrt(d2), 0.0) * 60.0 / (10.0 + d2 * 1.4) * smoothstep(0.6, 1.0, night) * step(max(abs(wp.x), abs(wp.z)), 300.0) * shade;
+		}
+	}
 	ALBEDO = c * mix(shade, 1.0, 0.25);
 	AO = shade * mix(0.62, 1.0, n3.y * 0.5 + 0.5);
 	EMISSION = e;

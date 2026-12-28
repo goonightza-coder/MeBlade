@@ -143,6 +143,12 @@ void fragment() {
 			if (!green) { ao *= 0.45 + 0.55 * smoothstep(13.9, 15.0, edge); } // where the houses stand on it
 		}
 	}
+	if (night > 0.5 && !square) { // round pools of light under the lamps, and what the shops throw on the walk
+		vec2 l = g - vec2(17.1, 15.2), l2 = g - vec2(28.9, 15.2);
+		float lamp = 1.0 / (1.0 + 0.075 * dot(l, l)) , over = 1.0 / (1.0 + 0.075 * dot(l2, l2));
+		float shop = green ? 0.0 : exp(-max(edge - 13.9, 0.0) * 0.55) * (0.25 + 0.75 * step(0.35, h1(floor(vec2(g.x > g.y ? q.y : q.x, cell.x + cell.y * 9.0) / vec2(6.5, 1.0)))));
+		EMISSION += c * (vec3(1.0, 0.66, 0.34) * (lamp * lamp + over * over) * 5.5 + vec3(1.0, 0.72, 0.42) * shop * 1.7) * smoothstep(0.6, 1.0, night);
+	}
 	if (square || !road) { gloss = square ? 0.45 : 0.25; }
 	if (green && !road && !square) { gloss = 0.0; }
 	float pud = smoothstep(0.55, 0.66, mid);
