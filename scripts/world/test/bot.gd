@@ -254,6 +254,7 @@ func _city(w: World) -> void:
 	check("cars keep their distance (%d)" % bump, bump == 0)
 	check("people keep out of walls (%d of 6720)" % inwall, inwall < 70)
 	_breaks(w)
+	_havoc(w)
 	for i in 15:
 		w.strike(w.targets()[i % 7] + Vector3(0, 0, i * 0.1 * (i / 7) * 40.0))
 	check("damage burns (%d)" % w.damage().size(), w.damage().size() > 5 and w.damage().size() <= 12)
@@ -268,6 +269,66 @@ func _city(w: World) -> void:
 		await get_tree().process_frame
 		if w.chart.ready: break
 	check("the small map is drawn", w.chart.ready and w.marks().size() > 5)
+
+## Houses that fall: they do, one can walk among what is left, and afterwards all is as it was.
+func _havoc(w: World) -> void:
+	var hv = w.map.havoc
+	var run := func(sec: float) -> void:
+		for k in int(sec * 30.0):
+			w.map.tick(1.0 / 30.0)
+			if k % 10 == 0:
+				OS.delay_msec(4) # the ruins are worked out in a thread
+	var pick := []
+	for i in w.breaks().size():
+		for t in w.break_targets(i):
+			var h = hv._beside(t)
+			if h != null and not pick.any(func(q): return q[0] == h):
+				pick.append([h, t, i])
+	check("monsters find houses that can fall (%d)" % pick.size(), pick.size() >= 12)
+	var bodies := func(h) -> Array:
+		return h.own.map(func(q): return hv.meshes[[q[0], q[1]]].surface_get_arrays(0)[Mesh.ARRAY_VERTEX].slice(q[2], q[3]) if hv.meshes.has([q[0], q[1]]) else PackedVector3Array())
+	var heard := []
+	w.crumbled.connect(func(_p, s): heard.append(s))
+	for g in [0, 5, 10]:
+		var some: Array = pick.slice(g, g + 5)
+		var was := some.map(func(q): return [bodies.call(q[0]), w.solids.b.slice(q[0].solid, q[0].solid + 10)])
+		for q in some:
+			w.strike(q[1])
+		run.call(1.6)
+		check("a blow opens them", some.all(func(q): return q[0].stage == 1 and is_instance_valid(q[0].node)))
+		for q in some:
+			w.smash(q[1], 0.5)
+		run.call(1.0)
+		check("half a blow more does not fell them", some.all(func(q): return q[0].stage == 1))
+		for q in some:
+			w.smash(q[1], 0.5)
+		run.call(4.0)
+		check("then they fall (%d ruins)" % w.ruins().size(), some.all(func(q): return q[0].stage == 2) and w.ruins().size() == some.size())
+		for q in some:
+			var b: Dictionary = w.breaks()[q[2]]
+			var side := Vector3(b.out.z, 0, -b.out.x)
+			var tight := 0
+			for x in range(-7, 8):
+				for z in range(2, 23):
+					var o: Vector3 = b.pos + side * x + b.out * z
+					if w.blocked(o.x, 0.05, o.z, 0.4):
+						tight += 1
+			check("there is still room to fight (%d)" % tight, tight <= 40)
+			var at: Vector3 = hv._front(q[0], 0.0) + hv._way(q[0]) * 6.0
+			check("one is not caught in the heap", _walk(w, w.push(hv._front(q[0], 0.0) + Vector3(0, 0.1, 0), 0.35), at).distance_to(at) < 3.0)
+		w.mend()
+		run.call(2.0)
+		check("and stand again as before", some.all(func(q): return q[0].stage == 0) and w.ruins().is_empty())
+		check("point for point", range(some.size()).all(func(i): return bodies.call(some[i][0]) == was[i][0] and w.solids.b.slice(some[i][0].solid, some[i][0].solid + 10) == was[i][1]))
+	check("the game hears of it (%d)" % heard.size(), heard.count(1) == 15 and heard.count(2) == 15)
+	for q in pick:
+		w.smash(q[1], 2.0)
+	run.call(5.0)
+	check("not the whole town at once (%d)" % w.ruins().size(), w.ruins().size() <= 6)
+	for i in 40:
+		w.scar(Vector3(i, 0, 40), 5.0, i % 3, i)
+	w.mend()
+	run.call(2.0)
 
 ## Breaks: room to fight, nobody goes in, only the streets near them take notice, and the sky does not.
 func _breaks(w: World) -> void:

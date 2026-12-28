@@ -2,7 +2,7 @@ extends Node3D
 ## Life in the streets: people who walk, wait at the lights, chat and run from a break; cars that keep their distance.
 ## Only those near a break take notice: the rest of the city lives on.
 ## Everyone is one of two MultiMeshes, so the whole crowd costs two draws.
-const Base = preload("res://scripts/world/map_base.gd")
+const Form = preload("res://scripts/world/form.gd")
 const P := 46.0
 const SIDE := 14.6 # people keep to the pavement, this far from the middle of a block
 const ROADS := [-3, -2, 1, 2] # the roads with moving traffic
@@ -25,19 +25,55 @@ var here := Vector3.ZERO
 var _t := 0.0
 var _back := 0.0
 
-func start(car: Mesh, paint: Material) -> void:
+var pf := MultiMesh.new() # the same people and cars from afar: a third of the points
+var cf := MultiMesh.new()
+var bl := MultiMesh.new() # the dark under feet and wheels
+var _dots := 0
+var hues: Array = []
+const NEAR := 34.0
+
+## The dark on the ground under something. k = how dark, box = under a car.
+func _dot(at: Vector3, yaw: float, size: Vector2, k: float, box := false) -> void:
+	if _dots >= bl.instance_count:
+		return
+	bl.set_instance_transform(_dots, Transform3D(Basis(Vector3.UP, yaw) * Basis.from_scale(Vector3(size.x, 1, size.y)), Vector3(at.x, at.y + 0.022, at.z)))
+	bl.set_instance_custom_data(_dots, Color(k, 1.0 if box else 0.0, 0, 0))
+	_dots += 1
+
+func start(car: Mesh, paint: Material, car_far: Mesh, lack: Material) -> void:
 	rng.seed = 77
 	pm.transform_format = MultiMesh.TRANSFORM_3D
 	pm.use_custom_data = true
 	pm.mesh = _body()
 	pm.instance_count = 56
 	who.multimesh = pm
+	pf.transform_format = MultiMesh.TRANSFORM_3D
+	pf.use_custom_data = true
+	pf.mesh = _body(false)
+	pf.instance_count = 56
 	var m := ShaderMaterial.new()
 	m.shader = load("res://shaders/world/person.gdshader")
-	who.material_override = m
+	var close := ShaderMaterial.new() # with a face and seams: only for those who are near
+	close.shader = preload("res://scripts/world/map_base.gd").variant("person", ["REAL"])
+	who.material_override = close
 	who.custom_aabb = AABB(Vector3(-300, -1, -300), Vector3(600, 30, 600))
 	who.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(who)
+	var wf := who.duplicate()
+	wf.multimesh = pf
+	wf.material_override = m
+	bl.transform_format = MultiMesh.TRANSFORM_3D
+	bl.use_custom_data = true
+	var pl := PlaneMesh.new()
+	pl.size = Vector2.ONE
+	bl.mesh = pl
+	bl.instance_count = 56 + 90
+	var wb := who.duplicate()
+	wb.multimesh = bl
+	wb.material_override = ShaderMaterial.new()
+	wb.material_override.shader = load("res://shaders/world/blob.gdshader")
+	add_child(wb)
+	add_child(wf)
 	for i in 56:
 		var q := [Vector3.ZERO, Vector2i.ONE, Vector2i.ZERO, Vector2i(1, 0), 1, rng.randf_range(1.2, 1.8), 0.0, rng.randf_range(0.01, 0.98), COATS[rng.randi() % COATS.size()], false]
 		people.append(q)
@@ -55,48 +91,56 @@ func start(car: Mesh, paint: Material) -> void:
 	cm.instance_count = lanes.size() * 5
 	var tint := [Color(0.75, 0.76, 0.80), Color(0.06, 0.07, 0.09), Color(0.50, 0.06, 0.05), Color(0.08, 0.18, 0.42), Color(0.90, 0.66, 0.10), Color(0.90, 0.66, 0.10), Color(0.32, 0.34, 0.38)]
 	for i in cm.instance_count:
-		cm.set_instance_custom_data(i, tint[rng.randi() % tint.size()])
+		hues.append(tint[rng.randi() % tint.size()])
+	cf.transform_format = MultiMesh.TRANSFORM_3D
+	cf.use_custom_data = true
+	cf.mesh = car_far
+	cf.instance_count = cm.instance_count
 	var mi := MultiMeshInstance3D.new()
 	mi.multimesh = cm
-	mi.material_override = paint
+	mi.material_override = lack
 	mi.custom_aabb = AABB(Vector3(-300, -1, -300), Vector3(600, 6, 600))
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(mi)
+	var mf := mi.duplicate()
+	mf.multimesh = cf
+	mf.material_override = paint
+	add_child(mf)
 
-static func _body() -> Mesh:
-	var st := Base._start()
-	var limb := func(at: Vector3, s: Vector3, c: Color, paint: float, part: float) -> void:
-		var me := CylinderMesh.new()
-		me.radial_segments = 5
-		me.rings = 0
-		me.top_radius = 0.5
-		me.bottom_radius = 0.38
-		me.height = 1.0
-		_add(st, me, Transform3D(Basis.from_scale(s), at), c, Vector2(paint, part))
-	for q in [-1.0, 1.0]:
+## A person of ordinary build, 1.76 m: coat, trousers, shoes, hands and a head with hair. -Z is ahead.
+## uv = [which colour, which limb], see person.gdshader.
+static func _body(fine := true) -> Mesh:
+	var m := Form.lists()
+	var part := func(rings: Array, seg: int, c: Color, paint: float, limb: float, at := Vector3.ZERO, tip := false) -> void:
+		var from: int = m[0].size()
+		if not fine:
+			if limb == 0.0 and seg < 7: # shirt and nose
+				return
+			seg = 4 if seg < 8 else 5
+			if rings.size() > 3:
+				rings = range(rings.size()).filter(func(i): return i % 2 == 0 or i == rings.size() - 1).map(func(i): return rings[i])
+		Form.loft(m, Transform3D(Basis.IDENTITY, at), rings, seg, c, 0.0, tip)
+		for k in range(from, m[0].size()):
+			m[3][k] = Vector2(paint, limb)
+	var skin := Color(0.60, 0.41, 0.31)
+	for q: float in [-1.0, 1.0]:
 		var n := 1.0 if q < 0.0 else 2.0
-		limb.call(Vector3(0.10 * q, 0.48, 0), Vector3(0.19, 0.84, 0.21), Color.WHITE, 2.0, n)
-		limb.call(Vector3(0.10 * q, 0.05, -0.04), Vector3(0.15, 0.10, 0.30), Color(0.05, 0.04, 0.04), 0.0, n)
-		limb.call(Vector3(0.255 * q, 1.14, 0), Vector3(0.13, 0.54, 0.15), Color(0.9, 0.9, 0.9), 1.0, n + 2.0)
-		limb.call(Vector3(0.255 * q, 0.83, -0.01), Vector3(0.09, 0.12, 0.10), Color(0.62, 0.42, 0.32), 0.0, n + 2.0)
-	limb.call(Vector3(0, 1.17, 0), Vector3(0.47, 0.60, 0.28), Color.WHITE, 1.0, 0.0)
-	limb.call(Vector3(0, 0.86, 0), Vector3(0.40, 0.16, 0.27), Color(0.8, 0.8, 0.8), 1.0, 0.0)
-	var s := SphereMesh.new()
-	s.radial_segments = 7
-	s.rings = 4
-	_add(st, s, Transform3D(Basis.from_scale(Vector3(0.23, 0.29, 0.25)), Vector3(0, 1.64, -0.01)), Color(0.68, 0.47, 0.36), Vector2.ZERO)
-	_add(st, s, Transform3D(Basis.from_scale(Vector3(0.27, 0.27, 0.28)), Vector3(0, 1.70, 0.025)), Color.WHITE, Vector2(3, 0))
-	return Base._end(st)
+		part.call([[0.07, 0.050, 0.062], [0.28, 0.058, 0.066], [0.46, 0.056, 0.064, 2.0, 0.0, 0.0, -0.012], [0.66, 0.080, 0.088], [0.90, 0.088, 0.104]], 7, Color.WHITE, 2.0, n, Vector3(0.092 * q, 0, 0.01))
+		part.call([[0.0, 0.046, 0.128, 2.6, 0.0, 0.0, -0.045], [0.045, 0.048, 0.126, 2.6, 0.0, 0.0, -0.045], [0.10, 0.038, 0.066, 2.2, 0.0, 0.0, 0.0]], 7, Color(0.035, 0.030, 0.028), 0.0, n, Vector3(0.094 * q, 0, 0))
+		part.call([[0.86, 0.036, 0.040, 2.0, 0.0, 0.050 * q, -0.045], [1.10, 0.046, 0.052, 2.0, 0.0, 0.034 * q, -0.008], [1.32, 0.054, 0.062, 2.0, 0.0, 0.006 * q, 0.0], [1.43, 0.050, 0.060, 2.0, 0.0, -0.022 * q, 0.0], [1.47, 0.012, 0.020, 2.0, 0.0, -0.045 * q, 0.0]], 6, Color(0.92, 0.92, 0.92), 1.0, n + 2.0, Vector3(0.212 * q, 0, 0))
+		part.call([[0.745, 0.012, 0.020, 2.0, 0.0, 0.050 * q, -0.062], [0.79, 0.022, 0.040, 2.0, 0.0, 0.050 * q, -0.056], [0.865, 0.024, 0.032, 2.0, 0.0, 0.050 * q, -0.046]], 5, skin, 4.0, n + 2.0, Vector3(0.212 * q, 0, 0))
+	# the coat ends below the hips
+	part.call([[0.80, 0.188, 0.140, 2.4], [0.98, 0.174, 0.128, 2.4], [1.10, 0.160, 0.112, 2.4], [1.28, 0.192, 0.122, 2.4], [1.40, 0.196, 0.108, 2.4], [1.465, 0.120, 0.080, 2.2], [1.50, 0.066, 0.066]], 10, Color.WHITE, 1.0, 0.0)
+	part.call([[0.795, 0.186, 0.138, 2.4], [0.80, 0.02, 0.02]], 8, Color(0.05, 0.05, 0.05), 0.0, 0.0)
+	part.call([[1.16, 0.010, 0.012, 2.0, 0.0, 0.0, -0.108], [1.34, 0.030, 0.012, 2.0, 0.0, 0.0, -0.113], [1.455, 0.040, 0.022, 2.0, 0.0, 0.0, -0.075]], 5, Color(0.62, 0.61, 0.58), 0.0, 0.0) # the shirt between the lapels
+	part.call([[1.45, 0.050, 0.052, 2.0, 0.0, 0.0, 0.008], [1.55, 0.046, 0.050, 2.0, 0.0, 0.0, 0.0]], 7, skin * 0.92, 4.0, 0.0)
+	part.call([[1.515, 0.026, 0.032, 2.0, 0.0, 0.0, -0.046], [1.545, 0.052, 0.066, 2.2, 0.0, 0.0, -0.020], [1.61, 0.068, 0.088, 2.2, 0.0, 0.0, -0.006], [1.68, 0.072, 0.092, 2.2], [1.74, 0.058, 0.074]], 12 if fine else 8, skin, 5.0 if fine else 4.0, 0.0)
+	part.call([[1.595, 0.004, 0.006, 2.0, 0.0, 0.0, -0.100], [1.605, 0.013, 0.016, 2.0, 0.0, 0.0, -0.096], [1.655, 0.006, 0.006, 2.0, 0.0, 0.0, -0.092]], 4, skin, 4.0, 0.0) # nose
+	for q: float in [-1.0, 1.0]:
+		part.call([[1.590, 0.004, 0.010, 2.0, 0.0, 0.072 * q, 0.004], [1.615, 0.010, 0.017, 2.0, 0.0, 0.076 * q, 0.006], [1.645, 0.006, 0.014, 2.0, 0.0, 0.077 * q, 0.008]], 4, skin * 0.95, 4.0, 0.0) # ears
+	part.call([[1.560, 0.060, 0.040, 2.2, 0.0, 0.0, 0.066], [1.63, 0.080, 0.070, 2.2, 0.0, 0.0, 0.042], [1.685, 0.083, 0.090, 2.2, 0.0, 0.0, 0.020], [1.745, 0.076, 0.096, 2.2, 0.0, 0.0, 0.0], [1.785, 0.046, 0.062], [1.80, 0.004, 0.004]], 8, Color.WHITE, 3.0, 0.0)
+	return Form.mesh(m)
 
-static func _add(st: SurfaceTool, me: PrimitiveMesh, xf: Transform3D, c: Color, uv: Vector2) -> void:
-	var a := me.get_mesh_arrays()
-	for i in a[Mesh.ARRAY_INDEX]:
-		st.set_color(c)
-		st.set_uv(uv)
-		st.set_normal((xf.basis.inverse().transposed() * a[Mesh.ARRAY_NORMAL][i]).normalized())
-		st.add_vertex(xf * a[Mesh.ARRAY_VERTEX][i])
-
-# ---------------------------------------------------------------- people
 static func corner(b: Vector2i, c: Vector2i) -> Vector3:
 	return Vector3(b.x * P + c.x * SIDE, 0, b.y * P + c.y * SIDE)
 
@@ -179,6 +223,8 @@ func set_alarms(at: Array) -> void:
 
 func _people(dt: float) -> void:
 	_back -= dt
+	var near := 0
+	var away := 0
 	for i in 56:
 		var q: Array = people[i]
 		if i >= most:
@@ -189,7 +235,6 @@ func _people(dt: float) -> void:
 				_settle(q, 45.0, 95.0)
 				q[4] = 1
 			else:
-				pm.set_instance_transform(i, Transform3D(Basis.from_scale(Vector3.ONE * 0.001), Vector3(0, -50, 0)))
 				continue
 		if q[4] != 2 and _runs(q):
 			q[6] = rng.randf_range(0.0, 0.9) if q[4] == 0 else 0.0 # a start, then away
@@ -221,14 +266,25 @@ func _people(dt: float) -> void:
 				_settle(q, 60.0, 100.0)
 		var dir := corner(q[2], q[1]) - (q[0] as Vector3)
 		var yaw := atan2(-dir.x, -dir.z) if dir.length_squared() > 0.01 and q[4] > 0 else float(q[7]) * TAU
-		pm.set_instance_transform(i, Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3.ONE * (0.92 + 0.14 * fposmod(q[7] * 7.0, 1.0))), q[0]))
+		var close := Vector2(q[0].x - here.x, q[0].z - here.z).length() < NEAR
+		var mm := pm if close else pf
+		var k := near if close else away
+		near += 1 if close else 0
+		away += 0 if close else 1
+		mm.set_instance_transform(k, Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3.ONE * (0.92 + 0.14 * fposmod(q[7] * 7.0, 1.0))), q[0]))
 		var c: Color = q[8]
-		pm.set_instance_custom_data(i, Color(c.r, c.g, c.b, q[4] + q[7]))
+		mm.set_instance_custom_data(k, Color(c.r, c.g, c.b, q[4] + q[7]))
+		if close or (q[0] - here).length_squared() < 3600.0:
+			_dot(q[0], yaw, Vector2(0.95, 0.95), 0.62)
+	pm.visible_instance_count = near
+	pf.visible_instance_count = away
 
 # ---------------------------------------------------------------- cars
 func _cars(dt: float) -> void:
 	var t := fposmod(_t, CYCLE)
 	var id := 0
+	var near := 0
+	var away := 0
 	for l in lanes:
 		var go: bool = t < 10.0 if l[0] else (t >= 13.0 and t < 23.0)
 		var side: float = l[1] + LANE * (l[2] if l[0] else -l[2]) # everyone drives on the left
@@ -269,8 +325,21 @@ func _cars(dt: float) -> void:
 			var x: float = u * l[2]
 			var at := Vector3(side, 0.0, x) if l[0] else Vector3(x, 0.0, side)
 			var yaw := (PI if l[2] > 0.0 else 0.0) if l[0] else (-PI / 2 if l[2] > 0.0 else PI / 2)
-			cm.set_instance_transform(id, Transform3D(Basis(Vector3.UP, yaw), at))
+			var far := maxf(absf(at.x - here.x), absf(at.z - here.z))
+			if far < 200.0:
+				var mm := cm if far < NEAR + 6.0 else cf
+				var k := near if mm == cm else away
+				mm.set_instance_transform(k, Transform3D(Basis(Vector3.UP, yaw), at))
+				mm.set_instance_custom_data(k, hues[id])
+				if far < 90.0:
+					_dot(at, yaw, Vector2(2.5, 5.2), 0.80, true)
+				if mm == cm:
+					near += 1
+				else:
+					away += 1
 			id += 1
+	cm.visible_instance_count = near
+	cf.visible_instance_count = away
 
 ## Moving cars push people aside instead of running through them.
 func push(p: Vector3, r: float) -> Vector3:
@@ -298,8 +367,10 @@ func tick(dt: float) -> void:
 		return
 	dt = minf(dt, 0.1)
 	_t += dt
+	_dots = 0
 	_people(dt)
 	_cars(dt)
+	bl.visible_instance_count = _dots
 
 func set_quality(level: int) -> void:
 	most = [22, 38, 56][level]
