@@ -19,7 +19,7 @@ func _ready() -> void:
 	sun.light_energy = 1.5
 	add_child(sun)
 	var cam := Camera3D.new()
-	cam.fov = 14.5
+	cam.fov = 17.5
 	add_child(cam)
 	cam.current = true
 	for w in People.WHO:
@@ -32,7 +32,7 @@ func _ready() -> void:
 			await get_tree().process_frame
 		var sk: Skeleton3D = r.find_children("*", "Skeleton3D", true, false)[0]
 		var b := sk.find_bone("head")
-		var h: Vector3 = (sk.global_transform * sk.get_bone_global_pose(b)).origin + Vector3(0, 0.09, 0)
+		var h: Vector3 = (sk.global_transform * sk.get_bone_global_pose(b)).origin + Vector3(0, 0.12, 0)
 		var f := 1.0 if arg_back() else -1.0
 		cam.look_at_from_position(h + Vector3(0.40, 0.02, 1.35 * f), h)
 		for i in 4:
