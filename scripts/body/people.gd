@@ -362,6 +362,9 @@ static func make(who: String, cls: String, tier := "l", coat := "r", me := {}, g
 		shield = _hold(r, board, ["shield"], arm3)
 	r.set_meta("board", not shield.is_empty())
 	for q in [[cls, tier]] + ([me.other] if me.has("other") else []):
+		if q[0] == "fist": # nothing in the hands, but they close
+			both.fist = [[], 0.08, ""]
+			continue
 		var held := arm_of(q[0], q[1])
 		var arm2: ShaderMaterial = arm
 		if info.box[held].size() > 4: arm2 = _mat("silk", {"c": load("res://assets/robes/%s_c.png" % held), "e": load("res://assets/robes/%s_e.png" % held)}, 0.0014)

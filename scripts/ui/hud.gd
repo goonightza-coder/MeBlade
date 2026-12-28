@@ -493,6 +493,7 @@ func _nano_key(h) -> void:
 func _arm_key(h) -> void:
 	var pf = main.prof
 	var c: String = pf.other()
+	if c == pf.cls: return # bare hands in both places
 	var t: Dictionary = pf.worn_in("weapon", c)
 	var col: Color = Sk.CLASS[c].col
 	var p := _round("arm")
@@ -505,6 +506,7 @@ func _arm_key(h) -> void:
 	hexl(at, p.z * 1.08, col.lerp(PALE, 0.45), 3.5, 1.0 - h.entry_cd / main.Battle.ENTRY)
 	var x := pic(t.get("pic", ""))
 	if x: draw_texture_rect(x, Rect2(at - Vector2.ONE * p.z * 0.74, Vector2.ONE * p.z * 1.48), false, Color(1, 1, 1, 1.0 if ok else 0.5))
+	elif c == "fist": ic("fist", at, p.z * 0.66, Color(PALE, 1.0 if ok else 0.5))
 	txt(at + Vector2(0, p.z * 1.08 + 14), "สลับ" + Sk.CLASS[c].name, 15, Color(PALE, 0.9), 1, fb, 4)
 
 func _round(k: String) -> Vector3:
@@ -522,7 +524,7 @@ func _keys(h, col: Color) -> void:
 	hexl(c, p.z * 1.12, PALE, 3.5)
 	hexl(c, p.z * 0.96, Color(col.lerp(PALE, 0.3), 0.55), 1.5)
 	hexl(c, p.z * 1.26, Color(col, 0.40), 1.5)
-	ic("orb" if h.cls == "mage" else "sword", c, p.z * 0.66, PALE)
+	ic({"mage": "orb", "fist": "fist"}.get(h.cls, "sword"), c, p.z * 0.66, PALE)
 	if not main.near.is_empty() and (h.calm > 2.0 or main.near.kind != "spot"): # what can be done here
 		var q := Rect2(size.x * 0.5 - 130, size.y * 0.60, 260, 58)
 		box("use", q, main.near.word, true, 25) # the place in the guild has kept its old name
@@ -590,12 +592,12 @@ func _fly_key(ride: bool, sky: Color, fl: Dictionary) -> void:
 func _hold_key(h, col: Color) -> void:
 	var p := _round("hold")
 	var c := Vector2(p.x, p.y)
-	var meter: bool = h.cls in ["tank", "swift"]
+	var meter: bool = h.cls in ["tank", "swift", "fist"]
 	var fit: bool = h.hold_cd <= 0.0 and (not meter or h.guard >= 15.0)
 	hexa(c, p.z * 1.08, col, (2.0 if h.hold else 1.0) if fit else 0.15)
 	hexl(c, p.z * 1.08, Color(PALE, 0.3), 2.0)
 	hexl(c, p.z * 1.08, (col.lerp(PALE, 0.5) if h.guard > 30.0 or not meter else Color(1.0, 0.45, 0.35)), 4.0, h.guard / 100.0 if meter else (main.battle.charge_of(h) if h.hold else 1.0))
-	ic({"tank": "aegis" if h.shield else "riposte", "swift": "riposte", "mage": "nova", "great": "cleave"}[h.cls], c, p.z * 0.66, Color(PALE, 1.0 if fit else 0.4))
+	ic({"tank": "aegis" if h.shield else "riposte", "swift": "riposte", "mage": "nova", "great": "cleave", "fist": "f_guard"}[h.cls], c, p.z * 0.66, Color(PALE, 1.0 if fit else 0.4))
 	txt(c + Vector2(0, p.z * 1.08 + 15), Sk.hold_of(h.cls, h.shield)[0], 17, Color(PALE, 0.85), 1, fb, 4)
 ## The finishing move.
 func _super_key(h) -> void:

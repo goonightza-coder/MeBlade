@@ -80,6 +80,9 @@ func dress(h, q: Dictionary) -> void:
 	r.set_meta("god", h.god.get("of", "zeus"))
 	r.set_meta("size", r.scale)
 	crew[h.id] = Actor.new(r, q.cls)
+	if "fist" in [q.cls, q.other[0]]: # the closed hands are made now, not in the first blow
+		People.fists(r, true)
+		People.fists(r, false)
 	crew[h.id].arm(was != null and was.armed, true)
 	if was:
 		if h.suit and Suit.worn(was.rig): Suit.put(r, h.nano, true) # other clothes under the plates
@@ -287,6 +290,7 @@ func tick(dt: float) -> void:
 	var seen := {}
 	var made := 0
 	var lines := 0
+	var most := 1 if b.foes.any(func(f): return f.boss and f.alive() and f.pos.distance_to(main.eye.position) < 45.0) else 2 # a lord costs as much as two others
 	for f in b.foes:
 		seen[f.id] = true
 		if f.still:
@@ -315,8 +319,8 @@ func tick(dt: float) -> void:
 				People.cut(a.rig)
 				f.remove_meta("gate")
 		var fine: bool = far < (13.0 if not f.boss else 24.0)
-		if fine and not f.boss and not b.folk.is_empty(): # many are about: only two of them with all their lines and shadows
-			fine = far < 9.0 and lines < 2
+		if fine and not f.boss and not b.folk.is_empty(): # many are about: only two of them, next to a lord one, with all their lines and shadows
+			fine = far < 9.0 and lines < most
 			lines += int(fine)
 		People.plain(a.rig, not fine)
 		if f.st == Battle.DEAD: # sinks into the ground
@@ -572,6 +576,11 @@ func _event(what: String, d: Dictionary, h, mine: bool, hero, r, me, yaw: float)
 				hero.cast(0.40, 1.5)
 				play("wave" if d.last else "swing1", -6.0, 1.5)
 				return
+			if h.cls == "fist":
+				hero.cut(d.name, d.hit, 0.34 if not d.last else 0.55, 22.0)
+				fx.later(d.hit, func(): if is_instance_valid(r): fx.fists.punch(r, me.yaw, d.name, d.last))
+				play("swing_big" if d.last else ["swing1", "swing2"][d.i % 2], -5.0, 1.0 if d.last else 1.35)
+				return
 			hero.cut(d.name, d.hit, 0.32 if not d.last else 0.5, 19.0)
 			var v: Vector2 = S.ATK[d.name].dir
 			fx.later(maxf(d.hit - 0.05, 0.0), func(): if is_instance_valid(r): fx.cut(r, me.yaw, v, h.cls, d.last))
@@ -778,7 +787,13 @@ func _event(what: String, d: Dictionary, h, mine: bool, hero, r, me, yaw: float)
 			fx.shock(r.global_position, 2.6, Fx.GOLD, 0.45)
 			if d.near:
 				fx.ghost(r, Fx.BLUE, 0.4, 0.7)
-				hero.cut("ltr", 0.05, 0.30, 26.0)
+				if h.cls == "fist": # out of the cover and back into it
+					hero.rig.overlay("", {}, false)
+					hero.rig.up_w = 0.0
+					hero.cut("f_palm", 0.06, 0.36, 26.0)
+					fx.later(0.06, func(): if is_instance_valid(r): fx.fists.punch(r, me.yaw, "f_palm", true))
+					fx.later(0.40, func(): if is_instance_valid(r) and h.hold: hero.brace(true))
+				else: hero.cut("ltr", 0.05, 0.30, 26.0)
 				play("swing2", -3.0, 1.1)
 			play("parry", 1.0)
 			if mine:
@@ -801,7 +816,7 @@ func _event(what: String, d: Dictionary, h, mine: bool, hero, r, me, yaw: float)
 					battle.stop = maxf(battle.stop, 0.08)
 			if d.broke:
 				play("break", -3.0, 1.2)
-				if mine: main.hud.pop("โล่แตก" if h.shield else "ดาบหลุดท่า", Color(1.0, 0.5, 0.45))
+				if mine: main.hud.pop("การ์ดแตก" if h.cls == "fist" else "โล่แตก" if h.shield else "ดาบหลุดท่า", Color(1.0, 0.5, 0.45))
 		"arms":
 			hero.arm(true)
 			var k: Array = Fx.CLASS_C[h.cls]
@@ -964,6 +979,26 @@ func _skill(id: String, d: Dictionary) -> void:
 	var w: float = S.SKILL[id].get("wait", 0.2)
 	fx.cast(id, a.rig, d.by.body.yaw, d.at)
 	match id:
+		"f_hundred":
+			for i in 8: fx.later(w - 0.06 + i * 0.09, func(): if is_instance_valid(a.rig): a.cut(["f_jab", "f_cross"][i % 2], 0.06, 0.2, 30.0))
+			fx.later(w + 0.72, func(): if is_instance_valid(a.rig): a.cut("f_cross", 0.16, 0.4, 20.0))
+			play("swing_big", -2.0, 1.4)
+		"f_sky":
+			a.cut("f_upper", w, 0.5, 18.0)
+			play("swing_big", 0.0, 1.1)
+		"f_wind":
+			a.cut("f_palm", w, 0.5, 16.0)
+			play("wave", 0.0, 0.7)
+		"f_moon":
+			a.cut("f_kick", w, 0.55, 18.0)
+			a.twirl(3.0, 0.75)
+			play("storm", -3.0, 1.3)
+		"f_quake":
+			a.cut("f_stomp", w, 0.55, 14.0)
+			play("swing_big", -2.0, 0.7)
+		"f_soar":
+			a.cut("f_knee", 0.26, 0.4, 20.0)
+			play("swing2", 0.0, 0.8)
 		"bash": a.act("Shield_OneShot", 0.5, 1.4, 0.0, 20.0, 0.15)
 		"charge":
 			a.act("Shield_Dash_RM", 0.55, 1.0, 0.03, 18.0, 0.1)
@@ -1051,7 +1086,8 @@ const NEW := {"w_lion1": ["rtl", "roar", 0, 0.9], "w_lion2": ["call", "roar", 0,
 	"g_storm": ["call", "charge", 0, 0.8], "g_spear": ["ltr", "swing_big", 0, 1.0], "g_tide": ["rtl", "wave", 0, 0.6], "g_whirl": ["cast", "wave", 0, 0.5], "g_dash": ["call", "light", 0, 1.4], "g_sand": ["cast", "storm", 0, 0.6], "g_scale": ["down", "light", 0, 0.7], "g_sun": ["big", "meteor", 0, 0.8], "g_scarab": ["call", "heal", 0, 0.8],
 	"g_gung": ["call", "charge", 0, 0.6], "g_rune": ["smash", "charge", 0, 1.2], "g_smash": ["smash", "charge", 0, 0.7], "g_roar": ["call", "roar", 0, 0.7], "g_raven": ["cast", "shadow", 0, 1.6], "g_dead": ["big", "roar", 0, 0.55], "g_reap": ["whirl", "swing_big", 0, 0.7, 1.0, 0.45], "g_fear": ["call", "roar", 1, 1.6], "g_ghost": ["cast", "shadow", 0, 1.3]}
 ## and what is heard and felt when they land: sound, how loud, pitch, how much the picture shakes
-const LAND := {"w_lion1": ["slam", 0, 0.9, 0.9], "w_lion2": ["burn", 0, 0.8, 0.8], "w_moth1": ["swing2", -2, 1.6, 0.35], "w_moth2": ["zap", -14, 0.5, 0.1], "w_lotus1": ["ice", 0, 0.9, 0.6], "w_magma1": ["slam", 2, 0.6, 1.2], "w_magma2": ["slam", 0, 0.9, 1.0],
+const LAND := {"f_hundred": ["hit1", -4, 1.3, 0.2], "f_sky": ["crit", 0, 0.8, 0.8], "f_wind": ["slam", -1, 1.2, 0.9], "f_moon": ["bash", -5, 1.3, 0.35], "f_quake": ["slam", 1, 0.75, 1.0], "f_soar": ["bash", 0, 0.9, 0.8],
+	"w_lion1": ["slam", 0, 0.9, 0.9], "w_lion2": ["burn", 0, 0.8, 0.8], "w_moth1": ["swing2", -2, 1.6, 0.35], "w_moth2": ["zap", -14, 0.5, 0.1], "w_lotus1": ["ice", 0, 0.9, 0.6], "w_magma1": ["slam", 2, 0.6, 1.2], "w_magma2": ["slam", 0, 0.9, 1.0],
 	"w_tort1": ["thunder", 1, 0.6, 1.3], "w_tort2": ["bash", -6, 0.7, 0.35], "w_bird1": ["burn", 1, 0.7, 0.9], "w_bird2": ["burn", -7, 1.3, 0.25], "w_drag1": ["thunder", 1, 0.8, 1.1], "w_drag2": ["zap", -5, 0.8, 0.25], "w_tiger1": ["crit", 0, 0.9, 0.8], "w_tiger2": ["thunder", -2, 1.4, 0.8],
 	"w_spear": ["thunder", 1, 0.9, 1.1], "w_sea": ["slam", 0, 0.55, 0.9], "w_khop": ["crit", -1, 0.8, 0.6], "w_wand1": ["burn", 0, 0.9, 0.5], "w_hamm": ["thunder", 0, 0.7, 0.9], "w_gung": ["meteor", -8, 1.5, 0.35], "w_reap": ["slam", -2, 0.8, 0.8], "w_fang1": ["crit", -1, 0.65, 0.6],
 	"w_jade1": ["blades", -5, 1.3, 0.2], "w_jade2": ["swing1", -6, 1.5, 0.15], "w_star1": ["slam", -2, 1.3, 0.5], "w_star2": ["ice", -6, 0.7, 0.3], "w_qin1": ["light", -2, 1.5, 0.4], "w_qin2": ["light", -7, 1.1, 0.12], "w_ink1": ["thunder", 0, 0.7, 1.0], "w_sickle1": ["crit", 0, 0.7, 0.7], "w_sickle2": ["swing_big", -5, 1.4, 0.25],

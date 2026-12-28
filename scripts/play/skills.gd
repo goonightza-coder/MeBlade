@@ -1,6 +1,7 @@
 extends RefCounted
 ## Classes, skills, cuts and foes: the numbers of MeBlade, set anew for walking freely.
 const ORDER := ["tank", "swift", "mage", "great"]
+const ALL := ["tank", "swift", "mage", "great", "fist"] # and bare hands, for whoever has put a weapon away
 ## cut = seconds between cuts, hit = until the blade lands, chain = the cuts one after the other, mult = how hard each is
 const LIFE := 125.0 # of everybody at the first level; what one holds does not change it
 ## The kinds of weapons. One carries two of them, and whichever is in the hand decides how one fights.
@@ -8,7 +9,12 @@ const CLASS := {
 	"tank": {"name": "ดาบเดี่ยว", "col": Color(0.45, 0.66, 1.0), "hp": 150.0, "atk": 9.2, "cut": 0.36, "hit": 0.13, "reach": 2.7, "dashes": 1, "dash_cd": 1.1, "chain": ["rtl", "ltr", "rise", "down"], "mult": [1.0, 1.0, 1.1, 1.7], "pick": ["bash", "charge", "quake", "heal"]},
 	"swift": {"name": "มีดคู่", "col": Color(0.86, 0.45, 1.0), "hp": 115.0, "atk": 7.4, "cut": 0.25, "hit": 0.09, "reach": 2.5, "dashes": 2, "dash_cd": 1.3, "chain": ["rise", "rtl", "ltr", "rtl", "cross"], "mult": [0.9, 0.9, 1.0, 1.0, 1.7], "pick": ["pierce", "storm", "knives", "vanish"]},
 	"mage": {"name": "ไม้เท้า", "col": Color(0.38, 0.85, 1.0), "hp": 100.0, "atk": 7.6, "cut": 0.40, "hit": 0.13, "reach": 14.0, "dashes": 1, "dash_cd": 1.3, "chain": ["cast", "cast", "cast"], "mult": [1.0, 1.0, 1.6], "pick": ["fire", "bolt", "ice", "meteor"]},
-	"great": {"name": "ดาบใหญ่", "col": Color(1.0, 0.42, 0.30), "hp": 135.0, "atk": 12.2, "cut": 0.52, "hit": 0.20, "reach": 3.2, "dashes": 1, "dash_cd": 1.1, "chain": ["rtl", "ltr", "down"], "mult": [1.0, 1.15, 2.0], "pick": ["sweep", "split", "leap", "rage"]}}
+	"great": {"name": "ดาบใหญ่", "col": Color(1.0, 0.42, 0.30), "hp": 135.0, "atk": 12.2, "cut": 0.52, "hit": 0.20, "reach": 3.2, "dashes": 1, "dash_cd": 1.1, "chain": ["rtl", "ltr", "down"], "mult": [1.0, 1.15, 2.0], "pick": ["sweep", "split", "leap", "rage"]},
+	"fist": {"name": "มือเปล่า", "col": Color(1.0, 0.70, 0.24), "hp": 120.0, "atk": 8.2, "cut": 0.28, "hit": 0.10, "reach": 2.2, "gap": 0.80, "dashes": 1, "dash_cd": 0.9, "chain": ["f_jab", "f_cross", "f_elbow", "f_knee", "f_kick"], "mult": [0.85, 0.95, 1.05, 1.1, 1.8], "pick": ["f_wind", "f_moon", "f_sky", "f_quake"]}}
+## What bare hands gain from the bracelet, by its grade: it stands in for the weapon and grows with its level and every + as a weapon does.
+const FIST := [12, 24, 40, 62, 88]
+## The books of the fists are for bare hands only; every other skill goes with anything.
+static func fits(id: String, c: String) -> bool: return c == "fist" or not id.begins_with("f_")
 ## what: rush, around (round the fighter), at (at the target), shot, buff
 const SKILL := {
 	"bash": {"name": "กระแทกโล่", "txt": "กระแทกด้านหน้า ศัตรูมึน", "cd": 6.0, "what": "around", "r": 3.0, "front": true, "dmg": 2.2, "stun": 1.3, "push": 5.0, "wait": 0.16},
@@ -58,6 +64,12 @@ const SKILL := {
 	"blood": {"name": "เลือดแลกพลัง", "txt": "เสียเลือด 12% ตีแรงขึ้น 80% 7 วินาที", "cd": 20.0, "what": "buff", "cost": 0.12, "self": {"fury": 7.0}},
 	"execute": {"name": "ฟันสังหาร", "txt": "ศัตรูเลือดน้อยกว่า 35% โดนแรง 2.5 เท่า", "cd": 15.0, "what": "at", "r": 2.0, "dmg": 4.2, "exec": [0.35, 2.5], "wait": 0.26},
 	"pull": {"name": "วังวนดาบ", "txt": "ดูดศัตรูรอบตัวเข้ามาฟัน", "cd": 14.0, "what": "around", "r": 6.2, "dmg": 2.4, "pull": 9.0, "stun": 0.8, "wait": 0.24},
+	"f_hundred": {"name": "หมัดร้อยเงา", "txt": "รัวหมัดเงาตรงหน้า ปิดด้วยหมัดหนัก", "cd": 10.0, "what": "around", "front": true, "r": 3.2, "dmg": 0.52, "hits": 8, "every": 0.09, "wait": 0.14, "then": [[0.88, {"what": "around", "front": true, "r": 3.8, "dmg": 2.2, "stun": 0.8, "push": 6.0}]]},
+	"f_sky": {"name": "เสยทะลุเมฆ", "txt": "หมัดเสยยกศัตรูลอยขึ้นฟ้า", "cd": 8.0, "what": "around", "front": true, "r": 3.0, "dmg": 4.0, "stun": 1.0, "up": 7.0, "wait": 0.20},
+	"f_wind": {"name": "ฝ่ามือผลักลม", "txt": "ฝ่ามือยักษ์ผลักทั้งแถวกระเด็น", "cd": 9.0, "what": "line", "len": 9.0, "wide": 1.6, "dmg": 4.2, "stun": 0.7, "push": 7.0, "wait": 0.26},
+	"f_moon": {"name": "เตะกงจักร", "txt": "หมุนเตะรอบตัว 3 รอบ เดินไปด้วยได้", "cd": 11.0, "what": "around", "r": 3.8, "dmg": 1.55, "hits": 3, "every": 0.22, "push": 2.0, "wait": 0.18, "free": true},
+	"f_quake": {"name": "ย่ำธรณี", "txt": "กระทืบพื้นสองระลอก ยืนหยัดโดนตีเบาลง", "cd": 14.0, "what": "around", "r": 4.6, "dmg": 3.0, "stun": 1.3, "up": 4.0, "wait": 0.32, "self": {"stone": 4.0}, "then": [[0.32, {"what": "around", "r": 6.8, "dmg": 1.5, "slow": 3.0}]]},
+	"f_soar": {"name": "เข่าทะยาน", "txt": "พุ่งแทงเข่าใส่ตัวไกล เสียหลักหนัก", "cd": 9.0, "what": "rush", "r": 2.4, "dmg": 4.0, "stun": 1.2, "poise": 5.0, "push": 3.0, "secs": 0.30},
 	"p_hp": {"name": "กายเหล็ก", "txt": "เลือดเพิ่ม 6% ต่อขั้น", "what": "pas", "stat": ["hp", 6.0]},
 	"p_crit": {"name": "ตาเหยี่ยว", "txt": "คริติคอลเพิ่ม 3% ต่อขั้น", "what": "pas", "stat": ["crit", 3.0]},
 	"p_regen": {"name": "ฟื้นตัว", "txt": "เลือดค่อยๆ เพิ่มตลอดเวลา", "what": "pas", "stat": ["regen", 0.18]},
@@ -187,9 +199,10 @@ const BOOK := {
 	"swift": ["pierce", "storm", "knives", "clone", "poison", "vanish", "rain", "disc", "step", "smoke", "drain", "mark"],
 	"mage": ["fire", "bolt", "ice", "meteor", "barrier", "hole", "tornado", "ray", "chainbolt", "firewall", "slow"],
 	"great": ["sweep", "split", "leap", "wave", "rage", "shout", "erupt", "spin", "stab", "blood", "execute", "pull"],
+	"fist": ["f_wind", "f_moon", "f_quake", "f_soar", "f_sky", "f_hundred"],
 	"all": ["p_hp", "p_crit", "p_regen", "p_walk", "p_gold", "p_cd", "p_res", "p_dash"]}
 ## what gathers the big keys, and what they do
-const HOLD := {"tank": ["ปัดดาบ", "กดพอดีจังหวะที่โดนฟัน ปัดแล้วสวนกลับ"], "swift": ["ท่าสวน", "กดค้าง โดนฟันแล้วหลบไปแทงสวนด้านหลัง"], "mage": ["ชาร์จเวท", "กดค้างแล้วปล่อย ยิ่งนานยิ่งแรง"], "great": ["ง้างดาบ", "กดค้างแล้วปล่อย ฟันหนักวงกว้าง"]}
+const HOLD := {"fist": ["ปัดหมัด", "กดพอดีจังหวะที่โดนตี ปัดแล้วสวนด้วยฝ่ามือ"], "tank": ["ปัดดาบ", "กดพอดีจังหวะที่โดนฟัน ปัดแล้วสวนกลับ"], "swift": ["ท่าสวน", "กดค้าง โดนฟันแล้วหลบไปแทงสวนด้านหลัง"], "mage": ["ชาร์จเวท", "กดค้างแล้วปล่อย ยิ่งนานยิ่งแรง"], "great": ["ง้างดาบ", "กดค้างแล้วปล่อย ฟันหนักวงกว้าง"]}
 const BLOCK := ["ยกโล่", "กดค้างกันดาเมจ กันพอดีจังหวะ ศัตรูเสียหลัก"] # the same key of a sword when a shield is on the other arm
 static func hold_of(c: String, shield: bool) -> Array: return BLOCK if c == "tank" and shield else HOLD[c]
 ## Weapons held in one hand: a shield may be on the other arm, or none. What the free hand brings instead, by the grade of the weapon.
@@ -215,7 +228,16 @@ const ATK := {
 	"ltr": {"dir": Vector2(0.86, -0.51), "clip": "Sword_Attack", "from": 0.10, "back": 0.33, "hit": 0.435},
 	"cross": {"dir": Vector2(0.71, -0.71), "clip": "Sword_Regular_C", "from": 0.42, "back": 0.57, "hit": 0.67},
 	"down": {"dir": Vector2(0.35, -0.94), "clip": "OverhandThrow", "from": 0.02, "back": 0.27, "hit": 0.385},
-	"charge": {"dir": Vector2.ZERO, "clip": "Sword_Dash_RM", "from": 0.10, "back": 0.25, "hit": 0.32}}
+	"charge": {"dir": Vector2.ZERO, "clip": "Sword_Dash_RM", "from": 0.10, "back": 0.25, "hit": 0.32},
+	# bare hands, see body/fist.gd. by: what lands
+	"f_jab": {"dir": Vector2.ZERO, "clip": "Fist_Jab", "from": 0.0, "back": 0.16, "hit": 0.34, "by": "hd_l"},
+	"f_cross": {"dir": Vector2.ZERO, "clip": "Fist_Cross", "from": 0.0, "back": 0.18, "hit": 0.40, "by": "hd_r"},
+	"f_elbow": {"dir": Vector2.ZERO, "clip": "Fist_Elbow", "from": 0.0, "back": 0.18, "hit": 0.40, "by": "fa_l"},
+	"f_knee": {"dir": Vector2.ZERO, "clip": "Fist_Knee", "from": 0.0, "back": 0.18, "hit": 0.40, "by": "sn_r"},
+	"f_kick": {"dir": Vector2(-0.98, 0.2), "clip": "Fist_Kick", "from": 0.0, "back": 0.32, "hit": 0.50, "by": "ft_r"},
+	"f_palm": {"dir": Vector2.ZERO, "clip": "Fist_Palm", "from": 0.0, "back": 0.26, "hit": 0.50, "by": "hd_r"},
+	"f_upper": {"dir": Vector2.ZERO, "clip": "Fist_Rise", "from": 0.0, "back": 0.24, "hit": 0.46, "by": "hd_r"},
+	"f_stomp": {"dir": Vector2.ZERO, "clip": "Fist_Stomp", "from": 0.0, "back": 0.30, "hit": 0.48, "by": "ft_r"}}
 ## The foes. hp, dmg: of the first level. do: what a move is, see battle.gd. A foe without "moves" cuts with one of its "cuts".
 ## tall = height of the figure, voice = pitch of its cry
 const FOE := {

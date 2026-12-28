@@ -75,6 +75,7 @@ func look_of(i: int) -> Dictionary:
 
 ## The other weapon into the hand, in the middle of the fight.
 func turn_arms() -> bool:
+	if prof.other() == prof.cls: return true # bare hands on both sides: nothing to change to
 	if not battle.can_turn():
 		if me.riding: hud.say("ลงพื้นก่อนถึงสลับอาวุธได้")
 		return false
@@ -186,6 +187,9 @@ func _arrived(at: Transform3D) -> void:
 	if prof.taught.has("start") and not prof.taught.has("shield"):
 		prof.taught.shield = true
 		hud.feed_.append({"s": "ใหม่! โล่ใส่หรือถอดก็ได้ ไม้เท้าก็ถือโล่ได้ มือว่างตีแรงขึ้นแทน", "c": Color(1.0, 0.86, 0.5), "t": -6.0})
+	if prof.taught.has("start") and not prof.taught.has("fist"):
+		prof.taught.fist = true
+		hud.feed_.append({"s": "ใหม่! ถอดอาวุธที่หน้าอุปกรณ์แล้วสู้มือเปล่าได้ แรงตามเลเวลและกำไล", "c": Color(1.0, 0.80, 0.42), "t": -6.0})
 	hud.arrived(place.world.map_name)
 	keep()
 

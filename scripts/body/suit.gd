@@ -116,7 +116,7 @@ static func blade(r: Node3D, kind: String, cls: String, worn_: bool) -> void:
 		People.show_arms(r, on)
 		return
 	var L := []
-	if not worn_:
+	if not worn_ and cls != "fist": # fists stay fists, the gun and the drones are still there
 		for b in (["weapon", "hd_l"] if cls == "swift" else ["weapon"]):
 			var m := arm(kind, "s")
 			if cls == "great": m.scale = Vector3(1.5, 1.45, 1.5)
@@ -124,6 +124,6 @@ static func blade(r: Node3D, kind: String, cls: String, worn_: bool) -> void:
 			r.b[b].add_child(m)
 			L.append(m)
 	r.set_meta("blade", L)
-	r.blade_len = 1.05 * (1.45 if cls == "great" else 1.0)
+	r.blade_len = 1.05 * (1.45 if cls == "great" else 1.0) if cls != "fist" or worn_ else 0.08
 	People.show_arms(r, on)
 static func worn(r: Node3D) -> bool: return r.has_meta("nano")

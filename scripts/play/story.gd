@@ -173,8 +173,8 @@ func _fallen(f) -> void:
 		loot.append(P.piece(q, L[rng.randi() % L.size()], f.lv, c, rng))
 	if f.kind == "b_demon":
 		loot = [roll(f.lv, [0, 0, 30, 50, 20]), roll(f.lv, [0, 0, 30, 50, 20]), roll(f.lv, [0, 0, 0, 0, 100])]
-	if not pf.items.any(func(t): return t.slot == "weapon" and t.g > 0 and t.cls == pf.cls): # the first one that has skills suits the hand
-		loot[0] = pf.thing("weapon", 1, f.lv, pf.cls, rng)
+	if not pf.items.any(func(t): return t.slot == "weapon" and t.g > 0 and t.cls == pf.steel()): # the first one that has skills suits the hand
+		loot[0] = pf.thing("weapon", 1, f.lv, pf.steel(), rng)
 	var read := [Books.of_lord(pf, here, rng)]
 	if rng.randf() < 0.35: read.append(Books.pick(pf, Books.HOME.get(here, Books.all()), rng))
 	for k in P.Pets.ORDER: # the lord may leave the contract of the servant of its place
@@ -228,6 +228,7 @@ func roll(lv: int, odds: Array) -> Dictionary:
 	var slot: String = ["weapon", "weapon", "armor", "ring", "neck", "ear", "brace", "shield"][rng.randi() % 8]
 	var pf: P = main.prof
 	var c: String = pf.crew[rng.randi() % pf.crew.size()].arms[rng.randi() % 2] if rng.randf() < 0.65 else S.ORDER[rng.randi() % 4]
+	if c == "fist": c = S.ORDER[rng.randi() % 4]
 	if slot == "shield" and not pf.crew.any(func(p): return p.arms.any(func(a): return a in S.ONE)): slot = "brace"
 	var L: int = maxi(1, lv + rng.randi_range(-1, 1))
 	if g >= 2 and rng.randf() < 0.5: # half of the good things belong to a set, most often to the one of this place

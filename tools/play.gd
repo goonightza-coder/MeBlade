@@ -72,7 +72,7 @@ func _ready() -> void:
 	await start(true)
 	if arg.has("store"): check("the version to give away starts small", g.prof.gold == 3000 and g.prof.stones == 20 and g.battle.rule.is_empty())
 	var only: String = arg.get("only", "all")
-	for q in [["look", look], ["bag", bag], ["fight", fight], ["fly", fly], ["upright", upright], ["raid", raid], ["lords", lords], ["guards", guards], ["story", story], ["book", book], ["gods", gods], ["sets", sets], ["pets", pets], ["nano", nano], ["arms", arms], ["hold", hold], ["alone", alone], ["boards", boards], ["tomes", tomes], ["bare", bare], ["person", person], ["lesson", lesson], ["master", master], ["keep", keep]]:
+	for q in [["look", look], ["bag", bag], ["fight", fight], ["fly", fly], ["upright", upright], ["raid", raid], ["lords", lords], ["guards", guards], ["story", story], ["book", book], ["gods", gods], ["sets", sets], ["pets", pets], ["nano", nano], ["arms", arms], ["hold", hold], ["alone", alone], ["boards", boards], ["tomes", tomes], ["fists", fists], ["bare", bare], ["person", person], ["lesson", lesson], ["master", master], ["keep", keep]]:
 		if only == "all" or q[0] in only.split(","):
 			print("== ", q[0])
 			await q[1].call()
@@ -80,6 +80,7 @@ func _ready() -> void:
 	if only == "nanofilm": await nanofilm()
 	if only == "petfilm": await petfilm()
 	if only == "count": await count()
+	if only == "suited": await suited()
 	if only == "ride": await ride()
 	if only == "cost": await cost()
 	if only == "pages": await pages()
@@ -116,7 +117,7 @@ func lore() -> void:
 ## Ordinary weapons in both places, so that only what is tested counts.
 func plain_arms(c: String, grade := 0) -> void:
 	var pf = g.prof
-	for q in pf.arms(): pf.crew[pf.cur].worn[q] = pf.add(pf.thing("weapon", grade if q == c else 0, 5, q)).id
+	for q in pf.arms(): if q != "fist": pf.crew[pf.cur].worn[q] = pf.add(pf.thing("weapon", grade if q == c else 0, 5, q)).id
 	if "tank" in pf.arms(): pf.crew[pf.cur].worn.shield = pf.add(pf.thing("shield", 0, 5)).id
 
 ## Every person, class and page.
@@ -649,7 +650,7 @@ func book() -> void:
 			await tap("b_" + id); await frames(1)
 			if not pf.knows(id): await tap("l_" + id); await frames(1)
 			if pf.knows(id) and g.hud.keys.has("put_0"): n += 1
-	check("all %d skills can be learnt" % n, n == 55 and pf.books.is_empty())
+	check("all %d skills can be learnt" % n, n == 61 and pf.books.is_empty())
 	await tap("line_all"); await frames(1)
 	await tap("b_p_dash"); await frames(1); await tap("put_0"); await frames(1)
 	await tap("b_p_hp"); await frames(1); await tap("put_1"); await frames(1)
@@ -946,7 +947,7 @@ func tomes() -> void:
 	var B = Pf.Books
 	var all: Array = B.all()
 	var want: Array = Sk.BOOK.values().reduce(func(a, b): return a + b, [])
-	check("55 books, each in one place", all.size() == 55 and want.all(func(id): return all.count(id) == 1))
+	check("61 books, each in one place", all.size() == 61 and want.all(func(id): return all.count(id) == 1))
 	check("chests hold what is said", all.all(func(id): return id in B.in_chests(B.chest(id))))
 	var pf = g.prof
 	await go("dojo")
@@ -1053,7 +1054,7 @@ func bare() -> void:
 	await start(true)
 	var pf = g.prof
 	pf.known = []; pf.books = {}; pf.crew[0].kits = {}
-	for c in (Sk.ORDER if not arg.has("cls") else [arg.cls]):
+	for c in (Sk.ALL if not arg.has("cls") else [arg.cls]):
 		pf.lv = 1; pf.exp = 0; pf.cleared = {}; pf.known = []; pf.books = {}; pf.crew[0].kits = {}
 		pf.items = pf.items.filter(func(t): return t.g == 0)
 		await go("metro")
@@ -1079,10 +1080,207 @@ func bare() -> void:
 			t0[0] += 1
 			return not boss.alive(), "", false)
 		check("%s: the first lord falls with one skill, %d s, fell %d times" % [c, t0[0] / 30, seen.get("up", 0)], ok and seen.get("up", 0) <= 4)
-		check("%s: and leaves a weapon with skills" % c, pf.items.any(func(t): return t.slot == "weapon" and t.g > 0 and t.cls == c))
+		check("%s: and leaves a weapon with skills" % c, pf.items.any(func(t): return t.slot == "weapon" and t.g > 0 and t.cls == pf.steel()))
 		for i in 120: await frames(1)
 		g.hud.unread.clear(); g.hud.close(); g.battle.clear()
 	lore()
+
+## Bare hands: putting both weapons away and taking them up again, what the level and the bracelet do, the chain, turning a blow aside, the six books, what flies, keeping.
+func fists() -> void:
+	await go("dojo")
+	var pf = g.prof
+	var p: Dictionary = pf.crew[pf.cur]
+	pf.pet_out = false; pf.nano_out = false
+	pf.lv = 10; p.worn = {}; g.become("kael", "tank"); plain_arms("tank", 2); g.changed(); await frames(4)
+	g.hud.open("gear"); await frames(3)
+	var had: Array = pf.arms().duplicate()
+	for n in 2:
+		var t: Dictionary = pf.worn_in("weapon", had[n])
+		g.hud.pick = t.id; await frames(3)
+		await tap("wear"); await frames(4)
+		if n == 0: await snap("f_gear1")
+		check("%s is put away" % had[n], pf.arms()[n] == "fist" and pf.owner_of(t) < 0 and pf.cls == "fist" and g.battle.me.cls == "fist")
+	await snap("f_gear2")
+	g.hud.close(); await frames(3)
+	check("both hands are bare: nothing to change to, nothing to fly with, but the big key", pf.arms() == ["fist", "fist"] and not g.hud.keys.has("arm") and pf.flyer().is_empty() and not g.hud.keys.has("fly") and g.hud.keys.has("hold") and not g.hud.keys.has("super"))
+	p.worn.erase("brace"); var a0: float = pf.stats().atk
+	pf.lv = 11; var a1: float = pf.stats().atk; pf.lv = 10
+	var b: Dictionary = pf.add(pf.thing("brace", 2, 10)); b.opt = []; b.perk = ""; pf.wear(b)
+	var a2: float = pf.stats().atk
+	b.up = 10; var a3: float = pf.stats().atk
+	b.g = 4; var a4: float = pf.stats().atk
+	print("# fists %.1f, a level more %.1f, a bracelet %.1f, +10 %.1f, of the gods %.1f" % [a0, a1, a2, a3, a4])
+	check("the level, the bracelet, its + and its grade make the fists harder", a0 < a1 and a1 < a2 and a2 < a3 and a3 < a4)
+	b.g = 2; b.up = 0
+	g.changed(); await frames(2)
+	# the chain
+	three(Vector3(0, 0, -3), 14); g.battle.calm = true
+	g.me.put(Vector3(0, 0, -1.4), 0.0); g.eye.behind(g.me); g.eye.yaw = 0.9
+	var said := []
+	var look := func(w, d): if w == "cut": said.append(d.name)
+	g.battle.happened.connect(look)
+	seen = {}
+	var k := at("attack")
+	ev(k, true, 4)
+	for i in 52:
+		await frames(1)
+		if arg.has("shots") and i in [4, 13, 21, 29, 38]: await snap("f_c%02d" % i)
+	ev(k, false, 4)
+	g.battle.happened.disconnect(look)
+	check("five blows one after the other", said.slice(0, 5) == Sk.CLASS.fist.chain and seen.get("hit", 0) >= 5)
+	var r = g.show_.hero.rig
+	check("the hands are closed and empty", r.get_meta("fists", false) and r.get_meta("arms", []).is_empty())
+	await frames(20)
+	check("and wait in the guard", r.clip == "Fist_Idle")
+	# the big key
+	g.battle.calm = false; g.battle.me.guard = 100.0; seen = {}
+	three(Vector3(0, 0, -3), 10); await frames(3)
+	var f = g.battle.foes[0]
+	g.me.put(f.pos + Vector3(0, 0, 1.9), 0.0); g.battle.me.safe = 0.0; g.battle.me.busy = 0.0; g.battle.me.hold_cd = 0.0
+	k = at("hold"); ev(k, true, 4); await frames(3)
+	var hp: float = f.hp
+	g.battle.me.safe = 0.0; g.battle._hurt(g.battle.me, f, 20.0); await frames(3); await snap("f_parry")
+	check("turned aside and answered", seen.has("parried") and f.hp < hp and g.battle.me.hp > 0.0)
+	await frames(24); await snap("f_cover")
+	g.battle.me.safe = 0.0; var mine: float = g.battle.me.hp
+	g.battle._hurt(g.battle.me, f, 20.0)
+	check("too late takes a part of it", seen.has("blocked") and g.battle.me.hp < mine and g.battle.me.hp > mine - 20.0)
+	ev(k, false, 4); await frames(8)
+	# the books
+	g.battle.calm = true
+	var B = Pf.Books
+	check("six books of the fists lie in six places", Sk.BOOK.fist.size() == 6 and Sk.BOOK.fist.all(func(id): return B.home(id) != ""))
+	pf.known = []; pf.books = {}; p.kits = {}
+	check("without a book bare hands know nothing", pf.hand() == ["", "", "", ""])
+	for id in Sk.BOOK.fist:
+		pf.find_book(id); pf.learn_skill(id)
+	check("four of them lie under the keys", pf.hand() == Sk.BOOK.fist.slice(0, 4))
+	for id in Sk.BOOK.fist:
+		three(Vector3(0, 0, -3), 14); await frames(2)
+		g.me.put(Vector3(0, 0, -1.0 if id != "f_soar" else 2.5), 0.0); g.eye.behind(g.me); g.eye.yaw = 0.7
+		g.battle.me.kit = [id, "", "", ""]; g.battle.me.cd.clear(); g.battle.me.busy = 0.0; g.battle.me.cool = 0.0
+		await frames(4); seen = {}
+		await tap("s0")
+		var n: int = roundi((Sk.SKILL[id].get("wait", 0.0) + Sk.SKILL[id].get("secs", 0.0)) * 30.0) + 3
+		await frames(n); await snap("f_" + id)
+		if id == "f_hundred": await frames(23); await snap("f_" + id + "_b")
+		await frames(34)
+		check(id + " lands", seen.has("skill") and seen.get("hit", 0) >= (2 if id != "f_soar" else 1))
+	# one weapon and one fist: changing in the middle, the books stay with the fists, one flies with the other weapon
+	pf.wear(pf.add(pf.thing("weapon", 2, 10, "great")), pf.cur, 0); p.cls = "great"; g.changed(); await frames(3)
+	check("a weapon takes one place only", pf.arms() == ["great", "fist"] and not pf.hand().any(func(id): return id.begins_with("f_")))
+	await tap("arm"); await frames(6)
+	check("over to the fists and back", pf.cls == "fist" and g.battle.me.cls == "fist")
+	check("the other weapon still carries one", not pf.flyer().is_empty())
+	await frames(24); await tap("arm"); await frames(4)
+	check("the hands open round the handle", pf.cls == "great" and not g.show_.hero.rig.get_meta("fists", false))
+	pf.strip("great"); pf.whole_dress(); pf.arm_best(0)
+	check("nobody puts a weapon back unasked", pf.arms() == ["fist", "fist"])
+	for i in 300: # what is found is always a real thing
+		var t: Dictionary = g.story.roll(5, [20, 20, 20, 20, 20])
+		if t.slot == "weapon" and not t.cls in Sk.ORDER: check("a real weapon is found", false)
+	var o := Pf.new()
+	check("bare hands are kept", o.take_code(pf.code()) and o.arms() == ["fist", "fist"] and o.cls == "fist" and o.hand() == pf.hand())
+	for q in ["who", "gear", "shop", "skill"]:
+		g.hud.open(q); await frames(4)
+		if q == "skill": await tap("line_fist"); await frames(3)
+		await snap("f_p_" + q)
+		if q == "who": await tap("one_0"); await frames(4); await snap("f_p_one")
+	g.hud.close()
+	# with a machine
+	pf.nano_out = true; g.changed(); await frames(20)
+	check("a machine that is out leaves the fists", g.show_.hero.rig.get_meta("blade", [1]).is_empty() and g.show_.hero.rig.clip != "Sword_Idle")
+	g.battle.transform(); await frames(50); three(g.me.position + Vector3(0, 0, -3), 14); g.eye.yaw = 0.9
+	await tap("attack"); await frames(5); await snap("f_suit"); await frames(20)
+	check("and strikes with them when it is worn", g.battle.me.suit and g.battle.me.cls == "fist")
+	g.battle.transform(); pf.nano_out = false; g.battle.calm = false; g.battle.clear()
+	p.arms = ["tank", "great"]; p.cls = "tank"; pf.whole_dress(); g.changed(); lore()
+
+## What a frame costs at a great gate with a machine worn: six kinds, the skills going, looked at from all sides. Needs a screen.
+func suited() -> void:
+	await go("metro")
+	var pf = g.prof
+	var b = g.battle
+	var br = g.story.breach
+	pf.lv = 30; pf.taught.breach = true
+	pf.add_pet("drag"); pf.pet = "drag"; pf.pet_out = not arg.has("nopet")
+	for k in Pf.Nano.ORDER: pf.add_nano(k)
+	pf.strip("tank"); pf.strip("great")
+	var top := 0
+	var wide := DisplayServer.window_get_size().x # a small window is quicker; the meshes stay as fine as on a screen 1280 wide
+	get_viewport().mesh_lod_threshold = wide / 1280.0
+	var L: Array = Pf.Nano.ORDER if not arg.has("kind") else [arg.kind]
+	for k in L:
+		var to: String = Sk.PATH[Pf.Nano.ORDER.find(k) + 1]
+		pf.nano = k; pf.nano_out = true
+		RenderingServer.render_loop_enabled = false
+		peace(); b.clear(); g.changed(); b.me.wait.clear()
+		if not b.me.suit: b.transform()
+		await frames(60)
+		br.burst(int(arg.get("spot", "3")), 1)
+		br.to = to; br.chief = br.Guard.POST[to][0] if br.Guard.POST.has(to) else "g_gate"; br.due = 0.0
+		g.me.put(br.at + br.out * 12.0, atan2(br.out.x, br.out.z))
+		await frames(20)
+		br._out(br.chief, 0.0); br.led = true
+		var worst := [0, 0, 0, 0]
+		for i in 600:
+			b.me.hp = b.me.hp_max
+			for f in b.foes: f.hp = f.hp_max
+			for h in b.folk: h.hp = h.hp_max; h.down = 0.0
+			var f = b.target(30.0)
+			if f and i % 5 == 0: g.me.yaw = atan2(g.me.position.x - f.pos.x, g.me.position.z - f.pos.z)
+			if i % 12 == 0: b.attack()
+			if i % 45 == 20: b.me.cd.clear(); b.me.busy = 0.0; b.skill(b.me.hand()[i / 45 % 4])
+			var draw: bool = i > 200 and i % 8 == 0
+			if draw: # from every side, the lords in the middle of the picture half of the time
+				g.eye.yaw = TAU * (i / 8 % 9) / 9.0 if i % 16 == 0 or f == null else atan2(g.me.position.x - f.pos.x, g.me.position.z - f.pos.z)
+				g.eye.tilt = -0.25
+			RenderingServer.render_loop_enabled = draw
+			await frames(1)
+			if draw:
+				var n: int = RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME)
+				if n > worst[0]:
+					if arg.has("parts") and n > worst[0] + 12000: await _parts(n)
+					worst = [n, br.mine().size(), b.folk.size(), i]
+		if arg.has("shots"): await snap("suited_" + k)
+		print("# %-7s gate of %-8s most %6d triangles (%d monsters, %d hunters, frame %d)" % [k, to, worst[0], worst[1], worst[2], worst[3]])
+		top = maxi(top, worst[0])
+	check("never more than 400000 triangles with a machine at a great gate (%d)" % maxi(top, top_tris), top > 0 and maxi(top, top_tris) <= 400000)
+
+## What the picture of this moment is made of.
+func _parts(n: int) -> void:
+	g.set_process(false)
+	RenderingServer.render_loop_enabled = true
+	var o := "#   %d =" % n
+	var left: int = await tris()
+	var S = g.show_
+	var groups := []
+	for id in S.foes: groups.append(["foe " + str(S.foes[id].kind) + ("" if S.foes[id].rig.get_meta("plain", false) else "*"), [S.foes[id].rig]])
+	for id in S.crew: groups.append(["me" if id == g.battle.me.id else "pet" if g.battle.pet and id == g.battle.pet.id else "hunter", [S.crew[id].rig if "rig" in S.crew[id] and S.crew[id].rig else S.crew[id]]])
+	if S.kit: groups.append(["kit", S.kit.nodes() if S.kit.has_method("nodes") else [S.kit.n]])
+	groups.append(["fx", [S.fx]])
+	groups.append(["world", [g.place]])
+	for q in groups:
+		var was := []
+		for x in q[1]: was.append(x.visible if "visible" in x else true); if "visible" in x: x.visible = false
+		var now: int = await tris()
+		if left - now > 1500: o += " %s %d," % [q[0], left - now]
+		left = now
+		q.append(was)
+	for q in groups: for i in q[1].size(): if "visible" in q[1][i]: q[1][i].visible = q[2][i]
+	print(o, " rest ", left)
+	var by := {} # the light, by its kind of piece
+	for x in S.fx.find_children("*", "GeometryInstance3D", true, false):
+		if not x.is_visible_in_tree(): continue
+		var m: Mesh = x.multimesh.mesh if x is MultiMeshInstance3D else x.mesh
+		var k: String = x.material_override.shader.resource_path.get_file().get_basename() if x.material_override is ShaderMaterial else x.name
+		k += " " + m.resource_path.get_file()
+		if not by.has(k): by[k] = [0, 0]
+		by[k][0] += 1
+		by[k][1] += m.get_faces().size() / 3 * (x.multimesh.instance_count if x is MultiMeshInstance3D else 1)
+	var L: Array = by.keys().filter(func(k): return by[k][1] > 1500)
+	print("#     light: ", ", ".join(L.map(func(k): return "%s x%d %d" % [k, by[k][0], by[k][1]])))
+	g.set_process(true)
 
 ## Somebody new, with gifts, and the code of the save.
 func person() -> void:
@@ -1176,7 +1374,7 @@ func master() -> void:
 	var pf = g.prof
 	var n: int = pf.gold
 	await tap("m_gold"); await tap("m_relic"); await tap("m_book"); await tap("m_t_god"); await frames(2)
-	check("the master gives", pf.gold == n + 1000000 and pf.items.filter(func(t): return Pf.relic(t) != "").size() >= 12 and pf.known.size() == 55 and g.battle.rule.get("god", false))
+	check("the master gives", pf.gold == n + 1000000 and pf.items.filter(func(t): return Pf.relic(t) != "").size() >= 12 and pf.known.size() == 61 and g.battle.rule.get("god", false))
 	await tap("m_t_god"); await tap("m_open"); await frames(1)
 	await tap("m_go_ice")
 	for i in 600:

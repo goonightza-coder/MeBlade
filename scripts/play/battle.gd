@@ -250,9 +250,9 @@ func _entry(h: Hero, f: Foe) -> void:
 			var d: Vector3 = (f.pos + Vector3(0, 1.1, 0) - from).normalized() if f.alive() else fwd(h.body.yaw)
 			_shot(h, "nova", from, d, 24.0, 2.2, f, 2.6)])
 		return
-	var gap: float = flat(f.pos, h.body.position) - f.k.rad - 1.15
+	var gap: float = flat(f.pos, h.body.position) - f.k.rad - h.k.get("gap", 1.15)
 	if gap > 0.1: h.body.leap(h.body.position + (f.pos - h.body.position).normalized() * minf(gap, 4.6), 0.14)
-	later.append([0.16, func(): _swing(h, h.k.reach * 1.25, 1.75, {"tank": 2.0, "swift": 2.4, "great": 2.2}[h.cls], {"push": 2.6, "stun": 0.5, "up": 4.0, "stop": 0.08})])
+	later.append([0.16, func(): _swing(h, h.k.reach * 1.25, 1.75, {"tank": 2.0, "swift": 2.4, "great": 2.2, "fist": 2.2}[h.cls], {"push": 2.6, "stun": 0.5, "up": 4.0, "stop": 0.08})])
 
 ## A servant comes out, or goes to rest.
 func call_pet(kind: String) -> Hero:
@@ -428,7 +428,7 @@ func attack(h: Hero = me, at: Foe = null) -> bool:
 			_shot(h, "sv_%s0" % h.beast if h.cls == "pet" else "nova" if last else "orb", from, d, 21.0, mult, f, 1.7 if last else 0.0)])
 		return true
 	if f: # one step into the blow, never through the foe
-		var gap: float = flat(f.pos, b.position) - f.k.rad - 1.15
+		var gap: float = flat(f.pos, b.position) - f.k.rad - c.get("gap", 1.15)
 		if gap > 0.1:
 			b.leap(b.position + (f.pos - b.position).normalized() * minf(gap, 3.4), hit + 0.05)
 	later.append([hit + 0.02, func(): _swing(h, c.reach * (1.15 if last else 1.0), 1.25 if not last else 1.75, mult, {"push": 2.6 if last else 0.9, "stun": 0.25 if last else 0.0, "up": 5.4 if last else 0.0, "stop": 0.07 if last else 0.028})])
@@ -461,14 +461,14 @@ func hold(on: bool, h: Hero = me) -> void:
 	if on == h.hold:
 		return
 	if on:
-		if not h.big or not h.alive() or h.busy > 0.0 or h.hold_cd > 0.0 or h.body.riding or h.body.leaping() or (h.cls in ["tank", "swift"] and h.guard < 15.0):
+		if not h.big or not h.alive() or h.busy > 0.0 or h.hold_cd > 0.0 or h.body.riding or h.body.leaping() or (h.cls in ["tank", "swift", "fist"] and h.guard < 15.0):
 			return
 		h.hold = true
 		h.hold_t = 0.0
 		h.calm = 0.0
 	else:
 		h.hold = false
-		if h.cls == "tank" and not h.shield: h.hold_cd = 0.3 # tapping without end is no parry
+		if parries(h): h.hold_cd = 0.3 # tapping without end is no parry
 		if h.cls in ["mage", "great"]:
 			_release(h)
 	happened.emit("hold", {"by": h, "on": on})
@@ -516,6 +516,7 @@ func _riposte(h: Hero, f: Foe) -> void:
 
 ## A sword without a shield, held up in the very moment: the blow slides off and comes back.
 const PARRY := 0.30
+static func parries(h: Hero) -> bool: return h.cls == "fist" or (h.cls == "tank" and not h.shield)
 func _parry(h: Hero, f: Foe, near: bool) -> void:
 	h.guard = minf(100.0, h.guard + 12.0)
 	h.super_m = minf(100.0, h.super_m + 9.0)
@@ -526,7 +527,7 @@ func _parry(h: Hero, f: Foe, near: bool) -> void:
 	if not near: return
 	h.body.yaw = yaw_to(f.pos - h.body.position)
 	if f.boss: f.poise -= 7.0
-	_strike(h, f, 3.0, {"stun": 1.2, "push": 1.6, "stop": 0.10}, h.body.position)
+	_strike(h, f, 3.0 if h.cls != "fist" else 3.4, {"stun": 1.2, "push": 1.6, "stop": 0.10}, h.body.position)
 
 ## The finishing move: everything around is thrown off its feet.
 func finisher(h: Hero = me) -> bool:
@@ -1558,11 +1559,11 @@ func _hurt(h: Hero, f: Foe, dmg: float, way := Vector3.ZERO) -> bool:
 	if h.hold and h.cls == "swift" and way == Vector3.ZERO and flat(f.pos, o) < 7.0 and f.alive():
 		_riposte(h, f)
 		return false
-	if h.hold and h.cls == "tank" and not h.shield and absf(angle_difference(h.body.yaw, yaw_to(from))) < 1.9:
+	if h.hold and parries(h) and absf(angle_difference(h.body.yaw, yaw_to(from))) < 1.9:
 		if h.hold_t < PARRY:
 			_parry(h, f, way == Vector3.ZERO and f.alive() and flat(f.pos, o) < 7.0)
 			return true
-		dmg *= 0.55 # too late: the blade takes only a part of it
+		dmg *= 0.55 if h.cls != "fist" else 0.65 # too late: the blade takes only a part of it
 		h.guard -= 14.0 + 40.0 * dmg / h.hp_max
 		happened.emit("blocked", {"by": h, "foe": f, "neat": false, "broke": h.guard <= 0.0})
 		if h.guard <= 0.0:
