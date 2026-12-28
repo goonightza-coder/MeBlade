@@ -158,6 +158,7 @@ func press_more(k: String) -> bool:
 		main.keep()
 	elif k.begins_with("put_"):
 		if not pf.knows(look_at): say_here("ต้องหาหนังสือเล่มนี้มาเรียนก่อน", BAD)
+		elif Sk.SKILL[look_at].what != "pas" and not Sk.fits(look_at, arm_k): say_here("สกิลหมัดใช้ตอนมือเปล่า ถอดอาวุธที่หน้าอุปกรณ์ก่อน" if not "fist" in pf.arms(sel) else "สกิลหมัดใช้ตอนมือเปล่า แตะแท็บมือเปล่าทางซ้ายก่อน", Color(1.0, 0.8, 0.4))
 		elif Sk.SKILL[look_at].what != "pas" and int(k.substr(4)) < pf.arts(sel, arm_k).size(): say_here("ช่องนี้เป็นสกิลจากอาวุธ เปลี่ยนอาวุธเพื่อเปลี่ยนสกิล", Color(1.0, 0.8, 0.4))
 		else:
 			var at := int(k.substr(4))
@@ -267,7 +268,7 @@ func _who() -> void:
 				ink(c + Vector2(0, 66), "สร้างตัวละคร", 24, NAVY, 1, true)
 			continue
 		var p: Dictionary = pf.crew[i]
-		var col: Color = CARD[Sk.ORDER.find(p.cls)]
+		var col: Color = CARD[Sk.ALL.find(p.cls)]
 		sheet(r)
 		draw_rect(Rect2(r.position, Vector2(cw, 42)), NAVY)
 		ink(r.position + Vector2(12, 29), "ฮันเตอร์ระดับ " + rank_of(pf.lv), 18, PAPER, 0, true)
@@ -287,7 +288,8 @@ func _who() -> void:
 			var wt: Dictionary = pf.worn_in("weapon", c, i)
 			var wr := Rect2(r.end.x - 12 - 44 * (2 - j), y - 28, 40, 40)
 			if not wt.is_empty(): tile(wt, wr, false)
-			draw_rect(wr, CARD[Sk.ORDER.find(c)], false, 3.0 if j == 0 else 1.5)
+			elif c == "fist": sign_("fist", wr.get_center(), 15, CARD[4])
+			draw_rect(wr, CARD[Sk.ALL.find(c)], false, 3.0 if j == 0 else 1.5)
 		var st: Dictionary = pf.stats("", i)
 		var whole: String = pf.whole(i)
 		var rows := [["พลังต่อสู้", money(pf.fight_power(i))], ["เลือด", money(int(st.hp))], ["เซ็ต", Pf.Sets.SET[whole].name if whole != "" else "ไม่ครบ"]]
@@ -306,7 +308,7 @@ func _one() -> void:
 	var pf = main.prof
 	var a := head("")
 	var p: Dictionary = pf.crew[sel]
-	var col: Color = CARD[Sk.ORDER.find(p.cls)]
+	var col: Color = CARD[Sk.ALL.find(p.cls)]
 	var B := Rect2(a.position, Vector2(clampf(a.size.x * 0.30, 330, 430), a.size.y - 128))
 	poly([B.position, Vector2(B.end.x, B.position.y), B.end, Vector2(B.position.x, B.end.y)], [PAPER.lerp(col, 0.25), PAPER.lerp(col, 0.25), PAPER.lerp(col, 0.75), PAPER.lerp(col, 0.75)])
 	keys["spin_"] = B
@@ -325,17 +327,17 @@ func _one() -> void:
 	box("bye", Rect2(B.position.x + hw + 10, y + 60, hw, 52), "ลบตัวละคร", sure == "bye", 21, sel == pf.cur)
 	# skill at arms, gifts, numbers
 	var M := Rect2(B.end.x + 20, a.position.y, (a.end.x - B.end.x - 40) * 0.58, a.size.y)
-	var w := (M.size.x - 3 * 8) / 4.0
-	for i in 4:
-		var c: String = Sk.ORDER[i]
+	var w := (M.size.x - 4 * 8) / 5.0
+	for i in 5:
+		var c: String = Sk.ALL[i]
 		var r := Rect2(M.position + Vector2(i * (w + 8), 0), Vector2(w, 68))
 		var on: bool = c in p.arms
 		keys["c_" + c] = r
 		draw_rect(r, PAPER.lerp(CARD[i], 0.26) if on else Color(1, 1, 1, 0.80))
 		draw_rect(r, Color(CARD[i], 1.0 if on else 0.45), false, 3.5 if c == p.cls else 1.5)
-		sign_({"tank": "sword", "swift": "riposte", "mage": "nova", "great": "cleave"}[c], r.position + Vector2(19, 21), 13, CARD[i].darkened(0.12))
+		sign_({"tank": "sword", "swift": "riposte", "mage": "nova", "great": "cleave", "fist": "fist"}[c], r.position + Vector2(19, 21), 13, CARD[i].darkened(0.12))
 		ink(r.position + Vector2(37, 27), Sk.CLASS[c].name, 17, NAVY, 0, on, w - 42)
-		ink(r.position + Vector2(8, 49), "ชำนาญ %d" % pf.mast_lv(c, sel), 15, Color(NAVY, 0.85))
+		ink(r.position + Vector2(8, 49), "ขั้น %d" % pf.mast_lv(c, sel), 15, Color(NAVY, 0.85))
 		if c == p.fav: ink(Vector2(r.end.x - 7, r.position.y + 49), "ถนัด", 15, STAMP, 2, true)
 		bar(Rect2(r.position + Vector2(8, 56), Vector2(w - 16, 6)), pf.mast_part(c, sel), 0.0, CARD[i])
 	ink(M.position + Vector2(0, 86), "ใช้อาวุธไหนบ่อย ยิ่งชำนาญ ยิ่งตีแรง  แตะเพื่อเลือกอาวุธถนัด (ชำนาญเร็วขึ้นครึ่งเท่า)", 14, Color(NAVY, 0.68), 0, false, M.size.x)
@@ -416,7 +418,7 @@ func _make() -> void:
 	var q := {"who": mk.who, "cls": mk.cls, "cut": mk.cut, "arm": "r", "coat": "r", "shield": "", "me": {"hc": mk.hc, "iris": mk.iris, "skin": mk.skin, "tall": mk.tall, "wide": mk.wide, "m": mk.m}}
 	var w := (a.end.x - L.end.x - 24 - 270) / 2.0
 	var B := Rect2(L.end.x + 12, a.position.y, w * 2.0, a.size.y - 4)
-	var bc: Color = CARD[Sk.ORDER.find(mk.cls)]
+	var bc: Color = CARD[Sk.ALL.find(mk.cls)]
 	poly([B.position, Vector2(B.end.x, B.position.y), B.end, Vector2(B.position.x, B.end.y)], [PAPER.lerp(bc, 0.25), PAPER.lerp(bc, 0.25), PAPER.lerp(bc, 0.75), PAPER.lerp(bc, 0.75)])
 	draw_rect(B, NAVY, false, 3.0)
 	keys["spin_"] = B
@@ -483,7 +485,7 @@ func _skill() -> void:
 	for i in 2:
 		var r := Rect2(L.position + Vector2(i * (L.size.x + 6) * 0.5, 50), Vector2((L.size.x - 6) * 0.5, 31))
 		keys["arm_%d" % i] = r
-		chip(r, Sk.CLASS[p.arms[i]].name, CARD[Sk.ORDER.find(p.arms[i])], arm_k == p.arms[i], 17)
+		chip(r, Sk.CLASS[p.arms[i]].name, CARD[Sk.ALL.find(p.arms[i])], arm_k == p.arms[i], 17)
 	var H: Array = pf.hand(sel, arm_k)
 	var arts: int = pf.arts(sel, arm_k).size() # these the weapon brings
 	for i in 4:
@@ -516,8 +518,8 @@ func _skill() -> void:
 	var R := Rect2(a.end.x - (330 if tight else 372), a.position.y, 330 if tight else 372, a.size.y)
 	var M := Rect2(L.end.x + 18, a.position.y, R.position.x - L.end.x - 36, a.size.y)
 	for x in [L.end.x + 9, R.position.x - 9]: rule(Vector2(x, a.position.y), Vector2(x, a.end.y))
-	var groups := {"tank": "ดาบเดี่ยว", "swift": "มีดคู่", "mage": "ไม้เท้า", "great": "ดาบใหญ่", "all": "ติดตัว"}
-	var gw := (M.size.x - 4 * 6) / 5.0
+	var groups := {"tank": "ดาบเดี่ยว", "swift": "มีดคู่", "mage": "ไม้เท้า", "great": "ดาบใหญ่", "fist": "หมัด", "all": "ติดตัว"}
+	var gw := (M.size.x - 5 * 6) / 6.0
 	var x := M.position.x
 	for g in groups:
 		var r := Rect2(x, M.position.y, gw, 42)
@@ -571,7 +573,7 @@ func _skill() -> void:
 	var y := V.end.y
 	ink(Vector2(R.position.x, y + 38), s.name, 30, NAVY, 0, true, R.size.x - 80)
 	if not holy: ink(Vector2(R.end.x, y + 37), "Lv.%d" % (pf.skill_lv(id) if not own else pf.art_lv(sel, arm_k)), 25, STAMP, 2, true)
-	y += 44 + para(Rect2(R.position.x, y + 48, R.size.x, 60), s.txt, 18, NAVY)
+	y += 44 + para(Rect2(R.position.x, y + 48, R.size.x, 60), s.txt + ("  ใช้ตอนมือเปล่าเท่านั้น" if not Sk.fits(id, "") else ""), 18, NAVY)
 	if not pas: ink(Vector2(R.position.x, y + 24), "คูลดาวน์ %d วิ" % int(s.cd) + ("   แรง %d%%" % roundi(s.dmg * 100.0 * s.get("hits", 1) * s.get("count", 1)) if s.has("dmg") else ""), 17, Color(NAVY, 0.72))
 	rule(Vector2(R.position.x, y + 38), Vector2(R.end.x, y + 38))
 	y += 68
@@ -702,7 +704,7 @@ func _options() -> void:
 # ---------------------------------------------------------------- the page of the master
 const TOGGLES := [["god", "อมตะ"], ["one", "ตีทีเดียวตาย"], ["cd", "สกิลไม่มีคูลดาวน์"], ["meter", "เกจเต็มตลอด"]]
 const STEPS := {"foe_hp": ["เลือดศัตรู", [0.25, 0.5, 1.0, 2.0, 4.0]], "foe_dmg": ["ความแรงศัตรู", [0.0, 0.5, 1.0, 2.0]]}
-const WISHES := [["gold", "ทอง +1,000,000"], ["stone", "หิน +500"], ["drink", "ยา +20"], ["lv1", "เลเวล +1"], ["lv10", "เลเวล +10"], ["book", "หนังสือสกิลครบ 55 เล่ม"], ["maxs", "สกิลทุกตัวเลเวล 10"], ["relic", "ของเทพครบ 12 ชิ้น"], ["coat", "ชุดเซ็ตของอาวุธที่ถือ"], ["pets", "ผู้รับใช้ครบ 9 ตัว"], ["tome", "สุ่มหนังสือใหม่ 1 เล่ม"], ["open", "ปลดล็อกทุกด่าน"], ["chest", "หีบทุกใบกลับมา"], ["calm", "ล้างของธรรมดา"]]
+const WISHES := [["gold", "ทอง +1,000,000"], ["stone", "หิน +500"], ["drink", "ยา +20"], ["lv1", "เลเวล +1"], ["lv10", "เลเวล +10"], ["book", "หนังสือสกิลครบ 61 เล่ม"], ["maxs", "สกิลทุกตัวเลเวล 10"], ["relic", "ของเทพครบ 12 ชิ้น"], ["coat", "ชุดเซ็ตของอาวุธที่ถือ"], ["pets", "ผู้รับใช้ครบ 9 ตัว"], ["tome", "สุ่มหนังสือใหม่ 1 เล่ม"], ["open", "ปลดล็อกทุกด่าน"], ["chest", "หีบทุกใบกลับมา"], ["calm", "ล้างของธรรมดา"]]
 func _master() -> void:
 	var a := head("หน้าแอดมิน")
 	var c: Dictionary = main.prof.cheat

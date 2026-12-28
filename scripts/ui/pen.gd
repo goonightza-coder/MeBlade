@@ -90,7 +90,7 @@ func icon(id: String, c: Vector2, r: float, col: Color) -> void:
 ## The picture of a skill or a key.
 static var _signs := {} # the painted pictures of the weapon skills
 func ic(id: String, c: Vector2, r: float, col: Color) -> void:
-	if id.begins_with("w_") or id.begins_with("sv_"):
+	if id.begins_with("w_") or id.begins_with("sv_") or id.begins_with("n_"):
 		if not _signs.has(id): _signs[id] = load("res://assets/icons/sk_%s.png" % id) if ResourceLoader.exists("res://assets/icons/sk_%s.png" % id) else null
 		if _signs[id]:
 			draw_texture_rect(_signs[id], Rect2(c - Vector2.ONE * r * 1.25, Vector2.ONE * r * 2.5), false, Color(1, 1, 1, col.a))
@@ -163,6 +163,29 @@ func ic(id: String, c: Vector2, r: float, col: Color) -> void:
 		"p_res": icon("aegis", c, r * 0.95, col); ln.call([-0.20, -0.06, 0, 0.14, 0.20, -0.06], 0.09); ln.call([-0.20, -0.26, 0, -0.06, 0.20, -0.26], 0.09)
 		"p_dash":
 			for i in 2: ln.call([-0.50 + i * 0.44, -0.42, -0.10 + i * 0.44, 0, -0.50 + i * 0.44, 0.42], 0.15)
+		"fist": # seen from the front: four fingers and the thumb across them
+			for i in 4: pg.call([-0.60 + i * 0.30, -0.42 + 0.05 * absf(i - 1.4), -0.34 + i * 0.30, -0.42 + 0.05 * absf(i - 1.4), -0.34 + i * 0.30, 0.10, -0.60 + i * 0.30, 0.10])
+			pg.call([-0.60, 0.17, 0.10, 0.17, 0.26, 0.30, 0.14, 0.42, -0.50, 0.42]); pg.call([0.34, 0.16, 0.56, 0.16, 0.46, 0.60, -0.40, 0.60, -0.46, 0.49, 0.18, 0.49])
+		"f_guard":
+			for sg in [-1.0, 1.0]: ln.call([0.16 * sg, -0.44, 0.40 * sg, 0.56], 0.20); ci.call(0.16 * sg, -0.44, 0.19)
+			ln.call([-0.66, -0.36, -0.50, -0.60], 0.08); ln.call([0.66, -0.36, 0.50, -0.60], 0.08)
+		"f_hundred":
+			ic("fist", c + Vector2(0.24, 0.20) * r, r * 0.66, col); ic("fist", c + Vector2(-0.34, -0.10) * r, r * 0.46, Color(col, 0.65)); ic("fist", c + Vector2(0.10, -0.50) * r, r * 0.36, Color(col, 0.45))
+		"f_sky":
+			ic("fist", c + Vector2(0, -0.22) * r, r * 0.70, col)
+			for i in 3: ln.call([-0.34 + i * 0.34, 0.36, -0.34 + i * 0.34, 0.70 - 0.12 * absf(i - 1)], 0.10, Color(col, 0.7))
+		"f_wind":
+			pg.call([-0.40, 0.56, -0.44, 0.02, 0.24, 0.02, 0.20, 0.56])
+			for i in 4: ln.call([-0.37 + i * 0.18, 0.06, -0.37 + i * 0.18, -0.52 + 0.07 * absf(i - 1.4)], 0.14)
+			ln.call([-0.40, 0.36, -0.66, -0.04], 0.14)
+			for i in 2: ar.call(0.16, 0.0, 0.34 + 0.20 * i, -0.8, 0.8, 0.08, Color(col, 0.8 - 0.3 * i))
+		"f_moon": ar.call(0, 0, 0.60, -2.6, 1.2, 0.13); pg.call([-0.22, -0.52, 0.0, -0.52, 0.04, 0.10, 0.44, 0.22, 0.46, 0.42, -0.24, 0.42])
+		"f_quake":
+			pg.call([-0.24, -0.66, 0.0, -0.66, 0.02, -0.10, 0.40, 0.02, 0.42, 0.20, -0.26, 0.20])
+			for i in 2: ln.call([-0.40 - 0.18 * i, 0.38 + 0.20 * i, -0.12, 0.32 + 0.20 * i, 0.10, 0.42 + 0.20 * i, 0.40 + 0.18 * i, 0.34 + 0.20 * i], 0.10, Color(col, 1.0 - 0.35 * i))
+		"f_soar":
+			ln.call([-0.20, 0.10, 0.36, -0.30, 0.20, 0.44], 0.22); ci.call(0.36, -0.30, 0.15)
+			for i in 3: ln.call([-0.70, -0.36 + i * 0.30, -0.34, -0.36 + i * 0.30], 0.08, Color(col, 0.7))
 		_: ic0(id, c, r, col)
 
 ## the skills of the gods borrow the picture of a kindred one and get rays around it

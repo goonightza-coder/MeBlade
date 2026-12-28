@@ -33,7 +33,7 @@ var acts := [] # {n, t, dur, wait, f}
 var flocks := {} # whose -> Flock
 ## Called every frame for everybody on the field.
 func keep(h, r: Node3D) -> void:
-	var kind: String = r.get_meta("swarm", "")
+	var kind: String = r.get_meta("swarm", "") if not r.has_meta("blade") else "" # a nano machine is out instead
 	var q: Flock = flocks.get(h.id)
 	if q and (q.kind != kind or not is_instance_valid(q.n)):
 		q.free_()

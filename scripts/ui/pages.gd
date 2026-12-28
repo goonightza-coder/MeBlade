@@ -145,7 +145,7 @@ func press(k: String) -> void:
 	elif k.begins_with("i_"):
 		pick = int(k.substr(2))
 	elif k.begins_with("fs_"):
-		f_slot = k.substr(3)
+		f_slot = k.substr(3).strip_edges()
 		scroll = 0.0
 	elif k == "fset":
 		f_set = not f_set
@@ -183,6 +183,12 @@ func press(k: String) -> void:
 			pf.off_shield(sel)
 			main.changed()
 			say_here("ถอดโล่แล้ว มือว่างได้โบนัสแทน" if not pf.free_hand(sel).is_empty() else "ถอดโล่แล้ว", GOOD)
+			return
+		if t.slot == "weapon" and had == sel: # nor does one need a weapon
+			pf.strip(t.cls, sel)
+			pf.crew[sel].cls = "fist" # one tries it at once
+			main.changed()
+			say_here("ถอดแล้ว สู้มือเปล่า แรงตามเลเวลและกำไล", GOOD)
 			return
 		pf.wear(t, sel, 1 if k == "wear2" else 0)
 		if t.slot == "weapon": pf.crew[sel].cls = t.cls # one tries it at once
@@ -343,7 +349,7 @@ func _offers() -> Array:
 	match shelf:
 		"arm":
 			for x in ["weapon", "armor", "shield"]:
-				for g in 3: o.append(pf.thing(x, g, pf.lv, wares if wares != "" else pf.crew[sel].cls))
+				for g in 3: o.append(pf.thing(x, g, pf.lv, wares if wares != "" else pf.steel(sel)))
 		"gem":
 			for x in ["ring", "neck", "ear", "brace"]:
 				for g in 3: o.append(pf.thing(x, g, pf.lv, "", r))
@@ -632,7 +638,7 @@ func _gear() -> void:
 	var i := 0
 	var arms: Array = pf.arms(sel)
 	for s in arms + ["armor", "shield", "ear", "neck", "ring", "brace"]:
-		var arm: bool = s in arms
+		var arm: bool = i < 2
 		if s == "shield" and not pf.may_shield(sel):
 			i += 1
 			continue
@@ -641,15 +647,16 @@ func _gear() -> void:
 		if t.is_empty():
 			draw_rect(r, Color(NAVY, 0.05))
 			draw_rect(r, Color(NAVY, 0.30), false, 1.5)
-			keys["fs_" + ("weapon" if arm else s)] = r
+			keys["fs_" + ("weapon" if arm else s) + (" " if i == 1 else "")] = r # a key of its own for the second
+			if s == "fist": sign_("fist", r.get_center(), 21, KIND_INK[4])
 			if s == "shield": ink(r.get_center() + Vector2(0, 6), "มือว่าง", 15, Color(NAVY, 0.62), 1)
 		else:
 			keys["i_%d" % t.id] = r
 			tile(t, r, t.id == pick)
-		if arm and s == c_: # this one is in the hand
+		if arm and i == arms.find(c_): # this one is in the hand
 			draw_rect(Rect2(r.end.x - 26, r.end.y - 20, 26, 16), LEAF)
 			ink(Vector2(r.end.x - 13, r.end.y - 7), "ถือ", 13, PAPER, 1, true)
-		ink(r.position + Vector2(29, 73), "อาวุธ %d" % (i + 1) if arm else Pf.SNAME[s], 14, Color(NAVY, 0.80), 1)
+		ink(r.position + Vector2(29, 73), ("มือเปล่า" if s == "fist" else "อาวุธ %d" % (i + 1)) if arm else Pf.SNAME[s], 14, Color(NAVY, 0.80), 1)
 		i += 1
 	var sky := Color(0.08, 0.50, 0.78)
 	var fr := Rect2(f.position + Vector2(6, f.size.y - 54), Vector2(48, 48))
@@ -770,7 +777,7 @@ func _gear() -> void:
 		keys["wear"] = wr
 		draw_rect(wr, LEAF if not mine else PAPER.lerp(LEAF, 0.14))
 		draw_rect(wr, LEAF, false, 2.0)
-		ink(wr.get_center() + Vector2(0, 9), ("ถอดโล่" if t.slot == "shield" else "ใส่อยู่") if mine else "สวมใส่", 25, PAPER if not mine else LEAF, 1, true)
+		ink(wr.get_center() + Vector2(0, 9), ("ถอดโล่" if t.slot == "shield" else "ถอดอาวุธ" if t.slot == "weapon" else "ใส่อยู่") if mine else "สวมใส่", 25, PAPER if not mine else LEAF, 1, true)
 	var free: bool = pf.owner_of(t) < 0
 	var sl := Rect2(R.position.x + 204, R.end.y - 54, R.size.x - 204, 54)
 	keys["sell"] = sl
@@ -801,6 +808,9 @@ func _about(t: Dictionary, now: Dictionary, mine: bool, I: Rect2) -> void:
 		var c1: String = pf.crew[sel].cls if pf.crew[sel].cls in Sk.ONE else pf.arms(sel).filter(func(q): return q in Sk.ONE)[0]
 		var fr: Array = pf.free_gift(sel, c1)
 		line_(Vector2(I.position.x, y - 2), "ไม่ใส่โล่ ได้แทน: %s +%.0f%%%s" % [Pf.WORD[fr[0]], fr[1], " ตีไวขึ้น 12%" if c1 == "tank" else ""], 16, I.size.x, Color(1.0, 0.80, 0.34))
+		y += 24
+	if t.slot == "brace": # it stands in for the weapon of bare hands
+		line_(Vector2(I.position.x, y - 2), "มือเปล่าแรงขึ้นอีก +%.0f%%" % (Sk.FIST[t.g] * (1.0 + 0.03 * (t.lv - 1)) * (1.0 + 0.08 * t.up)), 16, I.size.x, Color(1.0, 0.80, 0.34))
 		y += 24
 	draw_line(Vector2(I.position.x, y - 12), Vector2(I.end.x, y - 12), Color(PALE, 0.15), 1.0)
 	y += 10
@@ -970,7 +980,7 @@ func _shop() -> void:
 			var c: String = Sk.ORDER[i]
 			var r := Rect2(a.position + Vector2(652 + i * kw, 0), Vector2(kw - 6, 40))
 			keys["kind_" + c] = r
-			chip(r, Sk.CLASS[c].name, KIND_INK[i], c == (wares if wares != "" else pf.crew[sel].cls), 16)
+			chip(r, Sk.CLASS[c].name, KIND_INK[i], c == (wares if wares != "" else pf.steel(sel)), 16)
 	if shelf == "set":
 		_shop_sets(a)
 		return
