@@ -396,7 +396,7 @@ func ghost(r: Node3D, c: Array, dur := 0.45, k := 1.0) -> void:
 	if _ghosts.size() >= (1 if quiet else 2 if r.has_meta("nano") else 3): # each one costs as much as a whole person
 		return
 	_ghosts.append(now + int(dur * 1000.0))
-	for m in Figs.parts(r).slice(0, 2) if not r.has_meta("nano") else [r.get_meta("nano").mi]: # body and hair are enough, of a machine its plates
+	for m in Figs.parts(r).slice(0, 2) if not r.has_meta("nano") else [r.get_meta("nano").cast]: # body and hair are enough, of a suit what throws its shadow
 		var n := MeshInstance3D.new()
 		var xf: Transform3D = m.global_transform
 		if m.skin:
@@ -579,7 +579,7 @@ func shot(id: String, k: float, col := ICE) -> Node3D:
 
 ## Leaves something behind on the way.
 func trace(id: String, at: Vector3, was: Vector3) -> void:
-	if id.begins_with("n_") or id.begins_with("ng_") or id.begins_with("nd_"):
+	if id.begins_with("n_"):
 		nano.trace(id, at, was)
 		return
 	if id.begins_with("sv_"):

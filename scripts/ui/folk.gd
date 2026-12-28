@@ -46,7 +46,10 @@ func press_more(k: String) -> bool:
 		pf.crew[sel].fly = k.substr(4)
 		main.keep()
 		say_here("บินด้วย %s แล้ว" % Pf.title(pf.flyer(sel).item), GOOD)
-	elif k == "asgod": as_god = not as_god
+	elif k == "asgod":
+		as_god = not as_god
+		as_nano = false
+	elif k == "asnano": as_nano = not as_nano
 	elif k == "near": booth_near = not booth_near
 	elif k.begins_with("shelf_"):
 		shelf = k.substr(6)

@@ -26,7 +26,7 @@
 - ออปชัน 1 ถึง 5 อย่างตามเกรด (14 ชนิด มีออปชันทองแรงขึ้นครึ่งเท่า) พลังพิเศษ 14 แบบ สุ่มออปชันใหม่ได้
 - 18 เซ็ต ครบ 2 / 4 / 6 ชิ้นได้โบนัส ครบ 6 ท่าเฉพาะของอาวุธเปลี่ยนรูป และมีของลอยหลังตัว
 - ผู้รับใช้ 9 ตัว เรียกหรือเก็บได้ตลอด ตามไปช่วยสู้เองด้วยสกิลตัวละ 2 ท่า ขี่ได้ทุกตัวทั้งวิ่งบนพื้นและบินขึ้นฟ้า ยิงและใช้สกิลจากบนหลังได้ มีสายใย 10 ขั้น หมาป่าได้ตั้งแต่แรก ตัวอื่นได้จากบอสประจำที่หรือทำสัญญาด้วยทอง
-- หุ่นนาโน 6 แบบ (เอจิส ชาโดว์ ดิวีน ไททัน มีเทียร์ เน็กซัส) ตอนไม่สวมเป็นดาบพลังงาน ปืน โล่ และโดรน 4 ตัวที่ยิงและกันให้เอง กดปุ่มเดิมแล้วชิ้นส่วนบินมาประกอบเป็นหุ่นบนตัว มีสกิลของตัวเอง 4 ท่า บินได้โดยไม่ต้องใช้ดาบ ถอดได้ตลอด
+- อาวุธนาโน 4 ชิ้น (ดาบปีกเทวทูต ดาบมหาเพลิงจักรพรรดิ กระบี่เคียวมรกต ดาบคู่อัสนี) ถือฟันและตีบวกได้เหมือนอาวุธอื่น กดแปลงร่างแล้วอาวุธคลี่เป็นเกราะเต็มตัวมีปีกกับสกิล 4 ท่าของตัวเอง กดอีกครั้งกลับเป็นอาวุธ ตอนบินโดยไม่แปลงร่างออกมาแค่ปีก เปลี่ยนไปถืออาวุธอื่นแล้วแปลงไม่ได้ ได้จากบอสประจำที่หรือสร้างด้วยทอง
 - ร่างเทพ: ใส่ของเทพแล้วกดเปลี่ยนร่างไปกลับได้ตลอด แม้ตอนบิน
 - บิน: ใช้อาวุธหรือโล่เกรดหายากขึ้นไป หรือของเทพที่มีปีก
 - ผู้พิทักษ์ 10 ตัวยืนเฝ้าระหว่างทางในดันเจี้ยน ล้มแล้วได้ของ แต่ไม่ล้มก็ผ่านได้
@@ -81,9 +81,10 @@ push เข้า branch `store` แล้ว `.github/workflows/store.yml` จ�
 | ผู้รับใช้: ความเร็ว พร ราคา ที่มา (ตาราง) | `scripts/play/pets.gd` สกิล `sv_*` อยู่ใน `skills.gd` สมองและขาอยู่ใน `scripts/play/servant.gd` |
 | ท่าเดิน วิ่ง บิน กัดของผู้รับใช้ / หน้าตาสกิล / หน้าเมนู | `scripts/body/pet.gd` / `scripts/fx/pets.gd` / `scripts/ui/beasts.gd` |
 | โมเดลผู้รับใช้ | `tools/art/beasts` (`wolf_game.py` `tiger_game.py` `soul_game.py` `qilin_game.py` `pega_game.py` `lion_game.py` `bird_game.py` `drag_game.py` `lava_game.py` ใช้ Blender แบบ `pip install bpy` แก้โฟลเดอร์ปลายทางใน `herd.py` ก่อน) แล้ว `bake_beast.gd -- ไฟล์.bin ชื่อ` สีของแสงอยู่ใน `LIGHT` ของ `scripts/body/pet.gd` รูปหน้าและไอคอนจาก `tools/art/icons_pets.tscn` |
-| หุ่นนาโน: ตัวเลขปืน โดรน โล่ พร ราคา ที่มา | `scripts/play/nano.gd` สกิล `n_*` อยู่ใน `skills.gd` กติกาใน `battle.gd` (transform, _nano) |
-| หุ่นนาโน: การประกอบบนตัว / อาวุธลอย / เอฟเฟกต์ / หน้าเมนู | `scripts/body/suit.gd` / `scripts/fx/nano_kit.gd` / `scripts/fx/nano.gd` / `scripts/ui/beasts.gd` (_nanos) |
-| โมเดลหุ่นนาโน | `tools/art/nano` (`rob.py` ชิ้นส่วน `nanogame.py` ส่งออก `bake.gd` ทำเป็นไฟล์เกม `icons.py` ไอคอน) ดูภาพด้วย `tools/view_nano.tscn` |
+| อาวุธนาโน: ค่า ราคา ที่มา ความเร็วบิน เงินคืนของหุ่นรุ่นเก่า | `scripts/play/nano.gd` สกิล `n_*` อยู่ใน `skills.gd` กติกาใน `battle.gd` (transform) |
+| อาวุธนาโน: การประกอบบนตัวกับปีก / แสงและร่องรอย / ชั้นในร้าน | `scripts/body/suit.gd` / `scripts/fx/nano.gd` / `scripts/ui/pages.gd` (_shop_nano) สีและการประกอบอยู่ใน `shaders/people/nano*.gdshader` |
+| โมเดลอาวุธนาโน | `tools/art/nano/studio` (Blender แบบ `pip install bpy`: `v13.py` ทั้งสี่ตัว ชิ้นส่วนใน `shard.py` `v4.py` ถึง `v11.py` `togame.py ชื่อ` ส่งออก) แล้ว `bake.gd` ลง `assets/nano` ไอคอน `icons.py` ดูภาพด้วย `tools/view_nano.tscn` |
+| หัว ผม และภาพระบายของคน | `tools/art/heads/vroid.py` อ่านโมเดล VRoid แล้ว `bake_heads.gd` ลง `assets/people` ที่มาและสิทธิ์อยู่ใน `tools/art/heads/LICENSES.md` ทรงตัวผอมทำด้วย `tools/art/slender.gd` (รันครั้งเดียวต่อชุดใหม่) |
 | ท่ายืนของคน | `scripts/body/stance.gd` (ease ตอนสงบ ready_ ตอนถืออาวุธ) |
 | โมเดลอาวุธ โล่ เกราะ ของลอยหลัง สัตว์แสงของเซ็ต | `tools/art/arms/make.py` สีอยู่ใน `colours.py` แล้วแปลงด้วย `bake.gd -- /tmp/meblade_art/sets sets` ไอคอนถ่ายด้วย `tools/art/icons_sets.tscn` |
 | ลำดับเหตุการณ์ ของรางวัล | `scripts/play/story.gd` |
@@ -127,4 +128,4 @@ godot --headless --fixed-fps 30 res://tools/play.tscn
 
 ฟอนต์ Kanit ใช้สิทธิ์ SIL OFL (`assets/fonts/Kanit_OFL.txt`)
 
-ที่มาของชิ้นส่วน: หัวและผมดัดแปลงจากโมเดลตัวอย่าง VRoid (CC0) โครงร่างคนจาก MakeHuman (CC0) ท่าเคลื่อนไหวแปลงจาก Universal Animation Library 1 และ 2 โดย Quaternius (CC0) โครงร่างหมาป่า ม้า และกวางของผู้รับใช้ดัดแปลงจาก Ultimate Animated Animals โดย Quaternius (CC0) ชุด อาวุธ และเอฟเฟกต์ทำเอง
+ที่มาของชิ้นส่วน: หัวและผมดัดแปลงจากโมเดล VRoid ฟรี 10 ตัว (รายชื่อและสิทธิ์ใน `tools/art/heads/LICENSES.md`) โครงร่างคนจาก MakeHuman (CC0) ท่าเคลื่อนไหวแปลงจาก Universal Animation Library 1 และ 2 โดย Quaternius (CC0) โครงร่างหมาป่า ม้า และกวางของผู้รับใช้ดัดแปลงจาก Ultimate Animated Animals โดย Quaternius (CC0) ชุด อาวุธ และเอฟเฟกต์ทำเอง

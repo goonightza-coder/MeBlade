@@ -61,11 +61,9 @@ class Hero:
 	var quick := 1.0 # the time between cuts, a free hand makes it shorter
 	var god := {} # what he can turn into
 	var god_t := 0.0 # 1 in the shape of a god; it lasts until one wants to go back
-	var nano := "" # the machine that is out, see nano.gd
+	var nano := "" # the nano weapon in the hand, see nano.gd
 	var nano_lv := 1
 	var suit := false # it is worn
-	var gun_t := 0.6 # until its gun and its drones shoot again
-	var fly_t := 0.4
 	var turn := false # wants to change shape as soon as the feet are down
 	var super_m := 0.0
 	var cdmg := 0.0 # what a lucky blow does on top
@@ -212,7 +210,7 @@ func arm(q: Dictionary, h: Hero = me) -> void:
 	if h.god.is_empty() and h.god_t > 0.0: _mortal(h)
 	h.nano_lv = q.get("nano_lv", 1)
 	if q.get("nano", "") != h.nano:
-		if q.get("nano", "") == "" and h.suit: _strip(h)
+		if h.suit: _strip(h) # the suit is made of the weapon in the hand
 		h.nano = q.get("nano", "")
 	if h.nano != "": for id in Nano.NANO[h.nano].skills: h.skill[id] = h.nano_lv
 	h.hp = h.hp_max * clampf(part, 0.05, 1.0)
@@ -585,8 +583,8 @@ func _mortal(h: Hero) -> void:
 	h.god_t = 0.0
 	happened.emit("god", {"by": h, "on": false})
 
-# ------------------------------------------------ nano machines
-## The arms close round the body, or go back into the air. The gifts of putting it on only come again after a while, as with the gods.
+# ------------------------------------------------ nano weapons
+## The weapon closes round the body, or the suit goes back into it. The gifts of putting it on only come again after a while, as with the gods.
 func transform(h: Hero = me) -> bool:
 	if h.nano == "" or not h.alive() or h.wait.get("turn", 0.0) > 0.0 or h.body.leaping(): return false
 	h.wait.turn = 0.9
@@ -613,47 +611,8 @@ func transform(h: Hero = me) -> bool:
 func _strip(h: Hero) -> void:
 	h.suit = false
 	happened.emit("suit", {"by": h, "on": false, "kind": h.nano})
-## Whom the gun and the drones look at: only somebody who is in the fight already, they do not start one.
-func prey(h: Hero = me) -> Foe:
-	var o: Foe = null
-	var near := Nano.FAR
-	var up: float = 8.0 if h.body.riding else 4.0
-	for f in foes:
-		if not f.alive() or f.locked or f.still or absf(f.pos.y - h.body.position.y) > up * 2.0: continue
-		if h.calm > 3.0 and (f.st == IDLE or f.tgt != h): continue
-		var d: float = flat(f.pos, h.body.position) - f.k.rad
-		if d < near and world.ray(h.body.position + Vector3(0, 1.6, 0), f.pos + Vector3(0, 1.2, 0)) > 0.97:
-			near = d
-			o = f
-	return o
-func _nano(h: Hero, dt: float) -> void:
-	h.gun_t -= dt
-	h.fly_t -= dt
-	if h.nano == "" or not h.alive() or h.has("hide") or (h.gun_t > 0.0 and h.fly_t > 0.0): return
-	var f := prey(h)
-	if f == null:
-		h.gun_t = maxf(h.gun_t, 0.15)
-		h.fly_t = maxf(h.fly_t, 0.15)
-		return
-	var n: Dictionary = Nano.NANO[h.nano]
-	var k: float = Nano.might(h.nano_lv) * (1.35 if h.suit else 1.0)
-	var to: Vector3 = f.pos + Vector3(0, 1.05 + f.air, 0)
-	if h.gun_t <= 0.0:
-		h.gun_t = n.gun[0] * rng.randf_range(0.92, 1.08)
-		_bullet(h, "ng_" + h.nano, Nano.WORN_GUN if h.suit else Nano.GUN, -1, to, f, n.gun, k)
-	if h.fly_t <= 0.0:
-		h.fly_t = n.drone[0] * rng.randf_range(0.92, 1.08)
-		h.set_meta("next", (h.get_meta("next", -1) + 1) % 4)
-		var i: int = h.get_meta("next")
-		_bullet(h, "nd_" + h.nano, Nano.WORN_DRONE[i] if h.suit else Nano.DRONE[i], i, to, f, n.drone, k)
-func _bullet(h: Hero, id: String, from: Vector3, i: int, to: Vector3, f: Foe, q: Array, k: float) -> void:
-	var o: Vector3 = h.body.position + from.rotated(Vector3.UP, h.body.yaw)
-	o += (to - o).normalized() * 0.35
-	_shot(h, id, o, (to - o).normalized(), q[2], q[1] * k, f, q[3])
-	happened.emit("shoot", {"by": h, "i": i, "at": o, "to": to})
 ## What else a shot does besides hurting.
 func _of_shot(w: Dictionary) -> Dictionary:
-	if w.id.begins_with("ng_") or w.id.begins_with("nd_"): return {"tick": true, "drain": 0.10} if w.id == "nd_shadow" else {"tick": true}
 	if w.id.begins_with("n_") and S.SKILL[w.id].has("drain"): return {"drain": S.SKILL[w.id].drain}
 	return {}
 
@@ -1058,7 +1017,6 @@ func tick(dt: float) -> void:
 			combo = 0
 			combo_dmg = 0.0
 	_live(me, dt)
-	_nano(me, dt)
 	if pet:
 		_live(pet, dt)
 		if on_pet(): pet.body.carry(self, pet, dt)
@@ -1594,16 +1552,11 @@ func _hurt(h: Hero, f: Foe, dmg: float, way := Vector3.ZERO) -> bool:
 		h.safe = 0.2
 		happened.emit("blocked", {"by": h, "foe": f, "neat": false, "broke": false, "aegis": true})
 		return true
-	if h.nano != "" and h.wait.get("wall", 0.0) <= 0.0: # the shield of light takes one blow, then it has to gather itself
-		h.wait.wall = Nano.NANO[h.nano].ward * (0.75 if h.suit else 1.0)
-		h.safe = 0.2
-		happened.emit("blocked", {"by": h, "foe": f, "neat": false, "broke": false, "aegis": true, "ward": true})
-		return true
 	var d: float = dmg * rng.randf_range(0.9, 1.1) * (1.0 - h.def)
 	if h.has("stone"): d *= 0.5
 	if h.perk.has("giant") and h.hp > h.hp_max * 0.7: d *= 0.8
 	if h.god_t > 0.0: d *= 0.65
-	elif h.suit: d *= 0.62 if h.nano != "titan" else 0.52
+	elif h.suit: d *= Nano.NANO[h.nano].hard
 	if h.ai: d *= 0.6
 	if h.hold and h.cls == "great": d *= 0.7
 	if rule.get("god", false): d = 0.0

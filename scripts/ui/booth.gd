@@ -50,19 +50,23 @@ func _place(face: bool, tall: float) -> void:
 	else: cam.look_at_from_position(Vector3(0, 1.25, 5.4 if not wide else 8.2), Vector3(0, 1.10 if not wide else 1.35, 0))
 
 ## q: {who, cls, arm, coat, shield, me}; god: the parts of a shape. Call it every frame the figure is wanted.
-func stand(q: Dictionary, god := {}, armed := true, face := false, fly := {}) -> Texture2D:
+## nano: the suit of a nano weapon over it.
+func stand(q: Dictionary, god := {}, armed := true, face := false, fly := {}, nano := "") -> Texture2D:
 	_seen = 0
 	near = face
-	wide = god.has("back") or not fly.is_empty()
-	var s := str(q) + str(god) + str(armed) + (str(fly.key) + str(fly.item.id) if not fly.is_empty() else "")
+	wide = god.has("back") or not fly.is_empty() or nano != ""
+	var s := str(q) + str(god) + str(armed) + (str(fly.key) + str(fly.item.id) if not fly.is_empty() else "") + nano
 	if s != _sign and _wait.is_empty():
 		_sign = s
 		_build(q, god, armed)
+		if nano != "": Suit.put(act.rig, nano, true)
+		if nano != "" or fly.has("nano"): Suit.wings(act.rig, nano if nano != "" else fly.nano, true)
 		if not fly.is_empty():
 			var base := Node3D.new()
 			add_child(base)
 			mount = Flyer.put(fly, act.rig, base) + [base]
 			act.ride(true, Flyer.KIND[fly.kind])
+			if fly.has("nano"): act.arm(true, true)
 			act.stance.w = 1.0
 			act.air = Vector3(0.7, 0, 0)
 	_was = q
@@ -91,52 +95,8 @@ func beast(k: String, pose: String, q := {}) -> Texture2D:
 			act.stance.w = 1.0
 	_pose = pose
 	return get_texture()
-## A nano machine: its arms round somebody ("arms"), worn ("worn") or in the air ("fly").
 const Suit = preload("res://scripts/body/suit.gd")
-const Kit = preload("res://scripts/fx/nano_kit.gd")
-const Nano = preload("res://scripts/play/nano.gd")
-var suit := "" # which one is shown
-var kit: Kit
-func machine(k: String, pose: String, q: Dictionary) -> Texture2D:
-	_seen = 0
-	var s := "nano" + k + str(q)
-	if s != _sign and _wait.is_empty():
-		_clear()
-		_sign = s
-		_build(q, {}, true, false)
-		size = Vector2i(760, 600)
-		if flock: flock.free_()
-		flock = null
-		suit = k
-		kit = Kit.new(k, self)
-		if pose != "arms": Suit.put(act.rig, k, true)
-		_far = 0.0
-	_pose = pose
-	return get_texture()
-func _show_nano(dt: float) -> void:
-	var r = act.rig
-	var fly := _pose == "fly"
-	if _pose == "arms": Suit.off(r)
-	else: Suit.put(r, suit)
-	Suit.blade(r, suit, act.kind, _pose != "arms")
-	Suit.step(r, dt, 0.8 if fly else 0.0)
-	if act.riding != fly:
-		act.ride(fly, Nano.ride(suit))
-		act.arm(true, true)
-	act.air = Vector3(0.35, 0, 0)
-	act.lock = maxf(act.lock, 0.0)
-	act.tick(dt, Vector2.ZERO, PI - turn)
-	var up := 0.35 if fly else 0.0
-	r.position.y = lerpf(r.position.y, up, 1.0 - exp(-dt * 4.0))
-	r.rotation.x = 0.0
-	kit.tick(dt, r.position, r.rotation.y, 1.0, true, _pose != "arms" and r.get_meta("nano", {}).get("k", 0.0) > 0.25)
-	var far := 5.9 if _pose == "arms" else (5.9 if not fly else 6.6)
-	_far = far if _far == 0.0 else lerpf(_far, far, 1.0 - exp(-dt * 4.0))
-	cam.look_at_from_position(Vector3(0, 1.55, _far), Vector3(0, 1.22 if _pose == "arms" else 1.26, 0))
 func _clear() -> void:
-	suit = ""
-	if kit: kit.free_()
-	kit = null
 	for m in mount:
 		if is_instance_valid(m): m.queue_free()
 	mount = []
@@ -217,14 +177,7 @@ func tick(dt: float) -> void:
 		return
 	var on := _seen < 3
 	render_target_update_mode = SubViewport.UPDATE_ALWAYS if on else SubViewport.UPDATE_DISABLED
-	if on and suit != "" and act:
-		_show_nano(dt)
-	elif not on and suit != "":
-		_clear()
-		if act: act.rig.queue_free()
-		act = null
-		_sign = ""
-	elif on and animal:
+	if on and animal:
 		_show_beast(dt)
 	elif not on and animal:
 		_clear()
@@ -236,6 +189,7 @@ func tick(dt: float) -> void:
 		if near: cam.position += Vector3(-0.07, 0, 0.30)
 		act.lock = maxf(act.lock, 0.0)
 		act.tick(dt, Vector2.ZERO, PI - turn)
+		Suit.beat(act.rig, dt, 0.0, not mount.is_empty())
 		_float(dt)
 		if not mount.is_empty():
 			mount[-1].rotation.y = PI - turn

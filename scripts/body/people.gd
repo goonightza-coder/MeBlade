@@ -371,6 +371,16 @@ static func make(who: String, cls: String, tier := "l", coat := "r", me := {}, g
 		if q[0] == "fist": # nothing in the hands, but they close
 			both.fist = [[], 0.08, ""]
 			continue
+		if q[1].begins_with("n_"): # a nano weapon, see suit.gd
+			var hands := []
+			for at in (["weapon", "hd_l"] if q[0] == "swift" else ["weapon"]):
+				var m: MeshInstance3D = load("res://scripts/body/suit.gd").arm(q[1].substr(2), q[0], true)
+				r.b[at].add_child(m)
+				hands.append(m)
+				for i in m.mesh.get_surface_count(): extra.append(m.get_surface_override_material(i))
+			if q[0] in S.ONE: hands += shield
+			both[q[0]] = [hands, hands[0].mesh.get_aabb().end.y * hands[0].scale.y, ""]
+			continue
 		var held := arm_of(q[0], q[1])
 		var arm2: ShaderMaterial = arm
 		if info.box[held].size() > 4: arm2 = _mat("silk", {"c": load("res://assets/robes/%s_c.png" % held), "e": load("res://assets/robes/%s_e.png" % held)}, 0.0014)
@@ -489,7 +499,7 @@ static func take_arm(r: Rig, cls: String) -> void:
 		r.set_meta("arms", both[cls][0])
 		r.blade_len = both[cls][1]
 		r.set_meta("swarm", both[cls][2])
-		for a in both[cls][0]: a.visible = not r.has_meta("blade")
+		for a in both[cls][0]: a.visible = true
 ## What make() has to know besides the person himself, out of a look (main.look_of).
 static func more_of(q: Dictionary) -> Dictionary:
 	var o: Dictionary = q.me.duplicate()
@@ -547,5 +557,4 @@ static func _close(from: ArrayMesh, skin: Skin, skel: Skeleton3D) -> ArrayMesh:
 
 static func show_arms(r: Rig, on: bool) -> void:
 	for a in r.get_meta("arms", []):
-		a.visible = on and not r.has_meta("blade")
-	for a in r.get_meta("blade", []): a.visible = on # the arms of a nano machine take their place
+		a.visible = on

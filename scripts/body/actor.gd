@@ -54,7 +54,7 @@ func _easily(dt: float) -> void:
 func _rest() -> String:
 	if not armed: return "Idle_Loop"
 	if kind == "fist": return "Fist_Idle"
-	if rig.has_meta("blade"): return "Sword_Idle" # a nano machine: a blade in the hand and no shield on the arm
+
 	if kind in S.ONE and rig.has_meta("board"): return "Idle_Shield_Loop" if rig.get_meta("board") else ("Sword_Idle" if kind == "tank" else "Idle_Loop")
 	return REST.get(kind, "Sword_Idle")
 
@@ -70,21 +70,23 @@ func arm(on: bool, now := false) -> void:
 	if armed == on and not now:
 		return
 	armed = on
-	People.show_arms(rig, on and (not riding or stance.kind == "mount"))
+	People.show_arms(rig, on and (not riding or keeps))
 	People.fists(rig, on and kind == "fist")
 	rig.staff = 1.0 if on and kind == "mage" else 0.0
 	rig.carry(People.POSE.get(kind, []) if on else [], now)
 
 const Stance = preload("res://scripts/body/stance.gd")
 var stance := Stance.new()
+var keeps := false # does the weapon stay in the hand up there
 var blown := false # the cloth is still in the wind
 var air := Vector3.ZERO # while flying: speed 0..1, the curve, up or down
 
 func ride(on: bool, how := {}) -> void:
 	riding = on
+	keeps = how.get("pose", "") == "mount" or how.get("held", false)
 	lock = 0.0
 	next = []
-	People.show_arms(rig, armed and (not on or how.get("pose", "") == "mount")) # on the back of a servant the hands are free for the weapon
+	People.show_arms(rig, armed and (not on or keeps)) # on the back of a servant the hands are free for the weapon, on the wings of a nano weapon it is there anyway
 	rig.carry(People.POSE.get(kind, []) if armed and not on else [])
 	if on:
 		stance.kind = how.get("pose", "board")
