@@ -9,6 +9,7 @@ var trees := {} # square -> transforms
 var lamps := {}
 var prop := ShaderMaterial.new()
 var halo := ShaderMaterial.new()
+var wood: ShaderMaterial # what the trunks are made of; without it the plain paint of form.gdshader
 const Decor = "res://scripts/world/decor.gd"
 const Grass = preload("res://scripts/world/grass.gd")
 const Shapes = preload("res://scripts/world/form.gd")
@@ -26,6 +27,18 @@ func _materials() -> void:
 	prop.shader = load("res://shaders/world/prop.gdshader")
 	halo.shader = load("res://shaders/world/halo.gdshader")
 	halo.set_shader_parameter("glow", load("res://assets/world/glow.png"))
+
+static var _made := {}
+## The same shader with a switch thrown: REAL = light and gloss of real things, LITE = for weak phones.
+static func variant(n: String, words: Array) -> Shader:
+	var k := n + str(words)
+	if not _made.has(k):
+		var s := Shader.new()
+		var t: String = load("res://shaders/world/%s.gdshader" % n).code
+		var i := t.find("shader_type spatial;") + 20
+		s.code = t.substr(0, i) + "\n" + "\n".join(words.map(func(w): return "#define " + w)) + t.substr(i)
+		_made[k] = s
+	return _made[k]
 
 ## The stuff of crowns, shrubs and ivy.
 func _leaf_material(bloom: Vector3, shine := 0.06) -> ShaderMaterial:
@@ -57,15 +70,17 @@ func _groves(d: Dictionary, leaf: Material, tile: int, c1: Color, c2: Color, bar
 
 func _soft_tree(leaf: Material, tile: int, c1: Color, c2: Color, bark: Color, fine: bool, slim := false) -> ArrayMesh:
 	var m := Shapes.lists()
-	var w := func(l: Array, a: float, b: float): Shapes.sweep(m, l, [Vector2(a, a), Vector2((a + b) * 0.5, (a + b) * 0.5), Vector2(b, b)], Vector3(0, 0.1, 1), bark, Shapes.PLAIN, 6 if fine else 3, 2.0)
+	var w := func(l: Array, a: float, b: float): Shapes.sweep(m, l, [Vector2(a, a), Vector2((a + b) * 0.5, (a + b) * 0.5), Vector2(b, b)], Vector3(0, 0.1, 1), bark, Shapes.BARK if wood else Shapes.PLAIN, 6 if fine else 3, 2.0)
 	w.call([Vector3(0, -0.2, 0), Vector3(0.12, 1.4, 0.05), Vector3(0.0, 2.9, 0.1)], 0.62, 0.34)
 	if fine and not slim:
 		w.call([Vector3(0, 2.2, 0.1), Vector3(-0.7, 3.2, 0.4), Vector3(-1.5, 4.2, 0.6)], 0.30, 0.12)
 		w.call([Vector3(0, 2.4, 0.1), Vector3(0.8, 3.3, -0.2), Vector3(1.5, 4.3, -0.5)], 0.30, 0.12)
 		w.call([Vector3(0, 2.8, 0.1), Vector3(0.1, 3.8, 0.0), Vector3(0.0, 5.0, 0.0)], 0.32, 0.12)
-	var mt := ShaderMaterial.new()
-	mt.shader = load("res://shaders/world/form.gdshader")
-	mt.set_shader_parameter("noise", load("res://assets/world/fx_noise.png"))
+	var mt := wood
+	if mt == null:
+		mt = ShaderMaterial.new()
+		mt.shader = load("res://shaders/world/form.gdshader")
+		mt.set_shader_parameter("noise", load("res://assets/world/fx_noise.png"))
 	var me := Shapes.mesh(m, mt)
 	var g := Shapes.lists()
 	if slim: # a tall flame of leaves
@@ -84,10 +99,28 @@ func _soft_tree(leaf: Material, tile: int, c1: Color, c2: Color, bark: Color, fi
 	me.surface_set_material(1, leaf)
 	return me
 
-func _light_lamps(lamp: Mesh, at: Vector3, size: float, c: Color) -> void:
+## The same things near by and, with fewer points, further off. d = square -> transforms.
+func _near_far(a: Mesh, b: Mesh, d: Dictionary, to: float, at := 56.0) -> void:
+	var fine := {}
+	for c in d:
+		for x in d[c]:
+			var o: Vector3 = x[0].origin if x is Array else x.origin
+			var k := Vector2i(floori(o.x / 46.0), floori(o.z / 46.0))
+			if not fine.has(k):
+				fine[k] = []
+			fine[k].append(x)
+	for c in fine:
+		_ranged(_many(a, fine[c]), 0.0, at, false)
+		ranged.erase(get_child(get_child_count() - 1)) # the border between the two stays where it is
+		ranged.append(_ranged(_many(b, fine[c]), at, to, false))
+
+func _light_lamps(lamp: Mesh, at: Vector3, size: float, c: Color, far: Mesh = null) -> void:
 	var quad := QuadMesh.new()
+	if far:
+		_near_far(lamp, far, lamps, 170.0)
 	for k in lamps:
-		_ranged(_many(lamp, lamps[k]), 0.0, 170.0, false)
+		if far == null:
+			_ranged(_many(lamp, lamps[k]), 0.0, 170.0, false)
 		var l := []
 		for x in lamps[k]:
 			l.append(Transform3D(Basis.from_scale(Vector3.ONE * size), x * at))

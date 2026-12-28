@@ -9,7 +9,7 @@ const LEAF := Color(0.10, 0.58, 0.35)
 const GRADE_INK := [Color(0.42, 0.47, 0.58), Color(0.16, 0.48, 0.84), Color(0.76, 0.50, 0.05), Color(0.58, 0.26, 0.84), Color(0.84, 0.22, 0.17)]
 ## the files: page, icon, word, colour
 const FILES := [["gear", "sword", "อุปกรณ์", Color(0.88, 0.48, 0.06)], ["skill", "judge", "สกิล", Color(0.42, 0.30, 0.88)], ["pet", "paw", "ผู้รับใช้", Color(0.06, 0.50, 0.50)], ["quest", "banner", "ภารกิจ", Color(0.10, 0.58, 0.35)], ["map", "p_dash", "แผนที่", Color(0.08, 0.50, 0.78)], ["who", "clone", "ตัวละคร", Color(0.84, 0.26, 0.36)], ["set", "p_cd", "ตั้งค่า", Color(0.36, 0.42, 0.56)], ["shop", "", "ร้านค้า", Color(0.72, 0.36, 0.10)]]
-const KIND_INK := [Color(0.10, 0.58, 0.50), Color(0.90, 0.42, 0.20), Color(0.22, 0.48, 0.90), Color(0.46, 0.36, 0.78), Color(0.76, 0.50, 0.04)] # of the four kinds of weapons, in the order of skills.gd
+const KIND_INK := [Color(0.10, 0.58, 0.50), Color(0.90, 0.42, 0.20), Color(0.22, 0.48, 0.90), Color(0.46, 0.36, 0.78)] # of the four kinds of weapons, in the order of skills.gd
 var paper := false
 var accent := Color(0.88, 0.48, 0.06) # the colour of the open file
 

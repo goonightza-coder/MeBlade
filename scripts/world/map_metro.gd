@@ -11,26 +11,33 @@ const TOP := 175.0
 ## there is room to fight: 14 m wide and 20 m deep at the least. The first one is the nearest to the square.
 const BREAKS := [[Vector3(23, 0, 46), PI], [Vector3(-92, 0, -23), PI / 2], [Vector3(92, 0, 23), -PI / 2], [Vector3(-23, 0, 92), 0.0], [Vector3(-23, 0, -138), 0.0],
 	[Vector3(161, 0, -92), 0.0], [Vector3(-161, 0, 92), PI], [Vector3(46, 0, 161), PI / 2], [Vector3(161, 0, 138), PI], [Vector3(-161, 0, -138), 0.0]]
-const WHITE := Color(0.60, 0.59, 0.57)
-const ROOF := [Color(0.17, 0.27, 0.075), Color(0.47, 0.33, 0.24), Color(0.20, 0.30, 0.085), Color(0.30, 0.38, 0.40), Color(0.44, 0.38, 0.30)]
+const WHITE := Color(0.50, 0.495, 0.48)
+const ROOF := [Color(0.090, 0.125, 0.042), Color(0.24, 0.21, 0.18), Color(0.20, 0.20, 0.20), Color(0.28, 0.29, 0.30), Color(0.31, 0.28, 0.24)]
 const SAND := Color(0.66, 0.58, 0.48)
 const NAVY := Color(0.075, 0.12, 0.20)
 const GOLDEN := Color(0.86, 0.62, 0.26)
 const AQUA := Color(0.30, 0.78, 1.0)
 const SHOP_AT := [[Vector3(-31.4, 9.5, -8), PI / 2], [Vector3(31.4, 10.5, -6), -PI / 2], [Vector3(-31.4, 9.5, 7), PI / 2], [Vector3(31.4, 10.5, 8), -PI / 2], [Vector3(-46, 12, -31.4), 0.0], [Vector3(46, 13, -31.4), 0.0]]
-const PAINT := [Color(0.58, 0.49, 0.38), Color(0.58, 0.34, 0.25), Color(0.60, 0.56, 0.50), Color(0.32, 0.43, 0.48), Color(0.60, 0.44, 0.26), Color(0.45, 0.50, 0.40), Color(0.57, 0.38, 0.36)]
-const TINT := [Color(0.16, 0.42, 0.58), Color(0.14, 0.46, 0.50), Color(0.22, 0.36, 0.60), Color(0.30, 0.44, 0.56)]
+## The hue tells the shader what the wall is made of: reddish = brick, sand = limestone, cream = plaster, grey = concrete.
+const PAINT := [Color(0.50, 0.450, 0.375), Color(0.33, 0.165, 0.115), Color(0.54, 0.505, 0.445), Color(0.36, 0.365, 0.365), Color(0.42, 0.30, 0.20), Color(0.50, 0.480, 0.430), Color(0.24, 0.145, 0.115)]
+const TINT := [Color(0.20, 0.32, 0.38), Color(0.18, 0.30, 0.31), Color(0.22, 0.28, 0.36), Color(0.28, 0.33, 0.35)]
 
 const Crowd = preload("res://scripts/world/crowd.gd")
 const Wreck = preload("res://scripts/world/wreck.gd")
 const Shop = preload("res://scripts/world/shops.gd")
 const Breach = preload("res://scripts/world/breach.gd")
+const Havoc = preload("res://scripts/world/havoc.gd")
 ## Houses one can walk into: [kind, foot of the door, which way it looks, width and height of the door]
 const OPEN := [["guild", Vector3(0, 1.42, -36.0), 0.0, Vector2(6.0, 6.4)], ["forge", Vector3(-32.0, 0.06, -8.0), PI / 2, Vector2(3.4, 4.3)], ["dojo", Vector3(-32.0, 0.06, 7.0), PI / 2, Vector2(3.4, 4.3)]]
 var rooms: Array = []
 var here := Vector3.ZERO
 var crowd := Crowd.new()
 var wreck := Wreck.new()
+var havoc := Havoc.new()
+var boards := {} # part of the city -> lists of the bright boards over the shops
+var bm := ShaderMaterial.new()
+var lot := RandomNumberGenerator.new() # its own dice, so that boards move nothing else
+var low_town := {} # blocks beside the breaks: houses, which can fall
 var roofs: Array = [] # [middle, size] of flat roofs
 var finds: Array = []
 var stones: Array = []
@@ -56,6 +63,16 @@ var train: Node3D
 func plan(s: Solids) -> void:
 	solids = s
 	rng.seed = 23
+	lot.seed = 5
+	for q in BREAKS:
+		var o: Vector3 = q[0] + Basis(Vector3.UP, q[1]) * Vector3(0, 0, 13.0)
+		var l := []
+		for i in range(-N, N + 1):
+			for j in range(-N, N + 1):
+				l.append([o.distance_to(Vector3(i * P, 0, j * P)), Vector2i(i, j)])
+		l.sort_custom(func(a, b): return a[0] < b[0])
+		low_town[l[0][1]] = true
+		low_town[l[1][1]] = true
 	for i in range(-N, N + 1):
 		for j in range(-N, N + 1):
 			var c := Vector3(i * P, 0, j * P)
@@ -78,6 +95,7 @@ func plan(s: Solids) -> void:
 		beacons.append([])
 		aims.append(_aims_of(i))
 	wreck.solids = s
+	havoc.solids = s
 	stones = [[_spot(15, 21, 1.6), -2.4, "จัตุรัสกลางเมือง"], [Vector3(-7, 124, -57), 0.0, "ยอดศูนย์ฮันเตอร์"], [_spot(-92, 46, 1.6), 0.0, "สวนตะวันตก"], [_spot(184, 92, 1.6), 0.0, "สวนตะวันออก"], [_spot(-46, 138, 1.6), 0.0, "สวนทางใต้"]]
 	finds = [[Vector3(8, 124, -58), 0.6, 2], [_spot(-98, 38), 0.4, 0], [_spot(92, -52), 2.0, 0], [_spot(190, 84), 1.0, 0], [_spot(-40, 146), 2.6, 1]]
 	for q in [Vector3(-60, 0, -60), Vector3(70, 0, 40), Vector3(-150, 0, -20), Vector3(140, 0, -140), Vector3(40, 0, 180), Vector3(-130, 0, 170)]: # on roofs, for those who fly
@@ -88,13 +106,20 @@ func plan(s: Solids) -> void:
 				finds.append([c, rng.randf() * TAU, 1])
 				roofs.remove_at(i)
 				break
+	for h in havoc.houses: # a house with a chest on it stays as it is, and so do the shops with a sign
+		for q in finds + SHOP_AT:
+			if absf(q[0].x - h.p.x) < h.x + 1.5 and absf(q[0].z - h.p.z) < h.z + 1.5:
+				h.firm = true
 
 static func _is_park(i: int, j: int) -> bool:
 	return Vector2i(i, j) in [Vector2i(-2, 1), Vector2i(2, -1), Vector2i(-1, 3), Vector2i(4, 2)]
 
 # ---------------------------------------------------------------- what stands where
+func _key(p: Vector3) -> Vector2i:
+	return Vector2i(floori((p.x + P * 1.5) / (P * 3.0)), floori((p.z + P * 1.5) / (P * 3.0)))
+
 func _part(d: Dictionary, p: Vector3) -> Array:
-	var k := Vector2i(floori((p.x + P * 1.5) / (P * 3.0)), floori((p.z + P * 1.5) / (P * 3.0)))
+	var k := _key(p)
 	if not d.has(k):
 		d[k] = Form.lists()
 	return d[k]
@@ -103,13 +128,13 @@ func _at(p: Vector3, yaw := 0.0) -> Transform3D:
 	return Transform3D(Basis(Vector3.UP, yaw), p)
 
 func _leaf(p: Vector3, r: Vector3, n: int, size: float, tile := 0, pink := false) -> void:
-	Form.puff(_part(green, p), p, r, n, size, tile, Color(0.52, 0.17, 0.27) if pink else Color(0.055, 0.16, 0.045), Color(0.98, 0.62, 0.70) if pink else Color(0.34, 0.52, 0.12), 0.25)
+	Form.puff(_part(green, p), p, r, n, size, tile, Color(0.36, 0.20, 0.23) if pink else Color(0.026, 0.052, 0.016), Color(0.78, 0.59, 0.61) if pink else Color(0.150, 0.215, 0.060), 0.25)
 
 ## Low town at the square, towers in a wide ring round it, low again at the sea: the crown of the hunters stands free.
 func _block(c: Vector3, i: int, j: int) -> void:
 	var ring := maxi(absi(i), absi(j))
 	var low := ring == 1 or (j > 0 and absi(i) <= 1)
-	if low or ring >= 6 or rng.randf() < 0.16:
+	if low or ring >= 6 or low_town.has(Vector2i(i, j)) or rng.randf() < 0.16:
 		_houses(c, ring, low)
 		return
 	var h: float = [0, 0, 44, 84, 104, 66, 40][ring] * rng.randf_range(0.70, 1.28)
@@ -140,21 +165,85 @@ func _houses(c: Vector3, ring: int, low: bool) -> void:
 		var m := _part(hard, p)
 		var col: Color = PAINT[rng.randi() % PAINT.size()] * rng.randf_range(0.94, 1.06)
 		var from: int = m[5].size()
+		var own := [["hard", _key(p), m[0].size()]]
+		var also := []
+		var box := -1
 		Form.loft(m, _at(p), [[0.0, x, z, 9.0], [h, x, z, 9.0]], 16, col, Form.HOUSE, false)
 		var open := _open(m, from, p, x, z, h + 0.25)
 		_roof_line(m, _at(p), x, z, h, 9.0, 16)
 		if not open:
-			solids.add(p + Vector3(0, h * 0.5 + 0.12, 0), Vector3(x * 2.0, h + 0.25, z * 2.0))
+			box = solids.add(p + Vector3(0, h * 0.5 + 0.12, 0), Vector3(x * 2.0, h + 0.25, z * 2.0))
 		h += 0.25
 		roofs.append([p + Vector3(0, h, 0), Vector2(x, z) * 2.0])
 		if rng.randf() < 0.55: # a set-back floor under a curved roof
 			var o := p + Vector3(x * 0.42 * (1 if rng.randf() < 0.5 else -1), h, -z * 0.35)
 			Form.loft(m, _at(o), [[0.0, x * 0.42, z * 0.48, 6.0], [3.4, x * 0.42, z * 0.48, 6.0]], 16, WHITE * 0.96, Form.GARDEN)
 			Form.loft(m, _at(o), [[3.3, x * 0.42 + 0.7, z * 0.48 + 0.7, 5.0], [3.7, x * 0.42 + 0.7, z * 0.48 + 0.7, 5.0], [4.7, x * 0.26, z * 0.30, 4.0], [5.0, 0.05, 0.05, 2.0]], 16, [Color(0.20, 0.42, 0.48), Color(0.62, 0.27, 0.19), WHITE][rng.randi() % 3], Form.TILE, false)
-			solids.add(o + Vector3(0, 1.8, 0), Vector3(x * 0.84, 3.6, z * 0.96))
+			also.append([solids.add(o + Vector3(0, 1.8, 0), Vector3(x * 0.84, 3.6, z * 0.96)), h, h + 3.6])
+		own[0].append(m[0].size())
 		for q in 3: # gardens on the edge of the roof
 			var a := rng.randf() * TAU
-			_leaf(p + Vector3(clampf(sin(a) * 1.5, -1, 1) * (x - 1.0), h + 0.5, clampf(cos(a) * 1.5, -1, 1) * (z - 1.0)), Vector3(1.5, 0.8, 1.5), 5, 2.3, [0, 2, 0, 1][q % 4], q == 3)
+			var g := p + Vector3(clampf(sin(a) * 1.5, -1, 1) * (x - 1.0), h + 0.5, clampf(cos(a) * 1.5, -1, 1) * (z - 1.0))
+			var n0: int = _part(green, g)[0].size()
+			_leaf(g, Vector3(1.5, 0.8, 1.5), 5, 2.3, [0, 2, 0, 1][q % 4], q == 3)
+			own.append(["green", _key(g), n0, _part(green, g)[0].size()])
+		if not open:
+			var n1: int = _part(boards, p)[0].size()
+			for way in [Vector3(signf(l[0].x), 0, 0), Vector3(0, 0, signf(l[0].z))]:
+				if way != Vector3.ZERO and not SHOP_AT.any(func(q): return absf(q[0].x - p.x) < x + 2.5 and absf(q[0].z - p.z) < z + 2.5):
+					_shine(p, way, x, z, h)
+			own.append(["boards", _key(p), n1, _part(boards, p)[0].size()])
+			_house(p, x, z, 9.0, 16, h - 0.25, col, false, box, also, own)
+
+## Tells havoc.gd about a house: how it was built and which points of the city are its own.
+func _house(p: Vector3, x: float, z: float, n: float, seg: int, h: float, col: Color, tower: bool, box: int, also: Array, own: Array) -> void:
+	for q in own:
+		q.append(_part(get(q[0]), p if q[0] != "green" else Vector3(q[1].x, 0, q[1].y) * P * 3.0)[0].slice(q[2], q[3]))
+	havoc.houses.append({"p": p, "x": x, "z": z, "n": n, "seg": seg, "h": h, "col": col, "tower": tower, "solid": box, "also": also, "own": own, "firm": false,
+		"stage": 0, "power": 0.0, "at": Vector3.INF, "yaw": 0.0, "going": 0, "job": -1, "out": {}, "node": null, "heap": null, "rise": 1.0, "wait": 0.0, "mend": -1.0, "gone": false, "ids": []})
+
+const HUES := [Color(0.90, 0.10, 0.24), Color(0.04, 0.48, 0.90), Color(1.0, 0.56, 0.05), Color(0.06, 0.62, 0.36), Color(0.46, 0.18, 0.82), Color(0.04, 0.68, 0.72), Color(0.95, 0.24, 0.52)]
+## Boards along one side of a house: narrow ones that stand out into the street, now and then a large one flat on the wall.
+func _shine(p: Vector3, way: Vector3, x: float, z: float, h: float) -> void:
+	var side := Vector3(-way.z, 0, way.x)
+	var wide := x if way.x == 0.0 else z
+	var out := z if way.x == 0.0 else x
+	var room := h - 6.0
+	if room < 2.0:
+		return
+	var u := lot.randf_range(-wide + 2.0, wide - 2.0)
+	if lot.randf() < 0.72:
+		var s := lot.randf_range(1.1, 1.5)
+		var n := clampi(int(room * lot.randf_range(0.5, 1.0) / s), 1, 5)
+		_board(p + way * (out + 0.25 + s * 0.5) + side * u + Vector3(0, 5.1, 0), side, way, s, n, true)
+	if lot.randf() < 0.22 and room > 4.0:
+		var s := lot.randf_range(2.8, 3.6)
+		_board(p + way * (out + 0.12) + side * (u + (4.5 if u < 0.0 else -4.5)) + Vector3(0, 5.6, 0), way, -side, s, clampi(int(room * 0.8 / s), 1, 3), false)
+
+## at = middle of the lower edge, face = where it looks, along = its width. n square fields one over the other.
+func _board(at: Vector3, face: Vector3, along: Vector3, s: float, n: int, both: bool) -> void:
+	var m := _part(boards, at)
+	var c: Color = HUES[lot.randi() % HUES.size()]
+	var sym := lot.randi_range(0, 5) / 32.0
+	var a := along * s * 0.5
+	var t := face * 0.09
+	var up := Vector3(0, s * n, 0)
+	for q in ([[1.0, 1.0], [-1.0, -1.0]] if both else [[1.0, 1.0]]):
+		var e: Vector3 = a * q[0] * (1.0 if along.cross(Vector3.UP).dot(face) < 0.0 else -1.0)
+		var i: int = m[0].size()
+		Form.quad(m, at - e + t * q[0], at - e + t * q[0] + up, at + e + t * q[0] + up, at + e + t * q[0], c, sym)
+		for k in 4:
+			m[3][i + k] = [Vector2(0, n), Vector2(0, 0), Vector2(1, 0), Vector2(1, n)][k]
+	for q in [[a, face], [-a, face], [up, a * 2.0 / s * 0.5]]: # its rim
+		var i: int = m[0].size()
+		if q[0] == up:
+			Form.quad(m, at + up - a + t, at + up - a - t, at + up + a - t, at + up + a + t, Color(0.05, 0.055, 0.06), 0.0)
+		else:
+			var o: Vector3 = at + q[0]
+			var w: Vector3 = t if (t.cross(Vector3.UP)).dot(q[0]) > 0.0 else -t
+			Form.quad(m, o + w, o + w + up, o - w + up, o - w, Color(0.05, 0.055, 0.06), 0.0)
+		for k in 4:
+			m[3][i + k] = Vector2(0.02, 0.02)
 
 ## If one of the open doors is in the wall of this house: cuts it out and puts a room behind it.
 func _open(m: Array, from: int, p: Vector3, x: float, z: float, h: float) -> bool:
@@ -174,13 +263,23 @@ func _open(m: Array, from: int, p: Vector3, x: float, z: float, h: float) -> boo
 
 func _podium(p: Vector3, col: Color) -> float:
 	var m := _part(hard, p)
+	var own := [["hard", _key(p), m[0].size()]]
 	Form.loft(m, _at(p), [[0.0, 14, 14, 6.0], [8.2, 14, 14, 6.0]], 20, col, Form.HOUSE, false)
 	_roof_line(m, _at(p), 14, 14, 8.2, 6.0, 20)
-	solids.add(p + Vector3(0, 4.22, 0), Vector3(27.6, 8.45, 27.6))
+	own[0].append(m[0].size())
+	var box := solids.add(p + Vector3(0, 4.22, 0), Vector3(27.6, 8.45, 27.6))
+	var n0: int = _part(green, p)[0].size()
 	for k in 8:
 		var a := TAU * k / 8 + 0.2
 		var e := Form._edge(a, 12.4, 12.4, 6.0)
 		_leaf(p + Vector3(e.x, 9.0, e.y), Vector3(1.5, 0.9, 1.5), 6, 2.2, [0, 2, 1][k % 3], k % 3 == 2)
+	own.append(["green", _key(p), n0, _part(green, p)[0].size()])
+	n0 = _part(boards, p)[0].size()
+	for way in [Vector3(1, 0, 0), Vector3(-1, 0, 0), Vector3(0, 0, 1), Vector3(0, 0, -1)]:
+		if lot.randf() < 0.6:
+			_shine(p, way, 11.0 if way.x == 0.0 else 14.0, 14.0 if way.x == 0.0 else 11.0, 8.6)
+	own.append(["boards", _key(p), n0, _part(boards, p)[0].size()])
+	_house(p, 14.0, 14.0, 6.0, 20, 8.2, col, true, box, [], own)
 	return 8.45
 
 ## A tower of white ribbons whose waist swells and narrows.
@@ -471,9 +570,11 @@ func _sign(p: Vector3, yaw: float, sym: int, r: float, c: Color, danger: int) ->
 ## Yields between pieces so that the loading screen keeps moving.
 func build() -> void:
 	var noise: Texture2D = load("res://assets/world/fx_noise.png")
-	fm.shader = load("res://shaders/world/form.gdshader")
+	fm.shader = variant("city", [])
 	fm.set_shader_parameter("noise", noise)
+	fm.set_shader_parameter("surf", load("res://assets/world/surfaces.png"))
 	_materials()
+	prop.shader = variant("prop", ["REAL"])
 	for r in rooms: # they are done long before the rest of the city
 		r.skin = fm
 		add_child(r)
@@ -482,25 +583,39 @@ func build() -> void:
 	var pm := PlaneMesh.new()
 	pm.size = Vector2(598, 598)
 	g.mesh = pm
-	gm.shader = load("res://shaders/world/plaza.gdshader")
+	gm.shader = variant("street", [])
+	gm.set_shader_parameter("surf", load("res://assets/world/surfaces.png"))
 	gm.set_shader_parameter("noise", noise)
 	g.material_override = gm
 	g.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(g)
 	for k in hard:
-		_show(Form.mesh(hard[k], fm), true)
+		havoc.meshes[["hard", k]] = _show(Form.mesh(hard[k], fm), true).mesh
 		await get_tree().process_frame
 	hard.clear()
-	var leaf := _leaf_material(Vector3(1.0, 0.60, 0.70))
+	bm.shader = load("res://shaders/world/board.gdshader")
+	bm.set_shader_parameter("signs", load("res://assets/world/signs.png"))
+	for k in boards:
+		if not boards[k][0].is_empty():
+			var o := _show(Form.mesh(boards[k], bm), false)
+			o.visibility_range_end = 330.0
+			havoc.meshes[["boards", k]] = o.mesh
+	boards.clear()
+	var leaf := _leaf_material(Vector3(0.80, 0.600, 0.590), 0.03)
+	leaf.set_shader_parameter("leaves", load("res://assets/world/leaves_real.png"))
+	leaf.shader = variant("foliage", ["REAL"])
+	wood = fm
 	for k in green:
-		_show(Form.mesh(green[k], leaf), false).visibility_range_end = 420.0
+		var o := _show(Form.mesh(green[k], leaf), false)
+		o.visibility_range_end = 420.0
+		havoc.meshes[["green", k]] = o.mesh
 	green.clear()
 	_horizon(noise)
 	await get_tree().process_frame
-	_groves(blossom, leaf, 1, Color(0.42, 0.14, 0.22), Color(0.95, 0.52, 0.62))
-	_groves(trees, leaf, 0, Color(0.05, 0.15, 0.045), Color(0.34, 0.52, 0.12))
+	_groves(blossom, leaf, 1, Color(0.36, 0.20, 0.23), Color(0.80, 0.60, 0.62))
+	_groves(trees, leaf, 0, Color(0.026, 0.052, 0.016), Color(0.150, 0.215, 0.060))
 	await get_tree().process_frame
-	_meadow({"root": Vector3(0.12, 0.24, 0.045), "tip": Vector3(0.40, 0.58, 0.13), "dry": Vector3(0.62, 0.68, 0.24), "bloom_a": Vector3(1.0, 0.95, 0.90), "bloom_b": Vector3(1.0, 0.70, 0.78), "flowers": 0.18, "tall": 0.6})
+	_meadow({"root": Vector3(0.040, 0.066, 0.016), "tip": Vector3(0.155, 0.205, 0.060), "dry": Vector3(0.26, 0.25, 0.11), "bloom_a": Vector3(1.0, 0.95, 0.90), "bloom_b": Vector3(1.0, 0.70, 0.78), "flowers": 0.05, "tall": 0.36, "lawn": true})
 	for p in pools:
 		var w := MeshInstance3D.new()
 		var q := PlaneMesh.new()
@@ -511,15 +626,20 @@ func build() -> void:
 		add_child(w)
 	_star_and_rings()
 	_cascades(falls)
-	_light_lamps(_lamp_mesh(), Vector3(1.9, 7.3, 0), 5.0, Color(1.0, 0.72, 0.42, 0.42))
+	_light_lamps(_lamp_mesh(), Vector3(1.9, 7.3, 0), 5.0, Color(1.0, 0.72, 0.42, 0.42), _lamp_far())
 	await get_tree().process_frame
 	var car := _car_mesh()
-	for c in cars:
-		_ranged(_many(car, cars[c]), 0.0, 170.0, false)
+	var car_far := _car_mesh(false)
+	_near_far(car, car_far, cars, 170.0)
 	_train()
 	add_child(wreck)
+	add_child(havoc)
+	havoc.skin = fm
+	havoc.car = car
+	havoc.paint = prop
+	havoc.start(noise)
 	add_child(crowd)
-	crowd.start(car, prop)
+	crowd.start(car, prop, car_far)
 	for i in BREAKS.size():
 		wounds[i].position = BREAKS[i][0]
 		wounds[i].rotation.y = BREAKS[i][1]
@@ -569,15 +689,69 @@ func _star_and_rings() -> void:
 		n.position = s.position
 		spin.append([n, Basis(Vector3(1, 0, 0), 0.38 - i * 0.75), 0.3 - i * 0.5])
 
-static func _car_mesh() -> Mesh:
-	var st := _start()
-	_cube(st, Vector3(0, 0.72, 0), Vector3(1.9, 0.72, 4.4), Color(1, 1, 1, 0), 1.0)
-	_cube(st, Vector3(0, 1.36, 0.25), Vector3(1.62, 0.6, 2.3), Color(0.03, 0.04, 0.06, 0))
-	_cube(st, Vector3(0, 0.3, 0), Vector3(1.96, 0.5, 3.3), Color(0.02, 0.02, 0.025, 0))
-	for q in [-0.62, 0.62]:
-		_cube(st, Vector3(q, 0.8, -2.2), Vector3(0.42, 0.2, 0.08), Color(1.0, 0.95, 0.8, 1))
-		_cube(st, Vector3(q, 0.85, 2.2), Vector3(0.42, 0.16, 0.08), Color(1.0, 0.06, 0.04, 1))
-	return _end(st)
+## A small town car: a body drawn along its length, a cabin of dark glass, round wheels.
+## COLOR.a = 1 glows; UV.x = 1 takes the paint of the copy; UV.y = 1 is polished.
+static func _car_mesh(fine := true) -> Mesh:
+	var m := Form.lists()
+	var along := Transform3D(Basis(Vector3(1, 0, 0), Vector3(0, 0, 1), Vector3(0, -1, 0)), Vector3.ZERO) # height of the loft = -z .. +z of the car
+	var part := func(rings: Array, seg: int, c: Color, paint: float, gloss: float) -> void:
+		var from: int = m[0].size()
+		if not fine:
+			seg = 5
+			if rings.size() > 4:
+				rings = [0, 2, 5, 7].map(func(i): return rings[i]) if rings.size() == 8 else [0, 1, 3, 4].map(func(i): return rings[i])
+		Form.loft(m, along, rings, seg, c, 0.0)
+		for k in range(from, m[0].size()):
+			m[3][k] = Vector2(paint, gloss)
+			m[2][k] = Color(c.r, c.g, c.b, c.a)
+	# [place along the car, half width, half height, roundness, turn, x, -height above the road]
+	part.call([[-2.18, 0.60, 0.16, 3.0, 0.0, 0.0, -0.56], [-2.10, 0.80, 0.24, 3.6, 0.0, 0.0, -0.58], [-1.70, 0.90, 0.30, 4.5, 0.0, 0.0, -0.62], [-0.85, 0.93, 0.35, 5.0, 0.0, 0.0, -0.66], [0.9, 0.93, 0.37, 5.0, 0.0, 0.0, -0.68], [1.80, 0.90, 0.36, 4.5, 0.0, 0.0, -0.69], [2.12, 0.80, 0.29, 3.6, 0.0, 0.0, -0.67], [2.18, 0.62, 0.20, 3.0, 0.0, 0.0, -0.66]], 12, Color(1, 1, 1, 0), 1.0, 1.0)
+	part.call([[-1.02, 0.70, 0.02, 4.0, 0.0, 0.0, -1.00], [-0.30, 0.72, 0.26, 4.0, 0.0, 0.0, -1.18], [0.35, 0.72, 0.30, 4.0, 0.0, 0.0, -1.20], [1.15, 0.70, 0.24, 4.0, 0.0, 0.0, -1.16], [1.72, 0.66, 0.04, 4.0, 0.0, 0.0, -1.02]], 8, Color(0.012, 0.014, 0.017, 0), 0.0, 1.0)
+	part.call([[-0.36, 0.60, 0.030, 4.0, 0.0, 0.0, -1.435], [0.30, 0.62, 0.035, 4.0, 0.0, 0.0, -1.490], [1.05, 0.60, 0.030, 4.0, 0.0, 0.0, -1.405]], 8, Color(1, 1, 1, 0), 1.0, 1.0)
+	part.call([[-1.9, 0.82, 0.10, 6.0, 0.0, 0.0, -0.30], [1.9, 0.82, 0.10, 6.0, 0.0, 0.0, -0.30]], 8, Color(0.015, 0.015, 0.016, 0), 0.0, 0.0)
+	for x: float in [-1.0, 1.0]:
+		for z: float in [-1.36, 1.36]:
+			var hub := Transform3D(Basis(Vector3(0, -x, 0), Vector3(x, 0, 0), Vector3(0, 0, 1)), Vector3(0.86 * x, 0.34, z))
+			var from: int = m[0].size()
+			# the tyre: tread, a round shoulder, the wall of rubber down to the rim; then the wheel, set in a little
+			Form.loft(m, hub, [[-0.16, 0.33, 0.33], [0.03, 0.34, 0.34], [0.06, 0.31, 0.31], [0.05, 0.225, 0.225]] if fine else [[-0.16, 0.34, 0.34], [0.05, 0.34, 0.34]], 10 if fine else 6, Color(0.018, 0.018, 0.019), 0.0, not fine)
+			if fine:
+				Form.loft(m, hub, [[0.045, 0.222, 0.222], [0.015, 0.17, 0.17], [0.035, 0.0, 0.0]], 10, Color(0.20, 0.21, 0.22), 0.0, false)
+			for k in range(from, m[0].size()):
+				m[3][k] = Vector2(0, 0.6)
+				m[2][k].a = 0.0
+	for x: float in [-0.60, 0.60] if fine else []:
+		part.call([[-2.17, 0.17, 0.055, 3.0, 0.0, x, -0.66], [-2.02, 0.20, 0.075, 3.0, 0.0, x * 1.06, -0.68]], 5, Color(1.0, 0.95, 0.84, 1), 0.0, 0.0)
+		part.call([[2.02, 0.20, 0.060, 3.0, 0.0, x * 1.06, -0.80], [2.185, 0.18, 0.050, 3.0, 0.0, x, -0.79]], 5, Color(0.70, 0.020, 0.014, 1), 0.0, 0.0)
+	return Form.mesh(m)
+
+## A slim round post that bends over the road.
+static func _lamp_far() -> Mesh:
+	var m := Form.lists()
+	var dark := Color(0.045, 0.048, 0.052)
+	Form.sweep(m, [Vector3(0, 0, 0), Vector3(0, 6.3, 0), Vector3(0.6, 7.3, 0), Vector3(1.5, 7.36, 0)], [Vector2(0.22, 0.22), Vector2(0.11, 0.11), Vector2(0.09, 0.09)], Vector3(0, 0, 1), dark, 0.0, 3)
+	Form.block(m, _place(Vector3(1.9, 7.28, 0)), Vector3(0.95, 0.09, 0.28), dark, 0.0)
+	Form.quad(m, Vector3(1.5, 7.26, 0.12), Vector3(1.5, 7.26, -0.12), Vector3(2.3, 7.26, -0.12), Vector3(2.3, 7.26, 0.12), Color(1.0, 0.78, 0.50), 1.0)
+	for k in m[0].size():
+		m[3][k] = Vector2.ZERO
+	return Form.mesh(m)
+
+static func _place(p: Vector3) -> Transform3D:
+	return Transform3D(Basis.IDENTITY, p)
+
+static func _lamp_mesh() -> Mesh:
+	var m := Form.lists()
+	var dark := Color(0.045, 0.048, 0.052)
+	Form.loft(m, Transform3D.IDENTITY, [[0.0, 0.17, 0.17], [0.10, 0.17, 0.17], [0.16, 0.115, 0.115], [1.1, 0.105, 0.105], [1.16, 0.085, 0.085], [6.2, 0.055, 0.055]], 6, dark, 0.0, false)
+	Form.sweep(m, [Vector3(0, 6.1, 0), Vector3(0.05, 6.7, 0), Vector3(0.28, 7.12, 0), Vector3(0.70, 7.32, 0), Vector3(1.45, 7.36, 0)], [Vector2(0.10, 0.10), Vector2(0.075, 0.075)], Vector3(0, 0, 1), dark, 0.0, 4)
+	Form.loft(m, Transform3D(Basis(Vector3(0, -1, 0), Vector3(1, 0, 0), Vector3(0, 0, 1)), Vector3(1.9, 7.34, 0)), [[-0.50, 0.03, 0.07, 3.0], [-0.42, 0.055, 0.15, 3.0], [0.42, 0.045, 0.16, 3.0], [0.50, 0.02, 0.08, 3.0]], 6, dark, 0.0)
+	for k in m[0].size():
+		m[3][k] = Vector2(0, 0.6)
+	var from: int = m[0].size()
+	Form.loft(m, Transform3D(Basis.IDENTITY, Vector3(1.92, 7.27, 0)), [[-0.02, 0.36, 0.11, 4.0], [0.02, 0.36, 0.11, 4.0]], 5, Color(1.0, 0.78, 0.50), 1.0)
+	for k in range(from, m[0].size()):
+		m[3][k] = Vector2.ZERO
+	return Form.mesh(m)
 
 func _train() -> void:
 	var st := _start()
@@ -602,6 +776,7 @@ func tick(dt: float) -> void:
 			r.tick(dt)
 			r.stand(here)
 	wreck.tick(dt)
+	havoc.tick(dt)
 	for q in wounds:
 		q.tick(dt)
 	for q in spin:
@@ -714,10 +889,16 @@ func daylight(n: float) -> void:
 	night = n
 	var k := n
 	fm.set_shader_parameter("night", k)
+	bm.set_shader_parameter("night", k)
+	havoc.daylight(k)
+	if get_parent() is World:
+		fm.set_shader_parameter("sun_at", get_parent().sun.global_basis.z)
 	gm.set_shader_parameter("glow", lerpf(0.25, 1.5, k))
 	var day := 1.0 - k
 	fm.set_shader_parameter("sky_low", Vector3(0.10, 0.13, 0.26).lerp(Vector3(0.72, 0.86, 0.98), day))
 	fm.set_shader_parameter("sky_high", Vector3(0.02, 0.03, 0.10).lerp(Vector3(0.10, 0.34, 0.78), day))
+	for q in ["sky_low", "sky_high", "night"]:
+		gm.set_shader_parameter(q, fm.get_shader_parameter(q))
 	sea.set_shader_parameter("light", lerpf(1.0, 0.16, smoothstep(0.86, 1.0, k)))
 	sea.set_shader_parameter("sky", Vector3(0.95, 0.62, 0.55).lerp(Vector3(0.62, 0.82, 0.98), smoothstep(0.1, 0.7, day)).lerp(Vector3(0.60, 0.85, 1.60), smoothstep(0.88, 1.0, k))) # at night the water holds the blue of the sky
 	prop.set_shader_parameter("shine", lerpf(0.12, 1.0, smoothstep(0.1, 0.7, k)))
@@ -791,6 +972,10 @@ func push(p: Vector3, r: float) -> Vector3:
 func set_quality(level: int) -> void:
 	super.set_quality(level)
 	crowd.set_quality(level)
+	havoc.set_quality(level)
+	var words := ["LITE"] if level == 0 else []
+	fm.shader = variant("city", words)
+	gm.shader = variant("street", words)
 
 ## Leaves rubble and fire. Shop fronts get soot on the wall as well.
 func strike(p: Vector3, size: float) -> int:
@@ -802,6 +987,8 @@ func strike(p: Vector3, size: float) -> int:
 		for q in l:
 			if p.distance_to(q[0]) < 4.0:
 				n = q[1]
+	if havoc.hit(p, size) > 0: # that wall will not be there for long: no soot on it
+		n = Vector3.ZERO
 	return wreck.strike(p, size, n)
 
 func chests() -> Array:

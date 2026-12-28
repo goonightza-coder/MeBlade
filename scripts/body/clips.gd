@@ -21,7 +21,6 @@ static func ready() -> void:
 	for c in h.clips:
 		info[c[0]] = [at, int(c[1])]
 		at += int(c[1]) * stride
-	load("res://scripts/body/fist.gd").bake(load("res://scripts/body/clips.gd")) # our own moves for bare hands
 
 static func length(name: String) -> float:
 	return (info[name][1] - 1) / fps

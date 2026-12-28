@@ -12,6 +12,7 @@ uniform vec3 moon_tint = vec3(1.0, 0.22, 0.10);
 uniform float stars = 0.0;
 uniform float heap = 0.0; // clouds piled up on the horizon, 0 = none
 uniform float tidy = 0.0;
+uniform float real = 0.0; // 1 = clouds as they are: ragged, thin at the rim, dark below
 uniform float wound = 0.0;
 uniform vec3 sun_at = vec3(-0.75, 0.32, -0.55); // where the sun stands
 uniform vec3 wound_tint = vec3(1.0, 1.0, 1.0);
@@ -30,7 +31,23 @@ void sky() {
 	float lit = exp(-a * 2.2);
 	vec2 cp = EYEDIR.xz / (max(y, 0.0) + 0.16) * 0.075 + 0.13;
 	float n = fb(cp);
-	if (tidy > 0.5) { // small bright clouds with crisp upper rims
+	if (real > 0.5) {
+		vec2 u = EYEDIR.xz / (max(y, 0.0) + 0.11) * 0.050 + vec2(0.31, 0.12) + TIME * vec2(0.00030, 0.00012);
+		vec2 s = normalize(sun_at.xz + 0.0001) * 0.014;
+		float far = smoothstep(0.02, 0.30, y);
+		float big = texture(noise, u * 0.62).r;
+		float a1 = texture(noise, u * 1.7 + 0.2).r, a2 = texture(noise, u * 4.3 + 0.5).r, a3 = texture(noise, u * 10.7).r;
+		float m = big * 0.52 + a1 * 0.27 + a2 * 0.14 * (0.4 + 0.6 * far) + a3 * 0.07 * far;
+		float t = texture(noise, (u + s) * 0.62).r * 0.52 + texture(noise, (u + s) * 1.7 + 0.2).r * 0.27 + texture(noise, (u + s * 0.6) * 4.3 + 0.5).r * 0.14 + 0.035;
+		float body = smoothstep(0.540, 0.640, m);
+		float light_ = clamp(0.62 + (m - t) * 5.5 - 0.55 * smoothstep(0.56, 0.70, m), 0.0, 1.0);
+		vec3 cl = mix(cloud_dark, cloud_lit, light_);
+		cl += sun * lit * (1.0 - body) * 0.8; // thin rims let the sun through
+		cl = mix(low, cl, smoothstep(0.0, 0.22, y) * 0.85 + 0.15);
+		c = mix(c, cl, body * smoothstep(0.015, 0.13, y) * 0.95);
+		float veil_ = texture(noise, vec2(u.x * 0.9 + u.y * 0.5, u.y * 3.1 - u.x) * 0.5 + 0.7).r; // high ice clouds
+		c = mix(c, cloud_lit, smoothstep(0.55, 0.82, veil_) * 0.10 * smoothstep(0.10, 0.40, y) * (1.0 - body));
+	} else if (tidy > 0.5) { // small bright clouds with crisp upper rims
 		float big = texture(noise, cp * 0.55 + 0.2).r;
 		float m = big * 0.55 + texture(noise, cp * 1.9).r * 0.30 + texture(noise, cp * 5.3 + 0.6).r * 0.15;
 		float t = texture(noise, (cp + vec2(-0.02, -0.014)) * 1.9).r * 0.30 + texture(noise, (cp + vec2(-0.02, -0.014)) * 5.3 + 0.6).r * 0.15 + texture(noise, (cp + vec2(-0.02, -0.014)) * 0.55 + 0.2).r * 0.55;

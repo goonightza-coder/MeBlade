@@ -2,6 +2,7 @@ class_name World
 extends Node3D
 ## The world as the rest of the game sees it. The rules are in CONTRACT.md; what is behind them may change.
 signal map_ready(map_name: String)
+signal crumbled(at: Vector3, stage: int) # a house of the city gets a hole (1) or its front comes down (2)
 signal roots_cleared # all seals of this dungeon are broken, the way to its lord is open
 signal chest_opened(map_name: String, id: int, kind: int) # kind: 0 wood, 1 silver, 2 gold
 signal warp_lit(map_name: String, id: int)
@@ -21,7 +22,7 @@ const NAMES := {"metro": "เมืองหลัก", "tale": "เมือง
 	"guild": "ศูนย์ฮันเตอร์", "forge": "ร้านตีบวก", "dojo": "โรงฝึกดาบ", "vault": "ห้องสมบัติลับ"}
 const DUNGEONS := ["station", "tale", "forest", "ice", "desert", "sea", "castle"] # where the gate of the city can lead, from easy to hard
 ## light of the day and of an open gate: sun, its strength, shade colour, its strength, haze, its thickness
-const LIGHT := {"metro": [[Color(1.0, 0.68, 0.42), 1.72, Color(0.56, 0.51, 0.80), 0.76, Color(1.0, 0.6, 0.42), 0.0014], []],
+const LIGHT := {"metro": [[Color(1.0, 0.70, 0.46), 1.80, Color(0.55, 0.55, 0.70), 0.66, Color(0.86, 0.62, 0.50), 0.0016], []],
 	"tale": [[Color(1.0, 0.84, 0.6), 1.95, Color(0.6, 0.6, 0.92), 0.58, Color(0.9, 0.76, 0.92), 0.0011], []],
 	"castle": [[Color(1.0, 0.74, 0.6), 1.25, Color(0.44, 0.42, 0.8), 0.92, Color(0.5, 0.11, 0.14), 0.0016], [Color(1.0, 0.74, 0.6), 1.25, Color(0.44, 0.42, 0.8), 0.92, Color(0.5, 0.11, 0.14), 0.0016]],
 	"throne": [[Color(1.0, 0.25, 0.16), 0.0, Color(0.55, 0.30, 0.46), 0.9, Color(0.26, 0.04, 0.06), 0.012], [Color(1.0, 0.25, 0.16), 0.0, Color(0.55, 0.30, 0.46), 0.9, Color(0.26, 0.04, 0.06), 0.012]],
@@ -35,7 +36,7 @@ const LIGHT := {"metro": [[Color(1.0, 0.68, 0.42), 1.72, Color(0.56, 0.51, 0.80)
 	"dojo": [[Color(1.0, 0.86, 0.66), 0.9, Color(0.72, 0.66, 0.60), 0.66, Color(0.10, 0.08, 0.06), 0.0], []],
 	"vault": [[Color(0.75, 0.70, 1.0), 0.25, Color(0.46, 0.42, 0.66), 0.62, Color(0.05, 0.03, 0.09), 0.010], []]}
 ## low, middle and high sky, clouds in and out of the light, glow of the sun
-const SKY := {"metro": [Vector3(1.25, 0.62, 0.3), Vector3(0.72, 0.4, 0.56), Vector3(0.13, 0.17, 0.5), Vector3(1.25, 0.7, 0.5), Vector3(0.46, 0.3, 0.56), Vector3(1.9, 0.85, 0.32)],
+const SKY := {"metro": [Vector3(1.10, 0.66, 0.40), Vector3(0.56, 0.47, 0.54), Vector3(0.13, 0.21, 0.42), Vector3(1.10, 0.68, 0.48), Vector3(0.32, 0.28, 0.37), Vector3(1.7, 0.85, 0.36)],
 	"tale": [Vector3(1.1, 0.8, 0.66), Vector3(0.52, 0.62, 0.98), Vector3(0.12, 0.26, 0.74), Vector3(1.12, 0.98, 0.9), Vector3(0.78, 0.64, 0.9), Vector3(1.7, 1.1, 0.6)],
 	"castle": [Vector3(1.05, 0.24, 0.07), Vector3(0.32, 0.045, 0.12), Vector3(0.03, 0.014, 0.085), Vector3(0.95, 0.24, 0.11), Vector3(0.1, 0.022, 0.07), Vector3(1.3, 0.35, 0.1)],
 	"throne": [Vector3(0.03, 0.008, 0.02), Vector3(0.03, 0.008, 0.02), Vector3(0.02, 0.006, 0.015), Vector3.ZERO, Vector3.ZERO, Vector3.ZERO],
@@ -46,24 +47,26 @@ const SKY := {"metro": [Vector3(1.25, 0.62, 0.3), Vector3(0.72, 0.4, 0.56), Vect
 	"sea": [Vector3(0.022, 0.24, 0.46), Vector3(0.025, 0.29, 0.56), Vector3(0.10, 0.56, 0.80), Vector3(0.04, 0.34, 0.62), Vector3(0.025, 0.28, 0.54), Vector3.ZERO]}
 ## The day of the home city: hour, light, sky, lit windows, stars, moon.
 const DAY := [
-	[0.0, [Color(0.46, 0.64, 1.0), 0.78, Color(0.34, 0.44, 0.74), 1.0, Color(0.060, 0.090, 0.21), 0.0030], [Vector3(0.10, 0.17, 0.36), Vector3(0.030, 0.065, 0.20), Vector3(0.008, 0.016, 0.075), Vector3(0.12, 0.17, 0.34), Vector3(0.035, 0.055, 0.15), Vector3.ZERO], 1.0, 1.0, 1.0],
-	[4.8, [Color(0.46, 0.64, 1.0), 0.78, Color(0.34, 0.44, 0.74), 1.0, Color(0.060, 0.090, 0.21), 0.0030], [Vector3(0.12, 0.10, 0.22), Vector3(0.030, 0.045, 0.13), Vector3(0.006, 0.012, 0.040), Vector3(0.10, 0.10, 0.19), Vector3(0.018, 0.022, 0.055), Vector3.ZERO], 1.0, 1.0, 0.7],
-	[6.3, [Color(1.0, 0.70, 0.56), 1.6, Color(0.42, 0.46, 0.80), 0.60, Color(0.80, 0.54, 0.56), 0.0030], [Vector3(0.95, 0.52, 0.38), Vector3(0.38, 0.36, 0.56), Vector3(0.06, 0.13, 0.34), Vector3(0.95, 0.58, 0.50), Vector3(0.22, 0.20, 0.32), Vector3(0.9, 0.5, 0.3)], 0.55, 0.0, 0.0],
-	[8.5, [Color(1.0, 0.93, 0.78), 1.45, Color(0.46, 0.62, 0.94), 0.50, Color(0.46, 0.70, 0.96), 0.0010], [Vector3(0.56, 0.78, 0.94), Vector3(0.19, 0.47, 0.88), Vector3(0.045, 0.20, 0.64), Vector3(0.98, 0.97, 0.96), Vector3(0.58, 0.70, 0.88), Vector3(0.45, 0.40, 0.30)], 0.10, 0.0, 0.0],
-	[15.5, [Color(1.0, 0.86, 0.64), 1.75, Color(0.50, 0.57, 0.88), 0.48, Color(0.72, 0.72, 0.86), 0.0018], [Vector3(0.66, 0.73, 0.82), Vector3(0.25, 0.45, 0.76), Vector3(0.065, 0.19, 0.52), Vector3(0.96, 0.94, 0.94), Vector3(0.55, 0.60, 0.70), Vector3(0.6, 0.45, 0.28)], 0.10, 0.0, 0.0],
+	[0.0, [Color(0.58, 0.70, 1.0), 0.66, Color(0.40, 0.47, 0.66), 0.88, Color(0.055, 0.075, 0.14), 0.0030], [Vector3(0.10, 0.17, 0.36), Vector3(0.030, 0.065, 0.20), Vector3(0.008, 0.016, 0.075), Vector3(0.12, 0.17, 0.34), Vector3(0.035, 0.055, 0.15), Vector3.ZERO], 1.0, 1.0, 1.0],
+	[4.8, [Color(0.58, 0.70, 1.0), 0.66, Color(0.40, 0.47, 0.66), 0.88, Color(0.055, 0.075, 0.14), 0.0030], [Vector3(0.12, 0.10, 0.22), Vector3(0.030, 0.045, 0.13), Vector3(0.006, 0.012, 0.040), Vector3(0.10, 0.10, 0.19), Vector3(0.018, 0.022, 0.055), Vector3.ZERO], 1.0, 1.0, 0.7],
+	[6.3, [Color(1.0, 0.74, 0.58), 1.6, Color(0.48, 0.52, 0.70), 0.62, Color(0.80, 0.54, 0.56), 0.0030], [Vector3(0.95, 0.52, 0.38), Vector3(0.38, 0.36, 0.56), Vector3(0.06, 0.13, 0.34), Vector3(0.95, 0.58, 0.50), Vector3(0.22, 0.20, 0.32), Vector3(0.9, 0.5, 0.3)], 0.55, 0.0, 0.0],
+	[8.5, [Color(1.0, 0.94, 0.84), 1.66, Color(0.58, 0.69, 0.90), 0.46, Color(0.44, 0.64, 0.90), 0.0012], [Vector3(0.48, 0.70, 0.94), Vector3(0.14, 0.40, 0.84), Vector3(0.030, 0.145, 0.52), Vector3(0.98, 0.98, 0.98), Vector3(0.50, 0.57, 0.68), Vector3(0.45, 0.40, 0.30)], 0.10, 0.0, 0.0],
+	[15.5, [Color(1.0, 0.87, 0.68), 1.85, Color(0.61, 0.66, 0.80), 0.50, Color(0.60, 0.68, 0.84), 0.0015], [Vector3(0.62, 0.74, 0.88), Vector3(0.22, 0.43, 0.78), Vector3(0.050, 0.165, 0.48), Vector3(0.96, 0.94, 0.94), Vector3(0.55, 0.60, 0.70), Vector3(0.6, 0.45, 0.28)], 0.10, 0.0, 0.0],
 	[17.8, [], [], 0.85, 0.0, 0.0], # the evening of LIGHT and SKY
 	[18.6, [], [], 0.90, 0.15, 0.0],
-	[20.0, [Color(0.46, 0.64, 1.0), 0.78, Color(0.34, 0.44, 0.74), 1.0, Color(0.060, 0.090, 0.21), 0.0030], [Vector3(0.16, 0.18, 0.38), Vector3(0.040, 0.070, 0.21), Vector3(0.009, 0.017, 0.080), Vector3(0.15, 0.17, 0.34), Vector3(0.040, 0.055, 0.15), Vector3.ZERO], 1.0, 0.9, 0.9],
+	[20.0, [Color(0.58, 0.70, 1.0), 0.66, Color(0.40, 0.47, 0.66), 0.88, Color(0.055, 0.075, 0.14), 0.0030], [Vector3(0.16, 0.18, 0.38), Vector3(0.040, 0.070, 0.21), Vector3(0.009, 0.017, 0.080), Vector3(0.15, 0.17, 0.34), Vector3(0.040, 0.055, 0.15), Vector3.ZERO], 1.0, 0.9, 0.9],
 	[24.0, [], [], 1.0, 1.0, 1.0]]
 ## Where the sun stands, so that light falls from the side and a little against the camera: long shadows, bright rims.
 const SUNS := {"metro": Vector3(-0.8, 0.6, -0.34), "tale": Vector3(-0.62, 0.66, -0.52), "forest": Vector3(-0.62, 0.8, -0.42), "desert": Vector3(-0.88, 0.38, -0.36), "ice": Vector3(-0.7, 0.48, -0.5), "sea": Vector3(-0.34, 1.0, -0.3), "castle": Vector3(-0.72, 0.55, -0.5)}
 ## The mood in the picture: dark tones lean to the first colour, bright ones to the second. How strongly things are parted.
-const TONE := {"metro": [Color(0.030, 0.021, 0.069), Color(1.0, 0.975, 0.93)], "tale": [Color(0.036, 0.021, 0.066), Color(1.0, 0.98, 0.95)], "forest": [Color(0.006, 0.030, 0.042), Color(1.0, 0.99, 0.91)],
+const TONE := {"metro": [Color(0.014, 0.016, 0.024), Color(1.0, 0.99, 0.965)], "tale": [Color(0.036, 0.021, 0.066), Color(1.0, 0.98, 0.95)], "forest": [Color(0.006, 0.030, 0.042), Color(1.0, 0.99, 0.91)],
 	"desert": [Color(0.042, 0.018, 0.066), Color(1.0, 0.97, 0.89)], "sea": [Color(0.006, 0.027, 0.072), Color(0.96, 1.0, 0.99)], "ice": [Color(0.009, 0.021, 0.078), Color(1.0, 0.97, 0.95)], "castle": [Color(0.024, 0.007, 0.042), Color(1.0, 0.96, 0.90)],
 	"station": [Color(0.006, 0.018, 0.048), Color(1.0, 0.98, 0.94)]}
 ## How soft the shade is, and how high clouds pile up on the horizon.
 const SOFT := {"metro": 1.20, "tale": 1.12, "forest": 1.05, "desert": 1.05, "sea": 1.05, "ice": 1.0, "castle": 0.90}
-const HEAP := {"metro": 0.30, "tale": 0.46, "forest": 0.34, "desert": 0.26, "castle": 0.36, "ice": 0.26}
+const HEAP := {"tale": 0.46, "forest": 0.34, "desert": 0.26, "castle": 0.36, "ice": 0.26}
+## Worlds of real surfaces: natural colours, soft high clouds.
+const REAL := ["metro"]
 ## Worlds painted in clear colours: no heavy grading over them.
 const CLEAR := ["metro", "tale", "forest", "ice", "desert", "sea", "castle", "station", "throne", "guild", "forge", "dojo", "vault"]
 const MOON := {"castle": Vector4(0.16, 0.42, -1.0, 0.17)}
@@ -165,7 +168,12 @@ func load_map(n: String) -> void:
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC if pure else Environment.TONE_MAPPER_ACES
 	env.tonemap_white = 2.6 if pure else 5.0
 	env.adjustment_contrast = 1.07 if pure else 1.12
-	env.adjustment_saturation = 1.16 if pure else 1.16
+	env.adjustment_saturation = 1.24 if n in REAL else 1.16
+	sky.set_shader_parameter("real", 1.0 if n in REAL else 0.0)
+	env.fog_sun_scatter = 0.08 if n in REAL else 0.28
+	if n in REAL:
+		env.adjustment_contrast = 1.14
+		env.tonemap_white = 3.4
 	sky.set_shader_parameter("tidy", 1.0 if pure else 0.0)
 	env.adjustment_color_correction = _tone(n) if TONE.has(n) else (null if pure else _grade)
 	solids.clear()
@@ -187,6 +195,10 @@ func load_map(n: String) -> void:
 		gate.place(map.GATE, map.GATE_SCALE, map.GATE_CALM)
 	_raid = -1
 	_since = 0.0
+	if "havoc" in map:
+		map.havoc.fell.connect(func(at: Vector3, stage: int):
+			sound.play("crash", at, 9.0 if stage == 2 else 3.0)
+			crumbled.emit(at, stage))
 	if map.has_signal("roots_cleared"):
 		map.roots_cleared.connect(func(): roots_cleared.emit())
 	_shown = -1.0
@@ -613,12 +625,31 @@ func strike(p: Vector3, size := 1.0) -> int:
 	sound.play("crash", p, 4.0)
 	return map.strike(p, size)
 
+## A blow of a hero or a spell. Adds up on the house beside it: at 1 a hole, at 2 its front comes down. No fire of its own.
+## Returns what that house has come to: 0 nothing there, 1 a hole, 2 fallen.
+func smash(p: Vector3, power := 0.35) -> int:
+	return map.havoc.hit(p, power) if map and "havoc" in map else 0
+
+## A mark on the road of the city. kind: 0 cracks, 1 burnt, 2 a long cut along yaw.
+func scar(p: Vector3, size := 5.0, kind := 0, yaw := 0.0) -> void:
+	if map and "havoc" in map and p.y < 0.6:
+		map.havoc.scar(Vector3(p.x, 0.0, p.z), size, kind, yaw)
+
+## Houses that are open or have fallen: [{pos, stage}]
+func ruins() -> Array:
+	return map.havoc.ruins() if map and "havoc" in map else []
+
 func damage() -> Array:
 	return map.wreck.left() if map and "wreck" in map else []
 
 func mend(i := -1) -> void:
 	if i < 0:
 		_end_raid()
+	if map and "havoc" in map:
+		if i < 0:
+			map.havoc.mend_all()
+		elif i < map.wreck.all.size():
+			map.havoc.mend_near(map.wreck.all[i].pos)
 	if map and "wreck" in map and not damage().is_empty():
 		sound.play("repair")
 		if i < 0:

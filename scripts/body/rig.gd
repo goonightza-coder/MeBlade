@@ -5,7 +5,6 @@ const LIMB := [["ua_r", "fa_r", "hd_r", "th_r", "sn_r", "ft_r"], ["ua_l", "fa_l"
 var b := {}
 var sh_w := 0.21
 var fa_len := 0.28
-var neck := 0.0 # how much deeper the head sits in the collar
 var two_handed := false
 var clock := 0.0
 var tip := Vector3.ZERO
@@ -246,7 +245,7 @@ func _solve_clip(o: Dictionary) -> void:
 	var cb: Basis = B.chest
 	var root := Transform3D(pel, hip)
 	var chest := Transform3D(cb, hip + pel.orthonormalized().slerp(cb.orthonormalized(), 0.4) * Vector3(0, 0.15, 0))
-	var X := {"pelvis": root, "chest": chest, "head": Transform3D(B.head, chest * Vector3(0, 0.43 - neck, 0))}
+	var X := {"pelvis": root, "chest": chest, "head": Transform3D(B.head, chest * Vector3(0, 0.43, 0))}
 	for k in 2:
 		var N: Array = LIMB[k]
 		var sg := 1.0 if k == 0 else -1.0
