@@ -75,6 +75,7 @@ func look_of(i: int) -> Dictionary:
 
 ## The other weapon into the hand, in the middle of the fight.
 func turn_arms() -> bool:
+	if prof.other() == prof.cls: return true # bare hands on both sides: nothing to change to
 	if not battle.can_turn():
 		if me.riding: hud.say("ลงพื้นก่อนถึงสลับอาวุธได้")
 		return false
@@ -121,6 +122,20 @@ func call_servant(on: bool) -> void:
 	if on and sky: me.mount(place.world, Profile.Pets.ride(prof.pet)) # comes flying and takes one up
 	keep()
 
+## The arms of the nano machine come out or fold away.
+func call_nano(on: bool) -> void:
+	prof.nano_out = on
+	if not prof.taught.has("nano"):
+		prof.taught.nano = true
+		hud.feed_.append({"s": "ปืนกับโดรนยิงเอง โล่กันให้เอง กดปุ่มเดิมอีกครั้งเพื่อสวมหุ่น", "c": Profile.Nano.NANO[prof.nano].col[0], "t": -4.0})
+	muster()
+	keep()
+## What carries one through the air right now: a machine that is worn needs nothing else.
+func flyer() -> Dictionary:
+	var h = battle.me
+	if h.suit: return {"kind": "wing", "wing": "", "key": "nano", "nano": h.nano, "item": {"id": 0, "pic": "nano_" + h.nano}}
+	return prof.flyer()
+
 func dress() -> void:
 	show_.dress(battle.me, look_of(prof.cur))
 
@@ -161,6 +176,9 @@ func _arrived(at: Transform3D) -> void:
 	elif prof.taught.has("start") and not prof.taught.has("pet"): # who has played before hears of it once
 		prof.taught.pet = true
 		hud.feed_.append({"s": "ใหม่! กดรูปหมาป่าเพื่อเรียกผู้รับใช้มาช่วยสู้และขี่ได้", "c": Color(0.62, 0.90, 1.0), "t": -4.0})
+	if prof.taught.has("start") and not prof.taught.has("nano_new"):
+		prof.taught.nano_new = true
+		hud.feed_.append({"s": "ใหม่! ปุ่มหุ่นนาโน กดเรียกปืน โล่ โดรน แล้วกดอีกครั้งเพื่อสวม", "c": Color(0.55, 0.85, 1.0), "t": -5.0})
 	if prof.taught.has("start") and not prof.taught.has("arms"): # the same for the two weapons
 		prof.taught.arms = true
 		if not prof.taught.has("books"): hud.feed_.append({"s": "ใหม่! สกิลได้จากหนังสือสกิลหรืออาวุธเท่านั้น ดูที่เก็บหนังสือได้ในหน้าสกิล", "c": Color(0.80, 0.70, 1.0), "t": -6.0})
@@ -169,6 +187,9 @@ func _arrived(at: Transform3D) -> void:
 	if prof.taught.has("start") and not prof.taught.has("shield"):
 		prof.taught.shield = true
 		hud.feed_.append({"s": "ใหม่! โล่ใส่หรือถอดก็ได้ ไม้เท้าก็ถือโล่ได้ มือว่างตีแรงขึ้นแทน", "c": Color(1.0, 0.86, 0.5), "t": -6.0})
+	if prof.taught.has("start") and not prof.taught.has("fist"):
+		prof.taught.fist = true
+		hud.feed_.append({"s": "ใหม่! ถอดอาวุธที่หน้าอุปกรณ์แล้วสู้มือเปล่าได้ แรงตามเลเวลและกำไล", "c": Color(1.0, 0.80, 0.42), "t": -6.0})
 	hud.arrived(place.world.map_name)
 	keep()
 
@@ -216,6 +237,7 @@ func _process(real: float) -> void:
 			lesson.tick(dt)
 			if not lesson.on(): story.tick(dt)
 		eye.want = (Eye.FAR if not me.riding else 4.5) if me.beast.is_empty() else (6.7 if me.gallop else 7.9) # one races ahead of it anyway
+		if battle.me.suit and me.beast.is_empty(): eye.want = 6.7 if not me.riding else 6.6 # wings and drones need room
 		eye.lift = 0.0 if me.beast.is_empty() else 0.9
 		for f in battle.foes:
 			if f.boss and f.alive() and not f.st in [Battle.IDLE, Battle.HOME] and f.pos.distance_to(me.position) < 26.0:
@@ -310,7 +332,7 @@ func press(key: String) -> void:
 				me.landing = not me.landing
 			elif battle.pet:
 				if battle.me.alive() and not battle.me.hold and not me.leaping() and not me.mount(place.world, Profile.Pets.ride(prof.pet)): hud.say("ที่นี่แคบเกินไป ขี่ไม่ได้")
-			elif prof.flyer().is_empty():
+			elif flyer().is_empty():
 				hud.say("ยังไม่มีของที่บินได้ สวมอาวุธหรือโล่เกรดหายากขึ้นไป หรือของเทพที่มีปีก")
 			elif battle.me.alive() and not me.mount(place.world):
 				hud.say("ที่นี่เพดานต่ำ บินไม่ได้")
@@ -321,6 +343,10 @@ func press(key: String) -> void:
 			battle.ascend()
 		"arm": if not turn_arms() and not me.riding: _want_arm = 0.45 # in the middle of a blow: as soon as it is over
 		"pet": call_servant(not prof.pet_out)
+		"nano":
+			if not prof.nano_out: call_nano(true)
+			else: battle.transform()
+		"nano_off": call_nano(false)
 		"pet0", "pet1":
 			if battle.pet and not battle.skill(battle.pet.kit[int(key[3])], battle.pet) and battle.ready_skill(battle.pet.kit[int(key[3])], battle.pet): hud.say("ไม่มีศัตรูอยู่ใกล้")
 		"skip": lesson.finish(false)

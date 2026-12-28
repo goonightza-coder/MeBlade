@@ -4,6 +4,7 @@ const Rig = preload("res://scripts/body/rig.gd")
 const People = preload("res://scripts/body/people.gd")
 const S = preload("res://scripts/play/skills.gd")
 const CAST := {"ua_l": 1.0, "fa_l": 1.0, "hd_l": 1.0, "chest": 0.55, "head": 0.3}
+const COVER := {"ua_r": 1.0, "fa_r": 1.0, "hd_r": 1.0, "ua_l": 1.0, "fa_l": 1.0, "hd_l": 1.0, "chest": 0.9, "head": 0.8} # both arms in front of the face
 const ARM_L := {"ua_l": 1.0, "fa_l": 1.0, "hd_l": 1.0, "chest": 0.4}
 ## while the big key is held: counter stance, gathered magic, the blade over the shoulder
 const BRACE := {"swift": [[Vector3(0.13, 0.12, -0.40), Vector3(-0.75, 1, -0.30)], [Vector3(-0.13, 0.06, -0.43), Vector3(0.75, 1, -0.30)]],
@@ -11,7 +12,7 @@ const BRACE := {"swift": [[Vector3(0.13, 0.12, -0.40), Vector3(-0.75, 1, -0.30)]
 	"great": [[Vector3(0.24, 0.27, -0.16), Vector3(0.30, 0.85, 0.80)], []]}
 const PARRY := [[Vector3(0.20, 0.30, -0.40), Vector3(-0.62, 0.95, 0.10)], []] # a sword alone, across the body
 const THRUST := [[Vector3(0.20, 0.34, -0.50), Vector3(0.02, 0.86, -0.62)], []] # the staff does the pointing when the other arm carries a shield
-const REST := {"tank": "Idle_Shield_Loop", "swift": "Sword_Idle", "mage": "Idle_Loop", "great": "Sword_Idle", "brute": "Idle_Shield_Loop"}
+const REST := {"tank": "Idle_Shield_Loop", "swift": "Sword_Idle", "mage": "Idle_Loop", "great": "Sword_Idle", "fist": "Fist_Idle", "brute": "Idle_Shield_Loop"}
 var rig: Rig
 var kind := ""
 var armed := true # weapon in hand; in peace it is put away
@@ -34,9 +35,26 @@ func _init(r: Rig, k: String) -> void:
 	rig.play_clip(_rest(), true)
 	rig.ct = randf() * 2.0
 	arm(true, true)
+	rig.post = _touch
+
+var firm := 0.0 # the same with the weapon in the hand
+var easy := 0.0 # how much he stands at ease
+var _easy_t := randf() * 9.0
+## The last touch on every pose of the clips.
+func _touch(o: Dictionary) -> void:
+	if easy > 0.001: Stance.ease(o, easy * easy * (3.0 - 2.0 * easy), _easy_t)
+	if firm > 0.001: Stance.ready_(o, firm)
+	if riding or stance.w > 0.0: stance.bend(o, rig.sh_w, rig.wr_len + 0.02)
+func _easily(dt: float) -> void:
+	_easy_t += dt
+	var on: bool = rig.clip == "Idle_Loop" and rig.wr_len > 0.0 and not armed and lock <= 0.0 and not riding and not dead
+	easy = move_toward(easy, 1.0 if on else 0.0, dt * (3.0 if on else 6.0))
+	firm = move_toward(firm, 1.0 if armed and rig.wr_len > 0.0 and lock <= 0.0 and not riding and not dead and rig.clip in ["Sword_Idle", "Idle_Shield_Loop"] else 0.0, dt * 5.0)
 
 func _rest() -> String:
 	if not armed: return "Idle_Loop"
+	if kind == "fist": return "Fist_Idle"
+	if rig.has_meta("blade"): return "Sword_Idle" # a nano machine: a blade in the hand and no shield on the arm
 	if kind in S.ONE and rig.has_meta("board"): return "Idle_Shield_Loop" if rig.get_meta("board") else ("Sword_Idle" if kind == "tank" else "Idle_Loop")
 	return REST.get(kind, "Sword_Idle")
 
@@ -53,6 +71,7 @@ func arm(on: bool, now := false) -> void:
 		return
 	armed = on
 	People.show_arms(rig, on and (not riding or stance.kind == "mount"))
+	People.fists(rig, on and kind == "fist")
 	rig.staff = 1.0 if on and kind == "mage" else 0.0
 	rig.carry(People.POSE.get(kind, []) if on else [], now)
 
@@ -69,7 +88,6 @@ func ride(on: bool, how := {}) -> void:
 	rig.carry(People.POSE.get(kind, []) if armed and not on else [])
 	if on:
 		stance.kind = how.get("pose", "board")
-		rig.post = func(o): stance.bend(o, rig.sh_w, rig.wr_len + 0.02)
 		rig.heading = 0.0
 		Stance.learn()
 		rig.play_clip(Stance.CLIP[stance.kind], true, 0.85, 0.0, 9.0)
@@ -97,6 +115,8 @@ func brace(on: bool) -> void:
 		rig.carry(PARRY if on else [])
 	elif kind == "tank":
 		rig.overlay("Idle_Shield_Loop", ARM_L, on)
+	elif kind == "fist":
+		rig.overlay("Fist_Block", COVER, on)
 	else:
 		rig.carry(BRACE.get(kind, []) if on else (People.POSE.get(kind, []) if armed else []))
 
@@ -156,6 +176,7 @@ func tick(dt: float, v: Vector2, yaw: float) -> void:
 		if u >= 1.0:
 			hop_t = -1.0
 			rig.position.y = 0.0
+	_easily(dt)
 	rig.advance(dt)
 	if riding or blown:
 		blown = stance.gust != Vector4.ZERO

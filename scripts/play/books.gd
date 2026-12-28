@@ -3,15 +3,15 @@ extends RefCounted
 const S = preload("res://scripts/play/skills.gd")
 ## The lord of a place keeps these; the chests of the place after the next hold them too, now and then.
 const HOME := {
-	"station": ["bash", "pierce", "fire", "sweep", "charge", "storm", "p_hp", "p_walk"],
-	"tale": ["disk", "heal", "knives", "clone", "vanish", "bolt", "rage", "p_gold"],
-	"forest": ["quake", "chain", "poison", "tornado", "split", "shout", "execute", "p_regen"],
-	"ice": ["rock", "smoke", "ice", "barrier", "slow", "erupt", "pull", "p_cd"],
-	"desert": ["wall", "taunt", "rain", "drain", "firewall", "leap", "spin", "p_crit"],
-	"sea": ["banner", "thorn", "disc", "mark", "hole", "wave", "stab", "p_res"],
+	"station": ["bash", "pierce", "fire", "sweep", "charge", "storm", "p_hp", "p_walk", "f_wind"],
+	"tale": ["disk", "heal", "knives", "clone", "vanish", "bolt", "rage", "p_gold", "f_moon"],
+	"forest": ["quake", "chain", "poison", "tornado", "split", "shout", "execute", "p_regen", "f_quake"],
+	"ice": ["rock", "smoke", "ice", "barrier", "slow", "erupt", "pull", "p_cd", "f_soar"],
+	"desert": ["wall", "taunt", "rain", "drain", "firewall", "leap", "spin", "p_crit", "f_sky"],
+	"sea": ["banner", "thorn", "disc", "mark", "hole", "wave", "stab", "p_res", "f_hundred"],
 	"castle": ["judge", "step", "meteor", "ray", "chainbolt", "blood", "p_dash"]}
 const SHORT := {"station": "สถานี", "tale": "เทพนิยาย", "forest": "ป่ายักษ์", "ice": "น้ำแข็ง", "desert": "ทะเลทราย", "sea": "ใต้ทะเล", "castle": "ปราสาท"} # what stands on the cover of one that is missing
-const FIRST := {"tank": "bash", "swift": "pierce", "mage": "fire", "great": "sweep"} # for holding the city the first time
+const FIRST := {"tank": "bash", "swift": "pierce", "mage": "fire", "great": "sweep", "fist": "f_wind"} # for holding the city the first time
 const SURE := 4 # the book one is looking for comes at the latest when its lord falls for the fourth time
 const LUCK := 0.35 # and earlier with this luck
 const FOE := 0.02

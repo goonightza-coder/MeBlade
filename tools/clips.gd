@@ -35,7 +35,7 @@ func _ready() -> void:
 		var cls := ""
 		var relic := ""
 		var fam := ""
-		for c in Sk.ORDER:
+		for c in Sk.ALL:
 			if id in Sk.BOOK[c]: cls = c
 		for n in Sk.RELIC:
 			if id in Sk.RELIC[n][2]:
@@ -53,12 +53,12 @@ func _ready() -> void:
 						fam = q
 		if cls == "": cls = "swift"
 		g.prof.crew[0].worn = {}
-		g.become({"tank": "kael", "swift": "lyra", "mage": "neera", "great": "leon"}[cls], cls)
+		g.become({"tank": "kael", "swift": "lyra", "mage": "neera", "great": "leon", "fist": "kael"}[cls], cls)
 		g.prof.arm_best(0)
 		if relic != "": g.prof.wear(g.prof.add(Pf.holy(relic, 5)))
 		elif fam != "":
 			for x in ["weapon", "armor"]: g.prof.wear(g.prof.add(Pf.piece(fam, x, 5, cls)))
-		else: g.prof.wear(g.prof.add(g.prof.thing("weapon", 2, 5, cls)))
+		elif cls != "fist": g.prof.wear(g.prof.add(g.prof.thing("weapon", 2, 5, cls)))
 		g.changed()
 		b.clear()
 		g.show_.fx.clear()
