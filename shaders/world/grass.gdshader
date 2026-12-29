@@ -1,5 +1,9 @@
 shader_type spatial;
+#ifdef REAL
+render_mode cull_disabled;
+#else
 render_mode cull_disabled, shadows_disabled;
+#endif
 // Grass that walks along with the hero. UV.y = height in the blade, UV.x = 1 on the petals of a flower.
 // INSTANCE_CUSTOM: r = shade of this tuft, g = colour of its flower, b = has a flower.
 #include "res://shaders/world/soft.gdshaderinc"

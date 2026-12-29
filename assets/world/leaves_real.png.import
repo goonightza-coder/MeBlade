@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://cuwfwo4t7t34u"
-path="res://.godot/imported/f_quake.jpg-ff9415abf489310abdeb59ce6c941a32.ctex"
+uid="uid://y7fqusfltvlx"
+path="res://.godot/imported/leaves_real.png-6e8849b15194faebfc2bc38a9e542940.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/clips/f_quake.jpg"
-dest_files=["res://.godot/imported/f_quake.jpg-ff9415abf489310abdeb59ce6c941a32.ctex"]
+source_file="res://assets/world/leaves_real.png"
+dest_files=["res://.godot/imported/leaves_real.png-6e8849b15194faebfc2bc38a9e542940.ctex"]
 
 [params]
 
@@ -21,7 +21,7 @@ compress/lossy_quality=0.7
 compress/hdr_compression=1
 compress/normal_map=0
 compress/channel_pack=0
-mipmaps/generate=false
+mipmaps/generate=true
 mipmaps/limit=-1
 roughness/mode=0
 roughness/src_normal=""

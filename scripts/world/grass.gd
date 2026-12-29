@@ -9,6 +9,7 @@ var node := MultiMeshInstance3D.new()
 var map: Node3D
 var flowers := 0.14
 var tall := 1.0
+var lawn := false # short, thin and close, as it is in a park
 var _at := Vector2i(99999, 99999)
 var level := 2
 
@@ -21,11 +22,14 @@ func start(m: Node3D, noise: Texture2D, look: Dictionary) -> void:
 			flowers = look[k]
 		elif k == "tall":
 			tall = look[k]
+		elif k == "lawn":
+			lawn = look[k]
+			mat.shader = map.variant("grass", ["REAL"])
 		else:
 			mat.set_shader_parameter(k, look[k])
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.use_custom_data = true
-	mm.mesh = _tuft()
+	mm.mesh = _tuft(14, 0.017, 0.62) if lawn else _tuft()
 	node.multimesh = mm
 	node.material_override = mat
 	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -41,17 +45,17 @@ func set_level(l: int) -> void:
 	mat.set_shader_parameter("reach", n * CELL * 0.5 - 0.6)
 	_at = Vector2i(99999, 99999)
 
-static func _tuft() -> Mesh:
+static func _tuft(blades := 9, wide := 0.048, r_max := 0.58) -> Mesh:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var r := RandomNumberGenerator.new()
 	r.seed = 3
-	for i in 9:
+	for i in blades:
 		var a := i * 2.4
-		var o := Vector3(sin(a), 0, cos(a)) * (0.09 + 0.055 * i)
+		var o := Vector3(sin(a), 0, cos(a)) * (0.09 + (r_max - 0.09) * i / blades)
 		var h := r.randf_range(0.34, 0.62)
 		var b := r.randf() * PI
-		var v := Vector3(cos(b), 0, sin(b)) * 0.048
+		var v := Vector3(cos(b), 0, sin(b)) * wide
 		var lean := Vector3(sin(a), 0, cos(a)) * r.randf_range(0.05, 0.20)
 		for q in [[o - v, 0.0], [o + lean + Vector3(0, h, 0), 1.0], [o + v, 0.0]]:
 			st.set_uv(Vector2(0, q[1]))
