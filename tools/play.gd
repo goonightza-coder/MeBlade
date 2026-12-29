@@ -72,12 +72,13 @@ func _ready() -> void:
 	await start(true)
 	if arg.has("store"): check("the version to give away starts small", g.prof.gold == 3000 and g.prof.stones == 20 and g.battle.rule.is_empty())
 	var only: String = arg.get("only", "all")
-	for q in [["look", look], ["bag", bag], ["fight", fight], ["fly", fly], ["upright", upright], ["raid", raid], ["lords", lords], ["guards", guards], ["story", story], ["book", book], ["gods", gods], ["sets", sets], ["pets", pets], ["nano", nano], ["arms", arms], ["hold", hold], ["alone", alone], ["boards", boards], ["tomes", tomes], ["fists", fists], ["bare", bare], ["person", person], ["lesson", lesson], ["master", master], ["keep", keep]]:
+	for q in [["look", look], ["bag", bag], ["fight", fight], ["fly", fly], ["upright", upright], ["raid", raid], ["lords", lords], ["guards", guards], ["story", story], ["book", book], ["gods", gods], ["sets", sets], ["pets", pets], ["nano", nano], ["crumble", crumble], ["arms", arms], ["hold", hold], ["alone", alone], ["boards", boards], ["tomes", tomes], ["fists", fists], ["bare", bare], ["person", person], ["lesson", lesson], ["master", master], ["keep", keep]]:
 		if only == "all" or q[0] in only.split(","):
 			print("== ", q[0])
 			await q[1].call()
 	if only == "film": await film()
 	if only == "nanofilm": await nanofilm()
+	if only == "crumblefilm": await crumblefilm()
 	if only == "petfilm": await petfilm()
 	if only == "count": await count()
 	if only == "suited": await suited()
@@ -1428,6 +1429,180 @@ func pages() -> void:
 
 ## The nano weapons: in the hand, closed round the body, 16 skills, flying on the wings alone, shop, bag, keeping, what is paid back for the machines of old.
 const Suit = preload("res://scripts/body/suit.gd")
+## Pictures of houses falling: by the skills of a suit, by a ray, by a lord. --only=crumblefilm --shots=/tmp/x/c [--every=1]
+func crumblefilm() -> void:
+	var B = g.battle
+	await go("metro")
+	peace()
+	B.clear()
+	if g.prof.pet_out: g.call_servant(false)
+	g.hud.visible = false
+	var W = g.place.world
+	W.mend(); await frames(60)
+	var c := [0, 0]
+	var roll := func(n: int, yaw: float, tilt: float) -> void:
+		for i in n:
+			g.eye.yaw = lerp_angle(g.eye.yaw, yaw, 0.06)
+			g.eye.tilt = tilt
+			await frames(1)
+			if c[0] % int(arg.get("every", "1")) == 0:
+				await RenderingServer.frame_post_draw
+				get_viewport().get_texture().get_image().save_jpg("%s_%05d.jpg" % [arg.shots, c[1]], 0.92)
+				c[1] += 1
+			c[0] += 1
+	var had := []
+	for part in (arg.part.split(",") if arg.has("part") else ["flare", "rose", "lord"]):
+		var q := {}
+		for i in W.breaks().size():
+			var br: Dictionary = W.breaks()[i]
+			for t in W.break_targets(i):
+				var h = W.map.havoc._beside(t)
+				if h == null or h in had: continue
+				var v := Vector3(br.pos.x + br.out.x * 10.0 - h.p.x, 0, br.pos.z + br.out.z * 10.0 - h.p.z)
+				var o := Vector3(clampf(v.x, -h.x, h.x), 0, clampf(v.z, -h.z, h.z))
+				var n := (v - o).normalized()
+				if maxf(absf(n.x), absf(n.z)) < 0.98: continue
+				var open: bool = range(3, 13).all(func(k): return not W.blocked(h.p.x + o.x + n.x * k, 0.5, h.p.z + o.z + n.z * k, 0.4))
+				if open and q.is_empty(): q = {"h": h, "at": h.p + o, "n": n}
+		if q.is_empty(): continue
+		had.append(q.h)
+		W.mend(); await frames(60)
+		g.become({"flare": "kael", "rose": "rin", "lord": "leon"}[part], "tank")
+		hand_nano({"flare": "flare", "rose": "rose", "lord": "flare"}[part])
+		B.me.wait = {}
+		var back: float = atan2(q.n.x, q.n.z)
+		g.me.put(q.at + q.n * (7.5 if part == "flare" else 9.0) + Vector3.UP * 0.2, back)
+		g.eye.yaw = back + 0.45
+		await frames(12)
+		B.transform()
+		await frames(45)
+		B.me.safe = 99.0
+		if part == "lord":
+			B.calm = false
+			B.add_foe("b_forest", q.at + q.n * 4.5, 5)
+			for k in 26:
+				B.me.safe = 99.0
+				await roll.call(15, back + 0.25, -0.05)
+				var f = B.foes[0] if not B.foes.is_empty() else null
+				if f and k == 0: f.hp_max *= 90.0; f.hp = f.hp_max
+				if f and f.pos.distance_to(g.me.position) > 7.0: g.me.put(q.at + q.n * 7.0, back)
+				if q.h.stage == 2 and k > 18: break
+			print("# the lord brought it to ", q.h.stage, " power ", q.h.power)
+			B.clear()
+			continue
+		for k in 6:
+			B.me.busy = 0.0
+			B.me.cd = {}
+			if part == "flare" and k > 0: g.me.put(q.at + q.n * 7.5 + Vector3.UP * 0.2, back)
+			g.me.yaw = back
+			await tap("s%d" % ([3, 2, 3, 3, 3, 3] if part == "flare" else [1, 1, 1, 1, 1, 1])[k])
+			await roll.call(66, back + 0.45 - 0.12 * k, -0.02)
+			if q.h.stage == 2: break
+		await roll.call(130, back - 0.35, 0.06)
+		print("# %s: stage %d" % [part, q.h.stage])
+	print("# frames ", c[1])
+
+## Houses of the city open and fall under heavy blows, not under light ones, and stand again when it has long been quiet.
+func crumble() -> void:
+	var pf = g.prof
+	var B = g.battle
+	await go("metro")
+	peace()
+	B.clear()
+	if pf.pet_out: g.call_servant(false)
+	var W = g.place.world
+	var hv = W.map.havoc
+	var C = g.story.crumble
+	W.mend(); await frames(60)
+	var beside := func(i: int, far: float) -> Dictionary: # before the front of a house at break i, the way one stands, face to the wall
+		var br: Dictionary = W.breaks()[i]
+		var best = null
+		for t in W.break_targets(i):
+			var h = hv._beside(t)
+			if h == null or h.stage > 0: continue
+			var v := Vector3(br.pos.x + br.out.x * 8.0 - h.p.x, 0, br.pos.z + br.out.z * 8.0 - h.p.z)
+			var o := Vector3(clampf(v.x, -h.x, h.x), 0, clampf(v.z, -h.z, h.z))
+			var n := (v - o).normalized()
+			var p: Vector3 = h.p + o + n * far
+			if W.push(p, 0.4).distance_to(p) < 0.6: best = {"h": h, "at": Vector3(p.x, W.floor_at(p.x, 1.0, p.z), p.z), "n": n}
+		return best if best else {}
+	var stand := func(q: Dictionary) -> void:
+		g.me.put(q.at, atan2(q.n.x, q.n.z))
+		g.eye.yaw = g.me.yaw + 0.5
+	var spots := []
+	for i in W.breaks().size():
+		var q: Dictionary = beside.call(i, 2.2)
+		if not q.is_empty() and not spots.any(func(o): return o.h == q.h): spots.append(q)
+	check("places beside houses (%d)" % spots.size(), spots.size() >= 4)
+	if spots.size() < 4: return
+	# far from any wall nothing happens
+	g.me.put(Vector3(0, 0.1, 30), 0.0)
+	C._on("area", {"by": B.me, "id": "meteor", "at": Vector3(0, 0, 30), "r": 4.2, "i": 0, "n": 1, "dmg": 9.0})
+	check("in the open no house suffers", hv.houses.all(func(h): return h.power == 0.0))
+	# a light skill scratches, heavy ones open and fell
+	var q0: Dictionary = spots[0]
+	stand.call(q0)
+	g.become("leon", "great"); plain_arms("great", 2); g.changed()
+	await frames(10)
+	B.me.busy = 0.0
+	B._area(B.me, "sweep", g.me.position, {"r": 4.0, "dmg": 2.9, "what": "around"}, 0)
+	await frames(30)
+	check("one ordinary skill does not open a wall (%.2f)" % q0.h.power, q0.h.power > 0.2 and q0.h.stage == 0)
+	hand_nano("flare")
+	await frames(20)
+	B.me.wait = {}
+	stand.call(q0)
+	await tap("nano"); await frames(50)
+	var n := 0
+	while q0.h.stage < 2 and n < 10:
+		stand.call(q0)
+		B.me.busy = 0.0; B.me.cd = {}
+		await tap("s3")
+		if n == 0: await frames(26); await snap("cr_blow")
+		await frames(90)
+		n += 1
+		if q0.h.stage == 1 and not q0.has("seen"):
+			q0.seen = true
+			await snap("cr_hole")
+	check("the last skill of a nano weapon brings a house down (%d times)" % n, q0.h.stage == 2 and n >= 2 and n <= 5)
+	var br: Vector3 = q0.h.p + (q0.at - q0.h.p) + q0.n * 9.0
+	if not W.blocked(br.x, 0.3, br.z, 0.5): g.me.put(br, atan2(q0.n.x, q0.n.z)); g.eye.yaw = g.me.yaw
+	await frames(30)
+	await snap("cr_fallen")
+	check("one can still walk", W.push(g.me.position, 0.3).distance_to(g.me.position) < 0.7)
+	# a line, a shot against a wall and a lord
+	await tap("nano"); await frames(30)
+	var q1: Dictionary = spots[1]
+	C._on("area", {"by": B.me, "id": "n_rose2", "at": q1.at, "from": q1.at + q1.n * 8.0, "to": q1.at - q1.n * 12.0, "r": 1.5, "i": 0, "n": 1, "dmg": 4.4, "what": "line"})
+	check("a ray reaches the house (%.2f)" % q1.h.power, q1.h.power > 0.3 and q1.h.power < 1.0)
+	var q2: Dictionary = spots[2]
+	stand.call(q2)
+	await frames(5)
+	B._shot(B.me, "knives", q2.at + Vector3(0, 1.2, 0), -q2.n, 20.0, 1.7, null, 0.0, false)
+	await frames(30)
+	check("what is thrown chips the wall (%.2f)" % q2.h.power, q2.h.power > 0.0 and q2.h.power < 0.4)
+	B.add_foe("brute", q2.at + q2.n * 3.0, 5)
+	B.calm = true
+	for i in 2:
+		C._on("boom", {"foe": {"boss": true}, "at": q2.at, "r": 4.0, "big": true})
+		await frames(150)
+	check("two blows of a lord fell one", q2.h.stage == 2)
+	C.t = 1000.0
+	await frames(10)
+	check("while monsters are about nobody builds", q2.h.stage == 2 and q0.h.stage == 2)
+	B.clear(); B.calm = false
+	# somebody stands in it
+	g.me.put(q2.h.p + Vector3(0, 0.3, 0) + q2.n * 1.0, 0.0)
+	C.t = 1000.0
+	for k in 40:
+		g.me.position = Vector3(q2.h.p.x, 0.3, q2.h.p.z) + q2.n * 1.0
+		await frames(1)
+	check("no house is put on top of anybody", q2.h.stage == 2 and q0.h.stage == 0)
+	g.me.put(Vector3(0, 0.1, 30), 0.0)
+	await frames(60)
+	check("when all is quiet they stand again", hv.houses.all(func(h): return h.stage == 0))
+	W.mend()
+
 func hand_nano(k: String, i := 0) -> Dictionary:
 	var t: Dictionary = g.prof.add(Pf.nano_arm(k, 24))
 	g.prof.wear(t, i)

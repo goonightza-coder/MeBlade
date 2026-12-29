@@ -627,8 +627,24 @@ func strike(p: Vector3, size := 1.0) -> int:
 
 ## A blow of a hero or a spell. Adds up on the house beside it: at 1 a hole, at 2 its front comes down. No fire of its own.
 ## Returns what that house has come to: 0 nothing there, 1 a hole, 2 fallen.
-func smash(p: Vector3, power := 0.35) -> int:
-	return map.havoc.hit(p, power) if map and "havoc" in map else 0
+func smash(p: Vector3, power := 0.35, reach := 6.0) -> int:
+	return map.havoc.hit(p, power, reach) if map and "havoc" in map else 0
+
+## Is there a house that can fall, no further than reach from p?
+func house_by(p: Vector3, reach := 6.0) -> bool:
+	return map != null and "havoc" in map and map.havoc._beside(p, reach) != null
+
+## Where people stand: no house is put back on top of them.
+func people_at(l: Array) -> void:
+	if map and "havoc" in map:
+		map.havoc.people = l
+
+## Only the houses and the road; fires and breaks stay as they are.
+func mend_houses() -> void:
+	if map and "havoc" in map:
+		if not ruins().is_empty():
+			sound.play("repair")
+		map.havoc.mend_all()
 
 ## A mark on the road of the city. kind: 0 cracks, 1 burnt, 2 a long cut along yaw.
 func scar(p: Vector3, size := 5.0, kind := 0, yaw := 0.0) -> void:
@@ -642,10 +658,10 @@ func ruins() -> Array:
 func damage() -> Array:
 	return map.wreck.left() if map and "wreck" in map else []
 
-func mend(i := -1) -> void:
+func mend(i := -1, houses := true) -> void:
 	if i < 0:
 		_end_raid()
-	if map and "havoc" in map:
+	if houses and map and "havoc" in map:
 		if i < 0:
 			map.havoc.mend_all()
 		elif i < map.wreck.all.size():

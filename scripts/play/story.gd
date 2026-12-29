@@ -6,8 +6,10 @@ const P = preload("res://scripts/play/profile.gd")
 const Guard = preload("res://scripts/world/foes.gd")
 const Books = preload("res://scripts/play/books.gd")
 const Breach = preload("res://scripts/play/breach.gd")
+const Crumble = preload("res://scripts/play/crumble.gd")
 var main: Node
 var breach := Breach.new() # gates that burst in the streets
+var crumble := Crumble.new() # houses that fall when one fights beside them
 const DRILL := -7 # tag of those one only trains with
 var wanted := "" # the dungeon one is on the way to
 var here := "" # the map we are in
@@ -20,6 +22,8 @@ func setup() -> void:
 	rng.randomize()
 	breach.main = main
 	breach.rng.randomize()
+	crumble.main = main
+	crumble.setup()
 	main.battle.happened.connect(_on)
 	main.place.world.roots_cleared.connect(_unlocked)
 	if main.place.world.has_signal("chest_opened"):
@@ -111,7 +115,9 @@ func through(to: String) -> String:
 	return wanted if here == "metro" and to == "castle" and wanted == "throne" else to
 
 func tick(dt: float) -> void:
-	if here == "metro": breach.tick(dt)
+	if here == "metro":
+		breach.tick(dt)
+		crumble.tick(dt)
 
 # ---------------------------------------------------------------- blows and their consequences
 func _on(what: String, d: Dictionary) -> void:

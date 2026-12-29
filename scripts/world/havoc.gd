@@ -16,6 +16,7 @@ var paint: Material
 var houses: Array = [] # {p x z n seg h col tower solid own: [[lists kind, key, from, to, points]], firm, stage, power, ...}
 var meshes := {} # [kind, key] -> ArrayMesh
 var most := 6
+var people: Array = [] # where somebody stands
 var level := 2
 var rng := RandomNumberGenerator.new()
 var smoke: ShaderMaterial
@@ -65,8 +66,8 @@ func _swarm(me: Mesh, n: int, mat: Material, far: float) -> MultiMesh:
 
 # ---------------------------------------------------------------- blows
 ## A blow at p. power 1 opens a house, 2 brings its front down. Returns what the house beside it has come to (0 = nothing there).
-func hit(p: Vector3, power: float) -> int:
-	var h = _beside(p)
+func hit(p: Vector3, power: float, reach := 6.0) -> int:
+	var h = _beside(p, reach)
 	if h == null:
 		return 0
 	h.power = minf(h.power + power, 2.0)
@@ -74,9 +75,9 @@ func hit(p: Vector3, power: float) -> int:
 		h.at = p
 	return maxi(h.stage, floori(h.power + 0.01))
 
-func _beside(p: Vector3):
+func _beside(p: Vector3, reach := 6.0):
 	var best = null
-	var near := 6.0
+	var near := reach
 	for h in houses:
 		if h.firm or p.y > h.h + 2.0:
 			continue
@@ -108,6 +109,10 @@ func burst(p: Vector3, way: Vector3, n: int, hard := 6.0) -> void:
 			_bits.pop_front()
 		var v := way * rng.randf_range(0.2, 1.0) * hard + Vector3(rng.randf_range(-1, 1), rng.randf_range(0.1, 1.0), rng.randf_range(-1, 1)) * hard * 0.6
 		_bits.append([p + Vector3(rng.randf_range(-2, 2), rng.randf_range(0, 3), rng.randf_range(-2, 2)), v, Vector3(rng.randf() - 0.5, rng.randf() - 0.5, rng.randf() - 0.5).normalized(), rng.randf_range(3, 11), 0.0, rng.randf_range(0.14, 0.55), 0.0])
+
+## Does somebody stand where the house will be again?
+func _peopled(h: Dictionary) -> bool:
+	return people.any(func(p): return absf(p.x - h.p.x) < h.x + 0.6 and absf(p.z - h.p.z) < h.z + 0.6 and p.y < h.h - 0.5)
 
 # ---------------------------------------------------------------- a house comes down
 func _begin(h: Dictionary, stage: int) -> void:
@@ -299,7 +304,9 @@ func tick(dt: float) -> void:
 			h.heap.scale.y = maxf(0.05, h.rise * h.rise * (3.0 - 2.0 * h.rise))
 		if h.mend >= 0.0:
 			h.mend += dt
-			if h.mend > 0.7: # behind the dust
+			if h.mend > 0.7 and _peopled(h): # it waits until nobody stands in it
+				h.mend = 0.6
+			elif h.mend > 0.7: # behind the dust
 				_clear(h)
 				_points(h, true)
 				if h.gone:
