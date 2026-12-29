@@ -844,7 +844,7 @@ func _area(h: Hero, id: String, at: Vector3, s: Dictionary, i: int) -> void:
 	if not h.alive():
 		return
 	var n: int = s.get("hits", 1)
-	happened.emit("area", {"by": h, "id": id, "at": at, "r": s.r, "i": i, "n": n})
+	happened.emit("area", {"by": h, "id": id, "at": at, "r": s.r, "i": i, "n": n, "dmg": s.dmg})
 	for f in foes:
 		if not f.alive() or f.locked or absf(f.pos.y - at.y) > 3.0 or flat(f.pos, at) - f.k.rad > s.r:
 			continue
@@ -862,7 +862,7 @@ func _line(h: Hero, id: String, s: Dictionary, yaw := INF, i := 0) -> void:
 	if not h.alive(): return
 	var o: Vector3 = h.body.position
 	var d := fwd((yaw if yaw != INF else h.body.yaw) + s.get("turn", 0.0))
-	happened.emit("area", {"by": h, "id": id, "at": o + d * s.len * 0.5, "r": s.wide, "from": o, "to": o + d * s.len, "i": i, "n": 1, "what": "line"})
+	happened.emit("area", {"by": h, "id": id, "at": o + d * s.len * 0.5, "r": s.wide, "from": o, "to": o + d * s.len, "i": i, "n": 1, "what": "line", "dmg": s.dmg})
 	for f in foes:
 		if not f.alive() or f.locked or absf(f.pos.y - o.y) > 3.0: continue
 		var v := Vector3(f.pos.x - o.x, 0, f.pos.z - o.z)
@@ -1141,7 +1141,8 @@ func _fly(dt: float) -> void:
 			if f.alive() and not f.locked and not f in w.had and flat(f.pos, now) < f.k.rad + (0.55 if not w.pierce else 1.3) and now.y > f.pos.y - 0.4 and now.y < f.pos.y + f.k.tall + 0.4 + f.air:
 				hit = f
 				break
-		if world.ray(was, now) < 0.99 or now.y < world.floor_at(now.x, now.y + 0.8, now.z) + 0.05:
+		var wall: bool = world.ray(was, now) < 0.99
+		if wall or now.y < world.floor_at(now.x, now.y + 0.8, now.z) + 0.05:
 			end = true
 		w.pos = now
 		if hit and (w.pierce or w.left > 0) and not end: # goes on
@@ -1160,6 +1161,7 @@ func _fly(dt: float) -> void:
 			continue
 		if hit or end:
 			shots.erase(w)
+			if wall and w.burst <= 0.0: happened.emit("wall", {"by": w.by, "id": w.id, "at": now})
 			var at := Vector3(now.x, world.floor_at(now.x, now.y + 0.8, now.z), now.z)
 			if w.burst > 0.0 and (hit or w.t < 1.6):
 				happened.emit("burst", {"by": w.by, "id": w.id, "at": at if now.y - at.y < 3.0 else now, "r": w.burst})

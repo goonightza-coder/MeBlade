@@ -311,7 +311,8 @@ func _close(here_: bool) -> void:
 	elif rng.randf() < Books.RAID * part: main.found_book(Books.pick(pf, Books.HOME.get(to, Books.all()), rng))
 	if big and k > 0.2: main.found_thing(main.story.roll(lv, [0, 45, 43, 12, 0]))
 	main.hud.banner("ปิดเกจสำเร็จ", "คุณช่วยไป %d%%" % roundi(k * 100.0), Color(0.55, 0.88, 1.0))
-	w().mend()
+	w().mend(-1, false) # the houses follow a little later
+	main.story.crumble.over()
 	main.keep()
 
 # ---------------------------------------------------------------- the hunters

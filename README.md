@@ -81,6 +81,7 @@ push เข้า branch `store` แล้ว `.github/workflows/store.yml` จ�
 | ผู้รับใช้: ความเร็ว พร ราคา ที่มา (ตาราง) | `scripts/play/pets.gd` สกิล `sv_*` อยู่ใน `skills.gd` สมองและขาอยู่ใน `scripts/play/servant.gd` |
 | ท่าเดิน วิ่ง บิน กัดของผู้รับใช้ / หน้าตาสกิล / หน้าเมนู | `scripts/body/pet.gd` / `scripts/fx/pets.gd` / `scripts/ui/beasts.gd` |
 | โมเดลผู้รับใช้ | `tools/art/beasts` (`wolf_game.py` `tiger_game.py` `soul_game.py` `qilin_game.py` `pega_game.py` `lion_game.py` `bird_game.py` `drag_game.py` `lava_game.py` ใช้ Blender แบบ `pip install bpy` แก้โฟลเดอร์ปลายทางใน `herd.py` ก่อน) แล้ว `bake_beast.gd -- ไฟล์.bin ชื่อ` สีของแสงอยู่ใน `LIGHT` ของ `scripts/body/pet.gd` รูปหน้าและไอคอนจาก `tools/art/icons_pets.tscn` |
+| ตึกถล่มตอนต่อสู้: แต่ละท่าแรงแค่ไหน ซ่อมเมื่อไร | `scripts/play/crumble.gd` (การพังและซากอยู่ที่ `scripts/world/havoc.gd`) |
 | อาวุธนาโน: ค่า ราคา ที่มา ความเร็วบิน เงินคืนของหุ่นรุ่นเก่า | `scripts/play/nano.gd` สกิล `n_*` อยู่ใน `skills.gd` กติกาใน `battle.gd` (transform) |
 | อาวุธนาโน: การประกอบบนตัวกับปีก / แสงและร่องรอย / ชั้นในร้าน | `scripts/body/suit.gd` / `scripts/fx/nano.gd` / `scripts/ui/pages.gd` (_shop_nano) สีและการประกอบอยู่ใน `shaders/people/nano*.gdshader` |
 | โมเดลอาวุธนาโน | `tools/art/nano/studio` (Blender แบบ `pip install bpy`: `v13.py` ทั้งสี่ตัว ชิ้นส่วนใน `shard.py` `v4.py` ถึง `v11.py` `togame.py ชื่อ` ส่งออก) แล้ว `bake.gd` ลง `assets/nano` ไอคอน `icons.py` ดูภาพด้วย `tools/view_nano.tscn` |
