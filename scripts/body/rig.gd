@@ -4,6 +4,7 @@ const Clips = preload("res://scripts/body/clips.gd")
 const LIMB := [["ua_r", "fa_r", "hd_r", "th_r", "sn_r", "ft_r"], ["ua_l", "fa_l", "hd_l", "th_l", "sn_l", "ft_l"]]
 var b := {}
 var sh_w := 0.21
+var leg := 1.0 # a nano suit stands on longer legs with thick soles, suit.gd turns this up while it closes
 var fa_len := 0.28
 var neck := 0.0 # how much deeper the head sits in the collar
 var two_handed := false
@@ -241,7 +242,7 @@ func _solve_clip(o: Dictionary) -> void:
 	var B := {}
 	for i in Clips.order.size():
 		B[Clips.order[i]] = Basis((o.q[i] as Quaternion).normalized())
-	var hip: Vector3 = o.v[0]
+	var hip: Vector3 = o.v[0] + Vector3(0, 1.17 * (leg - 1.0), 0) # 0.88 of leg and the sole
 	var pel: Basis = B.pelvis
 	var cb: Basis = B.chest
 	var root := Transform3D(pel, hip)
@@ -303,10 +304,10 @@ func _solve_clip(o: Dictionary) -> void:
 		var th: Basis = B[N[3]]
 		var sn: Basis = B[N[4]]
 		var hj := root * Vector3(0.105 * sg, -0.05, 0)
-		var kn := hj - th.y * 0.44
+		var kn := hj - th.y * 0.44 * leg
 		X[N[3]] = Transform3D(th, hj)
 		X[N[4]] = Transform3D(sn, kn)
-		X[N[5]] = Transform3D(B[N[5]], kn - sn.y * 0.44)
+		X[N[5]] = Transform3D(B[N[5]], kn - sn.y * 0.44 * leg)
 	var g := global_transform
 	var wt: Transform3D = X.weapon
 	tip = g * (wt * Vector3(0, blade_len, 0))

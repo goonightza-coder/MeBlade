@@ -353,10 +353,17 @@ func _offers() -> Array:
 		"gem":
 			for x in ["ring", "neck", "ear", "brace"]:
 				for g in 3: o.append(pf.thing(x, g, pf.lv, "", r))
+		"nano": return Pf.Nano.ORDER.map(func(k): return _nano_ware(k))
 		"god":
 			for n in Sk.RELIC:
 				if not n in ["wand", "fang"]: o.append(Pf.holy(n, pf.lv)) # those two only come as pieces of their sets
 	return o
+
+func _nano_ware(k: String) -> Dictionary: # what one sees is what one gets
+	var t: Dictionary = Pf.Nano.plain(k, main.prof.lv)
+	var r := RandomNumberGenerator.new()
+	r.seed = hash([k, main.prof.lv, main.prof.next])
+	return Pf.gift(t, r)
 
 func _buy(i: int) -> void:
 	var pf = main.prof
@@ -565,6 +572,7 @@ func bag() -> Array:
 	return o
 
 var as_god := false
+var as_nano := false
 ## Words that must not be wider than w.
 func fit(p: Vector2, s: String, z: int, w: float, c := PALE, f: Font = null) -> void:
 	while z > 9 and (f if f else fb).get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, z).x > w: z -= 1
@@ -583,21 +591,21 @@ func _flypick(M: Rect2, R: Rect2) -> void:
 	var w := (M.size.x - 24) / 3.0
 	for i in L.size():
 		var f: Dictionary = L[i]
-		var k: Dictionary = Flyer.KIND[f.kind]
+		var k: Dictionary = Flyer.KIND[f.kind] if not f.has("nano") else Pf.Nano.ride(f.nano)
 		var on: bool = f.key == now.key
 		var r := Rect2(M.position + Vector2((i % 3) * (w + 12), 78 + (i / 3) * 262), Vector2(w, 250))
 		keys["fly_" + f.key] = r
 		fill(r, sky, 0.36 if on else 0.10)
 		edge(r, PALE if on else Color(sky, 0.45), 4.0 if on else 1.5)
 		tile(f.item, Rect2(r.position + Vector2(12, 12), Vector2(88, 88)))
-		fit(r.position + Vector2(110, 40), k.name if f.kind != "wing" else Flyer.WINGS[f.wing], 23, w - 118, PALE, ft)
+		fit(r.position + Vector2(110, 40), k.name if f.kind != "wing" or f.has("nano") else Flyer.WINGS[f.wing], 23, w - 118, PALE, ft)
 		fit(r.position + Vector2(110, 66), k.txt, 15, w - 118, Color(PALE, 0.7))
 		if on: txt(r.position + Vector2(112, 92), "ใช้อยู่", 18, GOOD, 0, ft)
 		var z := 16
 		while z > 11 and fb.get_string_size(Pf.title(f.item), HORIZONTAL_ALIGNMENT_LEFT, -1, z).x > w - 24: z -= 1
 		txt(r.position + Vector2(12, 124), Pf.title(f.item), z, Pf.GCOL[f.item.g].lerp(PALE, 0.35))
 		var j := 0
-		for q in [["ความเร็ว", k.speed / 21.0], ["เลี้ยว", k.turn / 5.4], ["ขึ้นลง", k.climb / 15.0]]:
+		for q in [["ความเร็ว", k.speed / 26.0], ["เลี้ยว", k.turn / 5.4], ["ขึ้นลง", k.climb / 15.0]]:
 			var at := r.position + Vector2(12, 154 + j * 32)
 			txt(at + Vector2(0, 7), q[0], 16, Color(PALE, 0.7))
 			bar(Rect2(at + Vector2(74, -5), Vector2(w - 104, 11)), q[1], 0.0, sky)
@@ -611,14 +619,14 @@ func _flypick(M: Rect2, R: Rect2) -> void:
 	var y := M.end.y - 118
 	txt(Vector2(M.position.x + 2, y), "ของแบบไหนบินได้", 19, LIGHT, 0, ft)
 	txt(Vector2(M.position.x + 2, y + 30), "• อาวุธและโล่ เกรดหายากขึ้นไป (โล่ใช้กับดาบเดี่ยวหรือไม้เท้า)", 17, Color(PALE, 0.75))
-	txt(Vector2(M.position.x + 2, y + 56), "• ของเทพที่มีปีก: อาวุธเทพ แหวนด้วงทอง แหวนอีการาตรี", 17, Color(PALE, 0.75))
+	txt(Vector2(M.position.x + 2, y + 56), "• ของเทพที่มีปีก และอาวุธนาโน (ถือไว้ในมือแล้วกางปีกเสมอ)", 17, Color(PALE, 0.75))
 	txt(Vector2(M.position.x + 2, y + 82), "• ของเกรดธรรมดาบินไม่ได้", 17, Color(PALE, 0.5))
 	ic("fly", Vector2(M.position.x - 168, M.position.y + 210), 46, Color(sky, 0.50))
 	pane(R, sky)
 	var tex: Texture2D = booth.stand(main.look_of(sel), {}, now.is_empty(), false, now)
 	keys["spin_"] = R
 	draw_texture_rect(tex, Rect2(R.get_center().x - 200, R.position.y + 18, 400, 564), false)
-	txt(R.position + Vector2(16, 34), Flyer.KIND[now.kind].name if not now.is_empty() else "บินไม่ได้", 24, sky.lerp(PALE, 0.4), 0, ft)
+	txt(R.position + Vector2(16, 34), (Flyer.KIND[now.kind] if not now.has("nano") else Pf.Nano.ride(now.nano)).name if not now.is_empty() else "บินไม่ได้", 24, sky.lerp(PALE, 0.4), 0, ft)
 
 func _gear() -> void:
 	var pf = main.prof
@@ -632,7 +640,9 @@ func _gear() -> void:
 	var cc: Color = Sk.CLASS[c_].col
 	poly([f.position, Vector2(f.end.x, f.position.y), f.end, Vector2(f.position.x, f.end.y)], [PAPER.lerp(cc, 0.30), PAPER.lerp(cc, 0.30), PAPER.lerp(ink_of(cc), 0.62), PAPER.lerp(ink_of(cc), 0.62)])
 	keys["spin_"] = f
-	var tex: Texture2D = booth.stand(main.look_of(sel), god.parts if not god.is_empty() and as_god else {}) if not fly_open else null
+	var nano: String = Pf.Nano.of(pf.worn_in("weapon", "", sel))
+	var see_nano: bool = nano != "" and as_nano
+	var tex: Texture2D = booth.stand(main.look_of(sel), god.parts if not god.is_empty() and as_god and not see_nano else {}, true, false, {}, nano if see_nano else "") if not fly_open else null
 	if tex: draw_texture_rect_region(tex, f, Rect2(66, 8, 308, 590) if not booth.wide else Rect2(94, 92, 252, 483))
 	draw_rect(f, NAVY, false, 3.0)
 	var i := 0
@@ -669,6 +679,7 @@ func _gear() -> void:
 		sign_("fly", fr.position + Vector2(38, 11), 9, sky)
 	draw_rect(fr, NAVY if fly_open else sky, false, 4.0 if fly_open else 2.5)
 	if not god.is_empty() and not fly_open: box("asgod", Rect2(f.position + Vector2(60, f.size.y - 42), Vector2(100, 34)), "ร่างปกติ" if as_god else "ร่างเทพ", as_god, 16)
+	if nano != "" and not fly_open: box("asnano", Rect2(f.position + Vector2(60, f.size.y - (42 if god.is_empty() else 80)), Vector2(100, 34)), "ร่างปกติ" if as_nano else "ร่างนาโน", as_nano, 16)
 	var y := L.position.y + 402
 	var in_sets: Dictionary = pf.sets_of(sel)
 	var said := PackedStringArray()
@@ -969,10 +980,43 @@ func _shop_sets(a: Rect2) -> void:
 	box("setall", Rect2(C.position.x + 10, C.end.y - 46, C.size.x * 0.58 - 14, 38), "ซื้อที่ขาดทั้งหมด %s" % money(cost) if cost > 0 else "มีครบแล้ว", sure == "setall", 16, cost == 0 or pf.gold < cost)
 	box("wearset_" + fam, Rect2(C.position.x + C.size.x * 0.58 + 4, C.end.y - 46, C.size.x * 0.42 - 14, 38), "ใส่ทั้งเซ็ต", false, 17)
 
+## The shelf of the nano weapons: each with a picture of its suit, its four skills, and where one may find it.
+func _shop_nano(a: Rect2) -> void:
+	var pf = main.prof
+	var w := (a.size.x - 3 * 14) / 4.0
+	for i in 4:
+		var k: String = Pf.Nano.ORDER[i]
+		var N: Dictionary = Pf.Nano.NANO[k]
+		var t: Dictionary = _nano_ware(k)
+		var c: Color = N.col[1].lerp(N.col[0], 0.45)
+		var r := Rect2(a.position + Vector2(i * (w + 14), 50), Vector2(w, a.size.y - 54))
+		pane(r, c)
+		var ph := Rect2(r.position + Vector2(8, 8), Vector2(w - 16, minf(r.size.y * 0.42, 236)))
+		poly([ph.position, Vector2(ph.end.x, ph.position.y), ph.end, Vector2(ph.position.x, ph.end.y)], [INK.lerp(N.col[1], 0.30), INK.lerp(N.col[1], 0.30), INK, INK])
+		var p := pic("nano_" + k)
+		if p:
+			var z: float = p.get_width() / maxf(ph.size.x / ph.size.y, 1.0)
+			var cut := Vector2(p.get_width(), p.get_width() * ph.size.y / ph.size.x) if ph.size.x >= ph.size.y else Vector2(z * ph.size.x / ph.size.y, z)
+			draw_texture_rect_region(p, ph, Rect2((Vector2(p.get_size()) - cut) * Vector2(0.5, 0.12), cut))
+		tile(t, Rect2(ph.end - Vector2(66, 66), Vector2(60, 60)))
+		var y := ph.end.y + 28
+		line_(Vector2(r.get_center().x, y), N.name, 23, w - 16, c.lerp(PALE, 0.45), 1, ft)
+		line_(Vector2(r.get_center().x, y + 23), "%s   พลัง %d" % [Sk.CLASS[N.cls].name, Pf.power(t)], 16, w - 16, Color(PALE, 0.75), 1)
+		line_(Vector2(r.get_center().x, y + 45), N.txt, 15, w - 16, Color(PALE, 0.85), 1)
+		var step: float = clampf((r.end.y - 84 - y - 58) / 4.0, 20.0, 34.0)
+		for j in 4:
+			var id: String = N.skills[j]
+			ic(id, Vector2(r.position.x + 24, y + 66 + j * step), 11, c)
+			line_(Vector2(r.position.x + 44, y + 72 + j * step), Sk.SKILL[id].name, 17, w - 54, PALE)
+		line_(Vector2(r.get_center().x, r.end.y - 62), "บอสที่%sมีโอกาสดรอป %d%%" % [main.place.name_of(N.from), int(Pf.Nano.DROP * 100)], 14, w - 14, Color(PALE, 0.6), 1)
+		var cost: int = pf.price(t)
+		if pf.has_nano(k): box("", Rect2(r.position + Vector2(10, r.size.y - 52), Vector2(w - 20, 42)), "มีแล้ว", false, 19, true)
+		else: box("buy_%d" % i, Rect2(r.position + Vector2(10, r.size.y - 52), Vector2(w - 20, 42)), "สร้าง  %s ทอง" % money(cost), sure == "buy_%d" % i, 19, pf.gold < cost)
+
 func _shop() -> void:
 	var pf = main.prof
 	var a := head("")
-	for q in 4: box("shelf_" + ["arm", "gem", "set", "god"][q], Rect2(a.position + Vector2(q * 160, 0), Vector2(154, 40)), ["อาวุธและชุด", "เครื่องประดับ", "ชุดเซ็ต", "ของเทพ"][q], shelf == ["arm", "gem", "set", "god"][q], 20)
+	for q in 5: box("shelf_" + ["arm", "gem", "set", "nano", "god"][q], Rect2(a.position + Vector2(q * 129, 0), Vector2(123, 40)), ["อาวุธและชุด", "เครื่องประดับ", "ชุดเซ็ต", "อาวุธนาโน", "ของเทพ"][q], shelf == ["arm", "gem", "set", "nano", "god"][q], 20)
 	heads(Vector2(a.end.x - 220, a.position.y - 4))
 	if shelf == "arm":
 		var kw := minf(104.0, (a.size.x - 220 - 652) / 4.0)
@@ -983,6 +1027,9 @@ func _shop() -> void:
 			chip(r, Sk.CLASS[c].name, KIND_INK[i], c == (wares if wares != "" else pf.steel(sel)), 16)
 	if shelf == "set":
 		_shop_sets(a)
+		return
+	if shelf == "nano":
+		_shop_nano(a)
 		return
 	var o := _offers()
 	var w := (a.size.x - 16 * 5) / 6

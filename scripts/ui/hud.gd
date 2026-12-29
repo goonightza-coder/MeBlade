@@ -474,20 +474,16 @@ func _pet_key() -> void:
 	if not pf.pet_out: draw_colored_polygon(hx(c, p.z), Color(INK, 0.45))
 	txt(c + Vector2(0, p.z * 1.08 + 15), "เก็บ" if pf.pet_out else "เรียก" + P.short, 16, Color(PALE, 0.85), 1, fb, 4)
 
-## The nano machine: calls its arms, then puts it on, then takes it off.
+## The nano weapon in the hand: closes round the body, or goes back into the hand.
 func _nano_key(h) -> void:
-	var pf = main.prof
-	var N: Dictionary = Pf.Nano.NANO[pf.nano]
+	var N: Dictionary = Pf.Nano.NANO[h.nano]
 	var kc: Color = N.col[1].lerp(N.col[0], 0.45)
 	var p := _round("nano")
 	var c := Vector2(p.x, p.y)
-	if pf.nano_out: hexa(c, p.z * (1.20 + (0.06 * sin(last * 5.0) if h.suit else 0.0)), kc, 1.8 if h.suit else 1.0)
-	face("", c, p.z, kc if pf.nano_out else Color(0.5, 0.5, 0.6), pic("nano_" + pf.nano))
-	if not pf.nano_out: draw_colored_polygon(hx(c, p.z), Color(INK, 0.45))
-	else:
-		var full: float = N.ward * (0.75 if h.suit else 1.0) # the shield gathers itself
-		hexl(c, p.z * 1.14, kc.lerp(PALE, 0.5), 3.5, 1.0 - clampf(h.wait.get("wall", 0.0) / full, 0.0, 1.0))
-	txt(c + Vector2(0, p.z * 1.08 + 15), "ถอดหุ่น" if h.suit else ("สวมหุ่น" if pf.nano_out else "นาโน"), 16, Color(kc.lerp(PALE, 0.5), 0.95) if pf.nano_out else Color(PALE, 0.85), 1, fb, 4)
+	hexa(c, p.z * (1.20 + (0.06 * sin(last * 5.0) if h.suit else 0.0)), kc, 1.8 if h.suit else 1.0)
+	face("", c, p.z, kc, pic("nano_" + h.nano))
+	hexl(c, p.z * 1.14, kc.lerp(PALE, 0.5), 3.5)
+	txt(c + Vector2(0, p.z * 1.08 + 15), "คืนร่าง" if h.suit else "แปลงร่าง", 16, Color(kc.lerp(PALE, 0.5), 0.95), 1, fb, 4)
 
 ## The other weapon: one touch and it is in the hand.
 func _arm_key(h) -> void:
@@ -546,7 +542,7 @@ func _keys(h, col: Color) -> void:
 	if ride or not fl.is_empty(): _fly_key(ride, sky, fl)
 	if main.lesson.met("pet"):
 		_pet_key()
-		_nano_key(h)
+	if h.nano != "" and h.god_t <= 0.0: _nano_key(h)
 	if not ride and main.lesson.met("arms"): _arm_key(h)
 	if not ride and h.big: _hold_key(h, col)
 	if not ride and h.last: _super_key(h)
@@ -587,7 +583,7 @@ func _fly_key(ride: bool, sky: Color, fl: Dictionary) -> void:
 	if ride or fl.is_empty(): ic("land" if ride else "fly", c, p.z * 0.68, PALE)
 	elif fl.has("beast"): ic("saddle", c, p.z * 0.80, PALE)
 	else: draw_texture_rect(pic(fl.item.pic), Rect2(c - Vector2.ONE * p.z * 0.72, Vector2.ONE * p.z * 1.44), false)
-	txt(c + Vector2(0, p.z * 1.08 + 15), ("ลงจากหลัง" if main.me.gallop else ("กำลังลง" if main.me.landing else "ลงพื้น")) if ride else ("ขี่" if fl.has("beast") else "บิน" if fl.has("nano") else Flyer.KIND[fl.kind].name), 17, Color(PALE, 0.85), 1, fb, 4)
+	txt(c + Vector2(0, p.z * 1.08 + 15), ("ลงจากหลัง" if main.me.gallop else ("กำลังลง" if main.me.landing else "ลงพื้น")) if ride else ("ขี่" if fl.has("beast") else "กางปีก" if fl.has("nano") else Flyer.KIND[fl.kind].name), 17, Color(PALE, 0.85), 1, fb, 4)
 ## The big key of the weapon.
 func _hold_key(h, col: Color) -> void:
 	var p := _round("hold")

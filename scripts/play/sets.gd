@@ -1,4 +1,5 @@
 extends RefCounted
+const Nano = preload("res://scripts/play/nano.gd")
 ## What makes good things good: the options and powers they carry, the skills of the weapons, the twelve sets and what they give when 2, 4 or 6 pieces are worn.
 ## To add a set: a line in SET, its pieces in PIECE, its models in tools/art/arms, its skills in skills.gd (w_...) and how they look in scripts/fx/arms.gd.
 
@@ -37,12 +38,14 @@ const ARTS := {"tank_w_c": ["bash"], "tank_w_r": ["charge", "judge"], "tank_w_l"
 	# the flying arms of the schools
 	"w_jade": ["w_jade1", "w_jade2", "judge", "banner"], "w_star": ["w_star1", "w_star2", "execute", "rage"], "w_qin": ["w_qin1", "w_qin2", "tornado", "slow"], "w_ink": ["w_ink1", "w_ink2", "blood", "spin"], "w_sickle": ["w_sickle1", "w_sickle2", "drain", "step"],
 	"w_ice": ["w_ice1", "w_ice2", "slow", "barrier"], "w_umb": ["w_umb1", "w_umb2", "poison", "smoke"], "w_flame": ["w_flame1", "w_flame2", "step", "rain"], "w_fan": ["w_fan1", "w_fan2", "firewall", "ray"], "w_sun": ["w_sun1", "w_sun2", "charge", "wall"],
+	# the nano weapons, two of the four skills of the suit in anybody's hand (nano.gd)
+	"w_n_rose": ["n_rose1", "n_rose3", "judge"], "w_n_flare": ["n_flare2", "n_flare3", "spin"], "w_n_demon": ["n_demon2", "n_demon3", "barrier"], "w_n_volt": ["n_volt1", "n_volt2", "step"],
 	"w_ring": ["w_ring1", "w_ring2", "clone", "mark"], "w_storm": ["w_storm1", "w_storm2", "stab", "rage"], "w_bell": ["w_bell1", "w_bell2", "taunt", "quake"], "w_brush": ["w_brush1", "w_brush2", "hole", "barrier"]}
 ## The skills a weapon brings, as many as KEYS lets it.
 static func arts(t: Dictionary) -> Array:
 	return ARTS.get(t.get("pic", ""), []).slice(0, KEYS[t.get("g", 0)])
 ## the skill only this weapon has
-static func own(id: String) -> bool: return id.begins_with("w_")
+static func own(id: String) -> bool: return id.begins_with("w_") or id.begins_with("n_")
 
 # ---------------------------------------------------------------- the sets
 ## col: cloth, second cloth, metal, inside, light. two, four: [what, hundredths]. perk: a power of PERK that comes with four.
@@ -115,6 +118,7 @@ static func _learn() -> void:
 			var n: String = p[0] if p[0] != "" else "coat_" + s
 			_of[n] = s
 			_named[n] = p[1]
+	for k in Nano.NANO: _named[Nano.PIC + k] = Nano.NANO[k].name
 ## Whose piece a thing is, "" for one that belongs to none.
 static func of(t: Dictionary) -> String:
 	if _of.is_empty(): _learn()

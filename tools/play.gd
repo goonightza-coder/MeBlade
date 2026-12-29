@@ -1090,7 +1090,7 @@ func fists() -> void:
 	await go("dojo")
 	var pf = g.prof
 	var p: Dictionary = pf.crew[pf.cur]
-	pf.pet_out = false; pf.nano_out = false
+	pf.pet_out = false
 	pf.lv = 10; p.worn = {}; g.become("kael", "tank"); plain_arms("tank", 2); g.changed(); await frames(4)
 	g.hud.open("gear"); await frames(3)
 	var had: Array = pf.arms().duplicate()
@@ -1187,13 +1187,7 @@ func fists() -> void:
 		await snap("f_p_" + q)
 		if q == "who": await tap("one_0"); await frames(4); await snap("f_p_one")
 	g.hud.close()
-	# with a machine
-	pf.nano_out = true; g.changed(); await frames(20)
-	check("a machine that is out leaves the fists", g.show_.hero.rig.get_meta("blade", [1]).is_empty() and g.show_.hero.rig.clip != "Sword_Idle")
-	g.battle.transform(); await frames(50); three(g.me.position + Vector3(0, 0, -3), 14); g.eye.yaw = 0.9
-	await tap("attack"); await frames(5); await snap("f_suit"); await frames(20)
-	check("and strikes with them when it is worn", g.battle.me.suit and g.battle.me.cls == "fist")
-	g.battle.transform(); pf.nano_out = false; g.battle.calm = false; g.battle.clear()
+	g.battle.calm = false; g.battle.clear()
 	p.arms = ["tank", "great"]; p.cls = "tank"; pf.whole_dress(); g.changed(); lore()
 
 ## What a frame costs at a great gate with a machine worn: six kinds, the skills going, looked at from all sides. Needs a screen.
@@ -1204,15 +1198,13 @@ func suited() -> void:
 	var br = g.story.breach
 	pf.lv = 30; pf.taught.breach = true
 	pf.add_pet("drag"); pf.pet = "drag"; pf.pet_out = not arg.has("nopet")
-	for k in Pf.Nano.ORDER: pf.add_nano(k)
-	pf.strip("tank"); pf.strip("great")
 	var top := 0
 	var wide := DisplayServer.window_get_size().x # a small window is quicker; the meshes stay as fine as on a screen 1280 wide
 	get_viewport().mesh_lod_threshold = wide / 1280.0
 	var L: Array = Pf.Nano.ORDER if not arg.has("kind") else [arg.kind]
 	for k in L:
 		var to: String = Sk.PATH[Pf.Nano.ORDER.find(k) + 1]
-		pf.nano = k; pf.nano_out = true
+		hand_nano(k)
 		RenderingServer.render_loop_enabled = false
 		peace(); b.clear(); g.changed(); b.me.wait.clear()
 		if not b.me.suit: b.transform()
@@ -1257,7 +1249,6 @@ func _parts(n: int) -> void:
 	var groups := []
 	for id in S.foes: groups.append(["foe " + str(S.foes[id].kind) + ("" if S.foes[id].rig.get_meta("plain", false) else "*"), [S.foes[id].rig]])
 	for id in S.crew: groups.append(["me" if id == g.battle.me.id else "pet" if g.battle.pet and id == g.battle.pet.id else "hunter", [S.crew[id].rig if "rig" in S.crew[id] and S.crew[id].rig else S.crew[id]]])
-	if S.kit: groups.append(["kit", S.kit.nodes() if S.kit.has_method("nodes") else [S.kit.n]])
 	groups.append(["fx", [S.fx]])
 	groups.append(["world", [g.place]])
 	for q in groups:
@@ -1435,70 +1426,53 @@ func pages() -> void:
 			g.hud.fam = "phoen"; await tap("shelf_set"); await frames(3); await snap("p_shop3")
 	g.hud.close()
 
-## The nano machines: arms that shoot and guard by themselves, putting them on and taking them off, 24 skills, flying, page, core, keeping.
+## The nano weapons: in the hand, closed round the body, 16 skills, flying on the wings alone, shop, bag, keeping, what is paid back for the machines of old.
+const Suit = preload("res://scripts/body/suit.gd")
+func hand_nano(k: String, i := 0) -> Dictionary:
+	var t: Dictionary = g.prof.add(Pf.nano_arm(k, 24))
+	g.prof.wear(t, i)
+	g.prof.crew[i].cls = t.cls
+	g.changed()
+	return t
 func nano() -> void:
 	var pf = g.prof
 	var B = g.battle
 	await go("dojo")
-	pf.nanos = {"aegis": {"lv": 1}}
-	pf.nano = "aegis"
-	if pf.nano_out: g.call_nano(false)
 	if pf.pet_out: g.call_servant(false)
 	B.clear()
 	await frames(4)
-	check("nothing is out", B.me.nano == "" and g.hud.keys.has("nano") and g.show_.kit == null)
-	await tap("nano")
-	await frames(30)
-	var r = g.show_.hero.rig
-	check("the arms come out", B.me.nano == "aegis" and g.show_.kit and g.show_.kit.k[0] > 0.9 and r.has_meta("blade") and not B.me.suit)
-	await snap("n_arms")
+	check("an ordinary weapon does not turn into anything", B.me.nano == "" and not g.hud.keys.has("nano") and not B.transform())
 	var L := Pf.Nano.ORDER.duplicate()
 	if arg.has("kind"): L = arg.kind.split(",")
 	for k in L:
-		pf.add_nano(k)
-		pf.nano = k
-		if not pf.nano_out: pf.nano_out = true
-		g.muster()
+		var t: Dictionary = hand_nano(k)
 		three(g.me.position + Vector3(0, 0, -6), 6)
 		B.calm = true
 		for f in B.foes:
 			f.hp_max *= 60.0
 			f.hp = f.hp_max * 0.99
 		await frames(40)
-		var got := {"n": 0, "hurt": 0.0, "ng": 0, "nd": 0}
+		var r = g.show_.hero.rig
+		check(k + " is a weapon in the hand", B.me.nano == k and B.me.cls == Pf.Nano.NANO[k].cls and g.hud.keys.has("nano") and pf.arts().size() == 3 and B.me.last and B.me.big and Pf.title(t) == Pf.Nano.NANO[k].name)
+		var got := {"n": 0, "hurt": 0.0}
 		var note := func(w, e):
-			if w == "shoot": got["ng" if e.i < 0 else "nd"] += 1
 			if w == "hit" and e.by == B.me:
 				got.n += 1
 				got.hurt += e.dmg
 			if w == "skill": got[e.id] = true
 		B.happened.connect(note)
-		check(k + " does not begin a fight by itself", got.ng + got.nd == 0)
-		B.me.calm = 0.0 # a blow has been struck
-		await frames(30 * 5)
-		check(k + ": gun and drones shoot by themselves and hit", got.ng > 2 and got.nd > 1 and got.n > 4)
-		print("   %s: %d shots, %.1f times the strength in 5 s" % [k, got.ng + got.nd, got.hurt / B.me.atk])
-		if arg.has("shots"):
-			for q in 20:
-				await frames(1)
-				if g.battle.shots.size() > 0: break
-			await snap("n_%s_arms" % k)
-		var b := {"n": 0}
-		var see := func(w, e): if w == "blocked" and e.has("ward"): b.n += 1
-		B.happened.connect(see)
-		B.me.wait.wall = 0.0; B.me.safe = 0.0
-		var hp: float = B.me.hp
-		B._hurt(B.me, B.foes[0], 10.0)
-		check(k + ": the shield takes a blow", b.n == 1 and B.me.hp >= hp)
-		B.happened.disconnect(see)
+		for z in 2: await tap("attack"); await frames(20)
+		check(k + " cuts like one", got.n > 0 or t.cls == "mage")
+		check(k + ": its clothes are still on", not Suit.worn(r) and not r.has_meta("vanes") and r.get_meta("parts")[0].visible)
+		if arg.has("shots"): await snap("n_%s_hand" % k)
 		await tap("nano")
 		if arg.has("shots"):
 			for q in 3:
 				await frames(8)
 				await snap("n_%s_on%d" % [k, q])
-		await frames(36)
+		await frames(40)
 		r = g.show_.hero.rig
-		check(k + " is worn", B.me.suit and r.has_meta("nano") and r.get_meta("nano").k > 0.99 and not r.get_meta("nano").body[0].visible and B.me.hand() == Pf.Nano.NANO[k].skills)
+		check(k + " is worn", B.me.suit and Suit.worn(r) and r.get_meta("nano").k > 0.99 and not r.get_meta("nano").body[0].visible and r.has_meta("vanes") and r.get_meta("arms")[0].visible and B.me.hand() == Pf.Nano.NANO[k].skills and r.leg > 1.19)
 		await snap("n_%s_worn" % k)
 		for i in 4:
 			for f in B.foes: f.hp = f.hp_max
@@ -1519,25 +1493,24 @@ func nano() -> void:
 			check("%s: %s works" % [k, Sk.SKILL[Pf.Nano.NANO[k].skills[i]].name], got.has(Pf.Nano.NANO[k].skills[i]) and got.hurt > had)
 		B.happened.disconnect(note)
 		await tap("nano")
-		await frames(40)
-		check(k + " is taken off", not B.me.suit and not r.has_meta("nano") and r.get_meta("parts")[0].visible and not r.get_meta("arms").any(func(a): return a.visible))
+		await frames(50)
+		check(k + " goes back into the hand", not B.me.suit and not Suit.worn(r) and not r.has_meta("vanes") and r.leg == 1.0 and r.get_meta("parts")[0].visible and r.get_meta("arms")[0].visible)
 	if arg.has("brief"): return
 	B.calm = false
-	# in the air
+	# in the air: the wings alone
 	await go("metro")
 	peace()
 	B.clear()
 	B.me.wait = {}
-	pf.crew[0].worn = {}
-	g.muster()
-	check("without a thing that flies", pf.flyer().is_empty())
-	await tap("nano")
-	await frames(40)
+	hand_nano("rose")
+	await frames(20)
 	await tap("fly")
 	await frames(20)
 	var q := at("up")
 	ev(q, true, 5); await frames(60); ev(q, false, 5)
-	check("a machine flies by itself", g.me.riding and g.me.fly.has("jet") and g.show_.hero.riding)
+	var r = g.show_.hero.rig
+	if arg.has("say"): print(g.me.riding, g.me.fly, r.has_meta("vanes"), r.get_meta("vanes", {}).get("k"), Suit.worn(r), r.get_meta("parts")[0].visible, r.get_meta("arms")[0].visible, g.show_.mount)
+	check("only the wings come out for flying", g.me.riding and g.me.fly.pose == "wing" and r.has_meta("vanes") and r.get_meta("vanes").k > 0.99 and not Suit.worn(r) and r.get_meta("parts")[0].visible and r.get_meta("arms")[0].visible and g.show_.mount.is_empty())
 	stick(Vector2(0, -1))
 	await frames(60)
 	await snap("n_fly")
@@ -1545,53 +1518,72 @@ func nano() -> void:
 	stick(Vector2.ZERO)
 	await frames(10)
 	await tap("nano")
-	await frames(120)
-	check("taken off in the air one comes down softly", not B.me.suit and not g.me.riding and g.me.on_floor and B.me.alive())
-	pf.arm_best(0)
-	g.muster()
-	# other clothes, death, a god
+	await frames(60)
+	r = g.show_.hero.rig
+	check("the suit closes in the air", r.get_meta("vanes").mi.visible and B.me.suit and g.me.riding and Suit.worn(r) and r.has_meta("vanes"))
+	stick(Vector2(0, -1)); await frames(40); await snap("n_fly2"); stick(Vector2.ZERO)
 	B.me.wait = {}
-	await tap("nano"); await frames(40)
+	await tap("nano")
+	await frames(60)
+	check("taken off in the air one goes on flying on the wings", not B.me.suit and g.me.riding and not Suit.worn(r) and r.has_meta("vanes"))
+	await tap("fly")
+	await frames(200)
+	check("on the ground they fold away", not g.me.riding and g.me.on_floor and not g.show_.hero.rig.has_meta("vanes"))
+	# another weapon, other clothes, death
+	B.me.wait = {}
+	await tap("nano"); await frames(50)
 	pf.crew[0].cut = "mage" if pf.crew[0].cut != "mage" else "tank"
 	g.muster(); await frames(3)
-	check("new clothes under the plates", g.show_.hero.rig.has_meta("nano") and g.show_.hero.rig.get_meta("nano").k > 0.99)
-	B.me.hp = 1.0; B.me.safe = 0.0; B.me.buff = {}; B.me.perk = {}; B.me.wait = {"wall": 9.0}
+	check("new clothes under the plates", Suit.worn(g.show_.hero.rig) and g.show_.hero.rig.get_meta("nano").k > 0.99)
+	pf.wear(pf.add(pf.thing("weapon", 2, 20, pf.other())), 0); g.changed(); await frames(3)
+	B.me.busy = 0.0; B.me.arm_cd = 0.0
+	check("the other weapon is at hand", B.me.suit and g.turn_arms())
+	await frames(40)
+	check("with another weapon in the hand the suit is gone", B.me.nano == "" and not B.me.suit and not Suit.worn(g.show_.hero.rig) and not g.hud.keys.has("nano"))
+	g.turn_arms(); await frames(30)
+	B.me.wait = {}
+	await tap("nano"); await frames(40)
+	B.me.hp = 1.0; B.me.safe = 0.0; B.me.buff = {}; B.me.perk = {}
 	three(g.me.position + Vector3(0, 0, -5), 6)
 	B._hurt(B.me, B.foes[0], 1e6)
 	B.clear()
 	await frames(5)
 	check("who falls loses it", not B.me.alive() and not B.me.suit)
 	await frames(130)
-	# page
-	pf.nanos = {"aegis": {"lv": 1}}
-	pf.nano = "aegis"
-	g.muster()
-	g.hud.open("pet")
-	await frames(3)
-	pf.gold = 1000000; pf.stones = 100
-	await tap("half_nano"); await frames(8)
-	await snap("n_page1")
-	await tap("wear_arms"); await frames(30)
-	await snap("n_page2")
-	await tap("nn_meteor"); await frames(6)
-	await tap("wear_fly"); await frames(20)
-	await snap("n_page3")
-	await tap("nano_buy"); await frames(2); await tap("nano_buy"); await frames(2)
-	check("a core for gold", pf.nanos.has("meteor") and pf.gold < 1000000)
-	await tap("nano_use"); await frames(3)
-	check("used from the page, its gift counts", B.me.nano == "meteor" and g.show_.battle.me.walk > 1.0)
-	await tap("nano_feed"); await frames(2)
-	check("the core grows", pf.nano_lv("meteor") == 2 and B.me.nano_lv == 2)
-	await tap("nano_rest"); await frames(2)
-	check("put away from the page", B.me.nano == "")
-	await tap("half_pet"); await frames(2)
+	# shop, bag, page of the servants
+	for c in Sk.ORDER: # none of them is left
+		if Pf.Nano.of(pf.worn_in("weapon", c, 0)) != "": pf.crew[0].worn.erase(c)
+	pf.items = pf.items.filter(func(t): return Pf.Nano.of(t) == "")
+	pf.whole_dress(); g.changed()
+	pf.gold = 1000000
+	g.hud.open("shop"); await frames(3)
+	await tap("shelf_nano"); await frames(4)
+	await snap("n_shop")
+	await tap("buy_3"); await frames(2); await tap("buy_3"); await frames(2)
+	check("made for gold", pf.has_nano("volt") and pf.gold < 1000000)
+	g.hud.open("gear"); await frames(3)
+	var mine: Dictionary = pf.items.filter(func(t): return Pf.Nano.of(t) == "volt")[0]
+	pf.wear(mine); pf.crew[0].cls = "swift"; g.changed(); await frames(10)
+	await snap("n_gear1")
+	await tap("asnano"); await frames(20)
+	await snap("n_gear2")
+	await tap("asnano"); await tap("flypick"); await frames(20)
+	await snap("n_gear3")
+	await tap("flypick")
+	var was: int = pf.stats().nano_lv
+	mine.up = 15
+	check("every + makes its skills stronger", was == 1 and pf.stats().nano_lv == 10 and pf.stats().skill.n_volt1 == 10)
+	g.hud.open("pet"); await frames(12)
+	await snap("n_pets")
+	check("no machines among the servants", not g.hud.keys.has("half_nano"))
 	g.hud.close()
 	var other = Pf.new()
-	check("cores are kept", other.take_code(pf.code()) and other.nanos.has("meteor") and other.nanos.meteor.lv == 2)
+	check("nano weapons are kept", other.take_code(pf.code()) and other.has_nano("volt") and other.back.is_empty())
 	var old: Dictionary = pf.bundle()
-	for x in ["nanos", "nano", "nano_out"]: old.d.erase(x)
+	old.d.nanos = {"aegis": {"lv": 3}, "titan": {"lv": 2}}
+	old.d.nano = "titan"; old.d.nano_out = true
 	var o2 = Pf.new()
-	check("a save from before has the first one", o2.unpack(old) and o2.nanos.has("aegis") and not o2.nano_out)
+	check("the machines of old are paid back", o2.unpack(old) and o2.gold == pf.gold + 220000 + 3000 + 6000 + 3000 and o2.stones == pf.stones + 5 + 7 + 5 and not o2.bundle().d.has("nanos") and o2.items.size() == pf.items.size())
 
 ## The servants: called, put away, fighting alone, carrying one over land and through the air, page, bond, contract, keeping.
 func pets() -> void:
@@ -2071,7 +2063,7 @@ func upright() -> void:
 		if q[1] == "tank": g.prof.wear(g.prof.add(g.prof.thing("shield", 2, 20)))
 		g.prof.crew[g.prof.cur].fly = q[3]
 		g.prof.pet_out = false
-		g.prof.nano_out = q[0] == "machine"
+		if q[0] == "machine": hand_nano("rose")
 		g.changed()
 		if q[0] == "machine" and not g.battle.me.suit: g.battle.transform(); await frames(50)
 		g.me.put(Vector3(0, 60, 150), 0.0)
@@ -2090,7 +2082,6 @@ func upright() -> void:
 		stick(Vector2.ZERO)
 		check("%s: never leans back in the air (%.0f), the back is not hollow (%.0f)" % [q[0], lo[0], lo[1]], g.me.riding and lo[0] > 0.0 and lo[1] > -4.0)
 	if g.battle.me.suit: g.battle.transform()
-	g.prof.nano_out = false
 	g.me.dismount()
 	g.changed()
 
@@ -2272,7 +2263,7 @@ func sets() -> void:
 		if Sets.of(g.story.roll(20, [0, 0, 40, 40, 20])) != "": got += 1
 	check("half of the good loot belongs to sets: %d of 400" % got, got > 130 and got < 280)
 
-## For the camera: every machine as arms, closing round the body, two of its skills, and one in the air. --kind=aegis,titan --map=tale
+## For the camera: every nano weapon in the hand, closing round the body, two of its skills, and one in the air. --kind=rose,volt --map=tale
 func nanofilm() -> void:
 	var pf = g.prof
 	RenderingServer.render_loop_enabled = true
@@ -2293,11 +2284,10 @@ func nanofilm() -> void:
 	var L: Array = arg.kind.split(",") if arg.has("kind") else Pf.Nano.ORDER
 	for i in L.size():
 		var id: String = L[i]
-		g.become({"aegis": "kael", "shadow": "leon", "divine": "neera", "titan": "rio", "meteor": "rin", "nexus": "mira"}[id], "tank")
-		pf.add_nano(id)
-		pf.nano = id
-		pf.nano_out = true
-		g.changed()
+		g.become({"rose": "rin", "flare": "kael", "demon": "neera", "volt": "shin"}[id], "tank")
+		pf.crew[pf.cur].worn = {}
+		pf.crew[pf.cur].cut = {"rose": "tank", "flare": "great", "demon": "mage", "volt": "swift"}[id]
+		hand_nano(id)
 		B.clear()
 		g.show_.fx.clear()
 		B.calm = true
@@ -2315,9 +2305,9 @@ func nanofilm() -> void:
 		await frames(50)
 		print("# ", id, " ", k[0])
 		B.me.calm = 0.0
-		await roll.call(36)
+		await roll.call(24)
 		B.transform()
-		await roll.call(50)
+		await roll.call(54)
 		g.eye.fov = 50.0
 		g.eye.yaw = face + 0.55
 		g.eye.tilt = -0.22
@@ -2330,15 +2320,23 @@ func nanofilm() -> void:
 			B.clear()
 			if arg.has("indoors"): await go("metro")
 			peace()
-			if not B.me.suit: B.transform()
+			if arg.has("indoors"): # out of the hall, under the sky
+				var br: Dictionary = g.story.breach.w().breaks()[int(arg.get("spot", "3"))]
+				g.me.put(br.pos + br.out * 9.0 + Vector3.UP, atan2(-br.out.x, -br.out.z))
+				await frames(20)
+			if B.me.suit: B.transform() # first the wings alone, then the whole suit
 			await frames(40)
 			g.eye.fov = 50.0
 			g.eye.behind(g.me)
 			g.press("fly")
 			var q := at("up")
-			ev(q, true, 5); await frames(40); ev(q, false, 5)
-			stick(Vector2(0, -1))
-			await roll.call(110)
+			ev(q, true, 5); await frames(int(arg.get("up", "120"))); ev(q, false, 5)
+			g.eye.tilt = -0.16
+			stick(Vector2(0.10, -1))
+			await roll.call(80)
+			B.me.wait = {}
+			B.transform()
+			await roll.call(80)
 			stick(Vector2.ZERO)
 		if B.me.suit: B._strip(B.me)
 	print("# frames ", k[0])

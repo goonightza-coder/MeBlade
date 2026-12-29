@@ -7,18 +7,19 @@ const S = preload("res://scripts/play/skills.gd")
 const D := "res://assets/people/"
 ## how the hands carry it: place from the chest and the way the handle points, right and left
 const POSE := {"mage": [[Vector3(0.38, 0.06, -0.30), Vector3(0.10, 1, -0.05)], []]}
-## sex, meshes of the head, skin, hair at the root and the tip, brow, iris, short hair that stays inside a collar
+## sex, meshes of the head, skin, hair at the root and the tip, brow, iris, short hair that stays inside a collar, the hair on the whole.
+## These are the colours their paintings have (tools/art/heads/vroid.py prints them); a choice of the player is laid over the paintings.
 const WHO := {
-	"aria": ["f", "ava", Color(0.93, 0.775, 0.70), Color(0.105, 0.055, 0.050), Color(0.47, 0.27, 0.20), Color(0.24, 0.13, 0.11), Color(0.36, 0.23, 0.48), false],
-	"lyra": ["f", "lyra", Color(0.95, 0.81, 0.745), Color(0.40, 0.30, 0.20), Color(0.93, 0.82, 0.62), Color(0.50, 0.38, 0.24), Color(0.13, 0.38, 0.55), true],
-	"rin": ["f", "a2", Color(0.95, 0.80, 0.74), Color(0.16, 0.020, 0.040), Color(0.62, 0.085, 0.13), Color(0.30, 0.06, 0.07), Color(0.62, 0.30, 0.08), true],
-	"mira": ["f", "a3", Color(0.83, 0.645, 0.545), Color(0.10, 0.055, 0.035), Color(0.42, 0.25, 0.16), Color(0.20, 0.12, 0.08), Color(0.18, 0.44, 0.24), true],
-	"neera": ["f", "a4", Color(0.95, 0.82, 0.79), Color(0.33, 0.29, 0.46), Color(0.84, 0.81, 0.96), Color(0.38, 0.34, 0.48), Color(0.60, 0.12, 0.24), false],
-	"kael": ["m", "kael", Color(0.89, 0.735, 0.655), Color(0.030, 0.036, 0.042), Color(0.15, 0.185, 0.21), Color(0.07, 0.075, 0.085), Color(0.12, 0.42, 0.38), true],
-	"leon": ["m", "b2", Color(0.92, 0.765, 0.685), Color(0.34, 0.21, 0.10), Color(0.90, 0.68, 0.38), Color(0.42, 0.28, 0.14), Color(0.16, 0.40, 0.52), true],
-	"rio": ["m", "rio", Color(0.90, 0.745, 0.67), Color(0.30, 0.31, 0.38), Color(0.86, 0.88, 0.96), Color(0.34, 0.33, 0.38), Color(0.62, 0.36, 0.10), true],
-	"dorn": ["m", "dorn", Color(0.56, 0.385, 0.30), Color(0.022, 0.018, 0.020), Color(0.12, 0.095, 0.095), Color(0.05, 0.035, 0.035), Color(0.42, 0.22, 0.07), true],
-	"shin": ["m", "b4", Color(0.84, 0.675, 0.585), Color(0.045, 0.030, 0.085), Color(0.22, 0.17, 0.36), Color(0.10, 0.075, 0.14), Color(0.42, 0.20, 0.58), false]}
+	"aria": ["f", "aria", Color(0.996, 0.874, 0.785), Color(0.241, 0.117, 0.308), Color(0.374, 0.204, 0.470), Color(0.145, 0.070, 0.185), Color(0.523, 0.197, 0.228), false, Color(0.311, 0.158, 0.397)],
+	"lyra": ["f", "lyra", Color(0.965, 0.892, 0.843), Color(0.087, 0.153, 0.227), Color(0.543, 0.546, 0.605), Color(0.052, 0.092, 0.136), Color(0.386, 0.419, 0.539), false, Color(0.311, 0.352, 0.417)],
+	"rin": ["f", "rin", Color(0.966, 0.922, 0.912), Color(0.289, 0.002, 0.111), Color(0.685, 0.008, 0.269), Color(0.173, 0.001, 0.067), Color(0.250, 0.122, 0.292), true, Color(0.535, 0.006, 0.210)],
+	"mira": ["f", "mira", Color(0.977, 0.913, 0.861), Color(0.360, 0.352, 0.353), Color(0.539, 0.535, 0.535), Color(0.216, 0.211, 0.212), Color(0.252, 0.051, 0.077), true, Color(0.450, 0.448, 0.448)],
+	"neera": ["f", "neera", Color(0.968, 0.879, 0.814), Color(0.717, 0.741, 0.779), Color(0.876, 0.922, 0.933), Color(0.430, 0.445, 0.467), Color(0.387, 0.627, 0.453), true, Color(0.805, 0.837, 0.869)],
+	"kael": ["m", "kael", Color(0.996, 0.886, 0.804), Color(0.196, 0.173, 0.165), Color(0.255, 0.224, 0.216), Color(0.118, 0.104, 0.099), Color(0.445, 0.184, 0.184), true, Color(0.221, 0.194, 0.186)],
+	"leon": ["m", "leon", Color(0.968, 0.902, 0.835), Color(0.351, 0.248, 0.258), Color(0.823, 0.580, 0.607), Color(0.211, 0.149, 0.155), Color(0.222, 0.222, 0.365), true, Color(0.646, 0.455, 0.474)],
+	"rio": ["m", "rio", Color(0.965, 0.892, 0.843), Color(0.246, 0.268, 0.327), Color(0.406, 0.409, 0.459), Color(0.148, 0.161, 0.196), Color(0.386, 0.419, 0.539), true, Color(0.328, 0.341, 0.394)],
+	"dorn": ["m", "dorn", Color(0.910, 0.776, 0.658), Color(0.329, 0.325, 0.341), Color(0.478, 0.475, 0.502), Color(0.197, 0.195, 0.205), Color(0.567, 0.454, 0.293), true, Color(0.403, 0.400, 0.424)],
+	"shin": ["m", "shin", Color(0.984, 0.896, 0.846), Color(0.243, 0.267, 0.322), Color(0.369, 0.431, 0.486), Color(0.146, 0.160, 0.193), Color(0.468, 0.475, 0.458), true, Color(0.298, 0.337, 0.395)]}
 const NAMES := {"aria": "อาเรีย", "lyra": "ไลรา", "rin": "ริน", "mira": "มีรา", "neera": "นีรา", "kael": "เคล", "leon": "ลีออน", "rio": "ริโอ", "dorn": "ดอร์น", "shin": "ชิน"}
 const ARMS := {"tank": "w_sword_", "swift": "w_dagger_", "mage": "w_staff_", "great": "w_great_"}
 static var info := {}
@@ -89,11 +90,16 @@ static func _head_mats(who_: String, me := {}) -> Array:
 	var who := "%s%d%d%d" % [who_, me.get("skin", -1), me.get("hc", -1), me.get("iris", -1)]
 	if not _heads.has(who):
 		var w: Array = look(who_, me)
+		var born: Array = WHO[who_]
+		var lum := func(c: Color) -> float: return maxf(lin(c).dot(Vector3(0.30, 0.55, 0.15)), 0.004)
 		_heads[who] = [
-			_mat("skin", {"a": load(D + "face_%s.png" % w[1]), "ref": lin(Color(0.925, 0.775, 0.705)), "tone": lin(w[2])}, 0.0016),
-			_mat("hair", {"hc0": lin(w[3]), "hc1": lin(w[4]), "strands": load(D + "strands.png")}, 0.0016),
-			_mat("eye", {"col": lin(w[6]), "t": load(D + "iris.png")}),
-			_mat("line", {"brow": lin(w[5]), "t": load(D + "lines_%s.png" % w[0])})]
+			_mat("skin", {"a": load(D + "face_%s.png" % w[1]), "ref": lin(born[2]), "tone": lin(w[2])}, 0.0010),
+			_mat("mane", {"h": load(D + "hair_%s.png" % w[1]), "hc0": lin(w[3]), "hc1": lin(w[4]), "dye": 1.0 if me.get("hc", -1) >= 0 else 0.0, "mid": lum.call(born[8])}, 0.0008),
+			_mat("eye", {"t": load(D + "eyes_%s.png" % w[1]), "col": lin(w[6]), "dye": 1.0 if me.get("iris", -1) >= 0 else 0.0, "mid": lum.call(born[6])}),
+			_mat("line", {"t": load(D + "eyes_%s.png" % w[1]), "brow": lin(w[5]), "dye": 1.0 if me.get("hc", -1) >= 0 else 0.0})]
+		_heads[who][0].next_pass.set_shader_parameter("face", 1.0)
+		_heads[who][0].next_pass.set_shader_parameter("col", Vector3(0.10, 0.028, 0.030))
+		_heads[who][1].next_pass.set_shader_parameter("col", lin(w[3]) * 0.22 + Vector3(0.006, 0.004, 0.010))
 	return _heads[who]
 
 ## The same coats with other trimmings: the better the piece, the more it shines.
@@ -365,6 +371,16 @@ static func make(who: String, cls: String, tier := "l", coat := "r", me := {}, g
 		if q[0] == "fist": # nothing in the hands, but they close
 			both.fist = [[], 0.08, ""]
 			continue
+		if q[1].begins_with("n_"): # a nano weapon, see suit.gd
+			var hands := []
+			for at in (["weapon", "hd_l"] if q[0] == "swift" else ["weapon"]):
+				var m: MeshInstance3D = load("res://scripts/body/suit.gd").arm(q[1].substr(2), q[0], true)
+				r.b[at].add_child(m)
+				hands.append(m)
+				for i in m.mesh.get_surface_count(): extra.append(m.get_surface_override_material(i))
+			if q[0] in S.ONE: hands += shield
+			both[q[0]] = [hands, hands[0].mesh.get_aabb().end.y * hands[0].scale.y, ""]
+			continue
 		var held := arm_of(q[0], q[1])
 		var arm2: ShaderMaterial = arm
 		if info.box[held].size() > 4: arm2 = _mat("silk", {"c": load("res://assets/robes/%s_c.png" % held), "e": load("res://assets/robes/%s_e.png" % held)}, 0.0014)
@@ -483,7 +499,7 @@ static func take_arm(r: Rig, cls: String) -> void:
 		r.set_meta("arms", both[cls][0])
 		r.blade_len = both[cls][1]
 		r.set_meta("swarm", both[cls][2])
-		for a in both[cls][0]: a.visible = not r.has_meta("blade")
+		for a in both[cls][0]: a.visible = true
 ## What make() has to know besides the person himself, out of a look (main.look_of).
 static func more_of(q: Dictionary) -> Dictionary:
 	var o: Dictionary = q.me.duplicate()
@@ -541,5 +557,4 @@ static func _close(from: ArrayMesh, skin: Skin, skel: Skeleton3D) -> ArrayMesh:
 
 static func show_arms(r: Rig, on: bool) -> void:
 	for a in r.get_meta("arms", []):
-		a.visible = on and not r.has_meta("blade")
-	for a in r.get_meta("blade", []): a.visible = on # the arms of a nano machine take their place
+		a.visible = on

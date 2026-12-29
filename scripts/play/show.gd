@@ -24,7 +24,6 @@ var warn_ := {} # shots and falling things of the foes -> Node3D
 var flying := {} # shot -> Node3D
 const Flyer = preload("res://scripts/body/flyer.gd")
 const Suit = preload("res://scripts/body/suit.gd")
-const Kit = preload("res://scripts/fx/nano_kit.gd")
 const Nano = preload("res://scripts/play/nano.gd")
 var mount: Array = [] # what one flies with while one flies
 var wings: Array = [] # those of a god, they beat too
@@ -86,6 +85,7 @@ func dress(h, q: Dictionary) -> void:
 	crew[h.id].arm(was != null and was.armed, true)
 	if was:
 		if h.suit and Suit.worn(was.rig): Suit.put(r, h.nano, true) # other clothes under the plates
+		if was.rig.has_meta("vanes") and h.nano != "": Suit.wings(r, h.nano, true)
 		r.rotation = was.rig.rotation
 		fx.lose(was.rig)
 		was.rig.queue_free()
@@ -200,34 +200,18 @@ func _sit(r) -> void:
 	hero.rig.transform = Transform3D(s.basis.orthonormalized() * Basis.from_scale(k), s.origin)
 	hero.stance.trot = sin(r.phase * TAU + 0.9) * clampf(r.speed.length() / 9.0, 0.0, 1.0) * (1.0 - r.fly)
 
-## The nano machine of the player: its blade in his hand, its other arms in the air, or all of it round his body.
-var kit: Kit
-var _prey: Battle.Foe
-var _prey_t := 0.0
+## The nano weapon of the player: the suit round his body, and its wings, which come out by themselves in the air.
 func _nano(dt: float) -> void:
 	var h = battle.me
 	var r = hero.rig
-	var out: bool = h.nano != "" and h.god_t <= 0.0
+	var sky: bool = main.me.riding and main.me.beast.is_empty()
 	if h.suit:
 		var q: Dictionary = r.get_meta("nano", {})
 		if q.is_empty() or q.kind != h.nano or q.to < 0.5: Suit.put(r, h.nano)
 	elif Suit.worn(r): Suit.off(r)
-	Suit.blade(r, h.nano if out else "", h.cls, h.suit)
-	var fast: float = main.me.vel.length()
-	Suit.step(r, dt, (0.55 + 0.45 * clampf(fast / 18.0, 0.0, 1.0)) if main.me.riding and main.me.beast.is_empty() else (1.0 if main.me.leaping() or main.me.dashing() else 0.0))
-	if kit and (kit.kind != h.nano or not is_instance_valid(kit.n)):
-		kit.free_()
-		kit = null
-	if h.nano == "": return
-	if kit == null:
-		kit = Kit.new(h.nano, self)
-		if out and not h.suit: fx.nano.arms_out(h.nano, r)
-	_prey_t -= dt
-	if _prey_t <= 0.0:
-		_prey_t = 0.15
-		_prey = battle.prey()
-	var away: bool = not h.alive() or h.has("hide") or not out or main.eye.close > 0.4
-	kit.tick(dt, main.me.global_position, main.me.yaw, 1.0, not away, h.suit and r.get_meta("nano", {}).get("k", 0.0) > 0.25, _prey.pos + Vector3(0, 1.05 + _prey.air, 0) if _prey and _prey.alive() else Vector3.INF)
+	Suit.step(r, dt)
+	Suit.wings(r, h.nano if h.nano != "" and h.god_t <= 0.0 and h.alive() and (h.suit or sky) else "")
+	Suit.beat(r, dt, clampf(main.me.vel.length() / 18.0, 0.0, 1.0), sky)
 
 func _ride(on: bool, new := true) -> void:
 	var beast: Dictionary = main.me.beast
@@ -249,7 +233,7 @@ func _ride(on: bool, new := true) -> void:
 	mount = []
 	wings = []
 	var f: Dictionary = main.flyer()
-	var how: Dictionary = Nano.ride(f.nano if f.has("nano") else "aegis") if f.is_empty() or f.has("nano") else Flyer.KIND[f.kind]
+	var how: Dictionary = Nano.ride(f.nano) if f.has("nano") else Flyer.KIND[f.get("kind", "wing")]
 	if on and f.has("nano"): main.me.fly = how
 	elif on and not f.is_empty():
 		for x in hero.rig.get_meta("parts", []):
@@ -260,6 +244,7 @@ func _ride(on: bool, new := true) -> void:
 	if not new: return
 	var o: Vector3 = main.me.global_position
 	if on:
+		if f.has("nano") and not battle.me.suit: fx.nano.wings_out(f.nano, hero.rig)
 		fx.sigil(o, 1.8, Fx.BLUE, 0.9, 6.0)
 		fx.shock(o, 2.6, Fx.BLUE, 0.6)
 		fx.sparks(o, "up", 18, 2.6, Fx.ICE, 0.8, 0.3)
@@ -271,7 +256,7 @@ func _ride(on: bool, new := true) -> void:
 func tick(dt: float) -> void:
 	var b := battle
 	var me: Node3D = main.me
-	var armed: bool = b.me.calm < 6.0 or b.me.suit
+	var armed: bool = b.me.calm < 6.0 or b.me.suit or (b.me.nano != "" and me.riding and me.beast.is_empty()) # the wings come out of the weapon, it stays in the hand
 	if hero.lock <= 0.0:
 		hero.arm(armed)
 	var v: Vector3 = me.vel
@@ -320,7 +305,7 @@ func tick(dt: float) -> void:
 				f.remove_meta("gate")
 		var fine: bool = far < (13.0 if not f.boss else 24.0)
 		if fine and not f.boss and not b.folk.is_empty(): # many are about: only two of them, next to a lord one, with all their lines and shadows
-			fine = far < 9.0 and lines < most
+			fine = far < 9.0 and lines < most - int(b.me.suit) # a suit is as fine as one of them
 			lines += int(fine)
 		People.plain(a.rig, not fine)
 		if f.st == Battle.DEAD: # sinks into the ground
@@ -503,9 +488,9 @@ func _wake(dt: float) -> void:
 	if trail_t > 0.06 and v.length() > 4.0:
 		trail_t = 0.0
 		var o: Vector3 = main.me.global_position
-		var side: Vector3 = v.normalized().cross(Vector3.UP).normalized() * (0.16 if main.flyer().get("kind", "") != "wing" else (0.9 if not battle.me.suit else 0.42))
-		if battle.me.suit:
-			for s in [-1.0, 1.0]: fx.streak(o + side * s + Vector3(0, 0.9, 0), o + side * s + Vector3(0, 0.9, 0) - v * 0.16, 0.26, Nano.NANO[battle.me.nano].col, 0.5)
+		var side: Vector3 = v.normalized().cross(Vector3.UP).normalized() * (0.16 if main.flyer().get("kind", "") != "wing" else (0.9 if battle.me.nano == "" else 1.05))
+		if battle.me.nano != "":
+			for s in [-1.0, 1.0]: fx.streak(o + side * s + Vector3(0, 1.3, 0), o + side * s + Vector3(0, 1.3, 0) - v * 0.16, 0.26, Nano.NANO[battle.me.nano].col, 0.5)
 			return
 		for s in [-1.0, 1.0]:
 			fx.streak(o + side * s, o + side * s - v * 0.13, 0.20, Fx.BLUE if s < 0 else Fx.ICE, 0.55)
@@ -612,7 +597,7 @@ func _event(what: String, d: Dictionary, h, mine: bool, hero, r, me, yaw: float)
 				fx.flash(d.at + Vector3(0, 0.6, 0), 2.0, cc(h), 0.3, 7.0)
 				play("bash", -6.0, 1.3)
 			else:
-				if d.id.begins_with("n_") or d.id.begins_with("ng_") or d.id.begins_with("nd_"):
+				if d.id.begins_with("n_") :
 					var nc: Array = Fx.NanoFx.col_of(d.id)
 					fx.flash(d.at + Vector3(0, 0.6, 0), 1.7, nc, 0.28, 8.0)
 					fx.shock(d.at, d.r * 1.2, nc, 0.4)
@@ -627,7 +612,7 @@ func _event(what: String, d: Dictionary, h, mine: bool, hero, r, me, yaw: float)
 				play("burn", -3.0, 1.1)
 				if not d.id.begins_with("sv_") or mine: shake(0.45)
 		"struck":
-			if d.id.begins_with("n") and d.id != "nova": fx.flash(d.at, 0.8, Fx.NanoFx.col_of(d.id), 0.2, 6.0)
+			if d.id.begins_with("n_"): fx.flash(d.at, 0.8, Fx.NanoFx.col_of(d.id), 0.2, 6.0)
 			else: fx.flash(d.at, 1.1, cc(h), 0.25, 6.0)
 		"hit":
 			var a = foes.get(d.foe.id)
@@ -803,7 +788,6 @@ func _event(what: String, d: Dictionary, h, mine: bool, hero, r, me, yaw: float)
 		"blocked":
 			var c: Vector3 = r.global_position + Vector3(0, 1.2, 0) + Battle.fwd(yaw) * 0.6
 			var kc: Array = Fx.BLUE if h.cls == "tank" else Fx.ICE
-			if d.has("ward"): kc = Nano.NANO[h.nano].col
 			fx.clash(c, Fx.GOLD if d.neat else kc, 1.7 if d.neat else 1.2)
 			fx.shock(r.global_position, 2.4, kc, 0.5)
 			if h.cls == "tank" and h.shield and not d.has("aegis"):
@@ -838,12 +822,6 @@ func _event(what: String, d: Dictionary, h, mine: bool, hero, r, me, yaw: float)
 			if mine:
 				shake(1.0)
 				main.hud.pop(S.SUPER[h.cls], h.k.col)
-		"shoot":
-			if kit and d.i < 4:
-				kit.shoot(d.i)
-				if hero.riding or not h.suit or d.i >= 0: fx.nano.muzzle(h.nano, d.at, d.to, d.i >= 0)
-				else: fx.nano.muzzle(h.nano, d.at, d.to, false)
-			play("zap", -17.0 if d.i >= 0 else -11.0, {"titan": 2.2, "divine": 1.1, "nexus": 0.8}.get(h.nano, 1.6) * (1.35 if d.i >= 0 else 1.0))
 		"shut":
 			fx.nano.shut(d.kind, r)
 			play("slam", 0.0, 1.1)

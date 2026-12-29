@@ -13,6 +13,7 @@ const WINGS := {"zeus": "ปีกสายฟ้า", "sea": "ครีบว�
 ## Hangs it under the feet or on the back. Gives back what has to be freed again.
 static func put(f: Dictionary, r: Node3D, under: Node3D) -> Array:
 	People._ready_info()
+	if f.has("nano"): return [] # its wings are looked after by suit.gd
 	if f.kind == "wing":
 		var n: String = "x_back_" + f.wing
 		var m := People._mat("body", {"pal": People._pal_of(n, People.info.body[n].pal)})
